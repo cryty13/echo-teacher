@@ -568,7 +568,7 @@ func (s *Session) withKnowledge(ctx context.Context, msgs []llm.Message, utteran
 		return msgs
 	}
 	var sb strings.Builder
-	sb.WriteString("Relevant excerpts from materials the student has already studied. Use them when helpful (reuse their examples, vocabulary and grammar). Never mention excerpts or file names.\n")
+	sb.WriteString("Relevant excerpts from materials the student has already studied. They are only a reference: use them if they help you answer THIS message (a word, a structure the student already knows). Do not change the subject to them, do not quiz the student on them, and do not reuse their examples lesson after lesson: the conversation follows what the student wants to talk about. Never mention excerpts or file names.\n")
 	var sources []string
 	seen := map[string]bool{}
 	for i, a := range found {
