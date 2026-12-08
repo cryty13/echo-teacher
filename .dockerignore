@@ -1,0 +1,7 @@
+# Só o código vai para o build: modelos, dados e materiais entram por volume.
+*
+!go.mod
+!go.sum
+!cmd/
+!internal/
+!scripts/bibliotecas-nativas.sh

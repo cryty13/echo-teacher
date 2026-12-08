@@ -1,0 +1,7 @@
+modelos/
+dados/
+materiais/
+bin/
+_antigo/
+.DS_Store
+.env

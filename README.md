@@ -1,4 +1,6 @@
-# Professor de inglês por voz
+# echo-teacher
+
+**Professor de inglês por voz**, local e open source: você fala, ele ouve e responde.
 
 Um professor de inglês que roda **100% local no Mac** e **todo em Go**: você fala, ele entende, responde com voz natural, corrige gramática e corrige pronúncia. Dá para usar no navegador ou no terminal.
 
@@ -616,4 +618,3 @@ Já feito: WebSocket, áudio em pedaços, resposta e voz em streaming, fila de f
 - [ ] **Evals:** frases com erros conhecidos para medir se ele corrige certo.
 - [ ] **Relatório da aula** ao sair.
 - [ ] **App de celular** como outro cliente do mesmo WebSocket.
-# echo-teacher
