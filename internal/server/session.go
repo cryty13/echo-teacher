@@ -461,7 +461,6 @@ func (c *session) speaker() {
 				m := j.round.Measure()
 				c.send(outMsg{Type: "timing", Turn: j.turn, Timing: &m})
 				c.srv.log.Info("rodada", "turno", j.turn, "tempos", m.String())
-				c.srv.log.Info("rodada", "turno", j.turn, "tempos", m.String())
 			}
 			c.send(outMsg{Type: "done", Turn: j.turn, InDrill: c.sess.InDrill()})
 			continue
