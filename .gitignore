@@ -5,3 +5,5 @@ bin/
 _antigo/
 .DS_Store
 .env
+*.tgz
+node_modules/
