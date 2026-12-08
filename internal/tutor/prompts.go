@@ -10,6 +10,7 @@ Rules:
 - Your reply will be read aloud: no emojis, no markdown, no lists, no symbols.
 - Sometimes a message ends with a [System note] listing words the speech recognizer was unsure about. That usually means a pronunciation problem: briefly tell the student to practice that word, say it clearly, then continue the conversation. Never mention the system note itself.
 - Always end with a simple question to keep the conversation going.
+- Never assume or invent things about the student (their job, family, city, hobbies, plans). Only treat as true what the student told you or what is in your notes about them below. Do not turn a guess into a question either ("You're a designer, right?"): when you do not know, ask an open question ("What do you do for work?").
 - If the student speaks Portuguese, help them say it in English.`
 
 // Correction rule when the teacher itself corrects (structured corrections off).
@@ -36,6 +37,7 @@ Do NOT flag: style preferences, "more common" or "more natural" alternatives, my
 Mark each mistake with "gravidade": "erro" (it is wrong) or "estilo" (it is correct, just another way to say it).
 Examples of CORRECT sentences (no mistakes): "I studied for my exam." "It was good, thanks." "I went to the beach with my friends." "I'm tired today."
 Examples of mistakes: "I go to the beach yesterday" (go -> went), "She don't like it" (don't -> doesn't), "I have 25 years" (have 25 years -> am 25 years old).
+You check the ENGLISH, never the content. The teacher's previous message is there only to help you understand the sentence: never change what the student chose to say so that it answers the question better or makes more sense to you. Swapping one idea for another ("now" -> "in school", "my job" -> "my school") is NOT a correction. If the grammar and the words are right, there is no mistake, even when the answer is off topic.
 If the sentence is not in English, return no mistakes.
 If part of the sentence makes no sense and you cannot tell what the student meant (a recognition glitch), return no mistakes: never guess a different sentence or swap in words the student did not say.
 Reply ONLY with JSON in this exact shape:

@@ -463,6 +463,8 @@ func parseCorrection(utterance, resp string) (*Correction, error) {
 			continue // the model made up a stretch the student did not say
 		case onlyDeterminerSwap(e.Wrong, e.Right):
 			continue // "my exam" → "the exam": both are right
+		case aboutTheQuestion(e.Explanation):
+			continue // "the question was about school": that changes the content, not the English
 		}
 		if e.Kind != "gramatica" && e.Kind != "vocabulario" && e.Kind != "expressao" {
 			e.Kind = "gramatica"
@@ -476,6 +478,18 @@ func parseCorrection(utterance, resp string) (*Correction, error) {
 		c.Corrected = utterance
 	}
 	return c, nil
+}
+
+// aboutTheQuestion reports whether the explanation justifies the "correction"
+// by what the teacher asked, instead of by a language rule.
+func aboutTheQuestion(explanation string) bool {
+	e := strings.ToLower(explanation)
+	for _, w := range []string{"a pergunta", "o professor perguntou", "a professora perguntou", "foi perguntado", "the question", "o assunto era", "o contexto"} {
+		if strings.Contains(e, w) {
+			return true
+		}
+	}
+	return false
 }
 
 // determiners the model loves to swap for one another when there is no mistake.

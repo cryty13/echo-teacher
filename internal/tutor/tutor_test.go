@@ -695,6 +695,18 @@ func TestHowToSay(t *testing.T) {
 	}
 }
 
+func TestCorrectionDoesNotChangeWhatTheStudentMeant(t *testing.T) {
+	// The real case: "now" became "in school" because "the question was about school".
+	resp := `{"frase_correta":false,"erros":[{"errado":"now","certo":"in school","tipo":"vocabulario","gravidade":"erro","explicacao":"A pergunta era sobre o que gosta de aprender na escola."}],"corrigida":"I want to talk about my job in school."}`
+	c, err := parseCorrection("I want to talk about my job now.", resp)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(c.Mistakes) != 0 {
+		t.Fatalf("trocar o assunto não é correção: %+v", c.Mistakes)
+	}
+}
+
 func TestLooksPortuguese(t *testing.T) {
 	for _, in := range []string{
 		`Eu gosto de dizer "My favorite food is pizza" porque estudei em minha última aula de inglês.`,

@@ -142,7 +142,7 @@ func withReminder(msgs []llm.Message, reminder string) []llm.Message {
 }
 
 func (s *Session) reminder(mode string) string {
-	r := "Reminder: answer in English only, in at most 3 short sentences, with no emojis or lists, and end with one simple question."
+	r := "Reminder: answer in English only, in at most 3 short sentences, with no emojis or lists, and end with one simple question. Do not assume facts about the student that they did not tell you: ask open questions."
 	switch {
 	case s.correctsNothing():
 		r += " Never correct the student's English or comment on their wording; react to the topic."
