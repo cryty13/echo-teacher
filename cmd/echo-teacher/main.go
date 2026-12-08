@@ -91,6 +91,14 @@ func run() error {
 		fmt.Println("Configuração:", cfg.File)
 	}
 	chat := newChat(cfg, cfg.Model).WithMemory(cfg.NumCtx, cfg.KeepAliveFor).WithLimit(cfg.ReplyLimit)
+	if !cfg.ModelChosen {
+		// No model was asked for: if the default one is not installed, use one
+		// that is, instead of stopping.
+		if other := chat.UseInstalled(ctx); other != "" {
+			fmt.Printf("⚠ O modelo %q não está instalado: usando %q, que já está no Ollama. Para escolher outro: -model nome (ou Ajustes na tela).\n", cfg.Model, other)
+			cfg.Model = other
+		}
+	}
 	if err := chat.Health(ctx); err != nil {
 		return err
 	}

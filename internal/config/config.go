@@ -23,6 +23,7 @@ type Config struct {
 	APIURL       string // OpenAI-compatible server for the conversation ("" = Ollama)
 	APIKey       string
 	Model        string
+	ModelChosen  bool   // -model came from the command line or the config file
 	NumCtx       int    // Ollama's num_ctx (tokens)
 	KeepAliveFor string // Ollama's keep_alive
 	Unload       bool   // take the model out of memory on exit
@@ -133,7 +134,8 @@ func Load(args []string) (Config, error) {
 		return Config{}, err
 	}
 	c.File = used
-	if c.APIURL != "" && !onCommandLine["model"] && !fromFile["model"] {
+	c.ModelChosen = onCommandLine["model"] || fromFile["model"]
+	if c.APIURL != "" && !c.ModelChosen {
 		return Config{}, errors.New("com -api-url é preciso escolher o modelo: -model nome-do-modelo")
 	}
 	if err := c.validate(); err != nil {

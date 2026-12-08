@@ -370,6 +370,21 @@ func (c *Client) models(ctx context.Context) ([]string, error) {
 	return names, nil
 }
 
+// UseInstalled switches to a model that is already installed when the current
+// one is not. It returns the model it switched to ("" = nothing changed: the
+// current one exists, the server did not answer, or nothing is installed).
+func (c *Client) UseInstalled(ctx context.Context) string {
+	if c.openAI || c.HasModel(ctx, c.Model()) {
+		return ""
+	}
+	names, err := c.Models(ctx)
+	if err != nil || len(names) == 0 {
+		return ""
+	}
+	c.SetModel(names[0])
+	return names[0]
+}
+
 // Health checks that the server is up and that the model exists.
 func (c *Client) Health(ctx context.Context) error {
 	if c.openAI {

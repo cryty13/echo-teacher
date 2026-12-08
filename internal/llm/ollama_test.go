@@ -62,3 +62,32 @@ func TestEveryCallSendsContextAndKeepAlive(t *testing.T) {
 		t.Fatalf("descarregar deveria mandar keep_alive 0: %v", requests[5])
 	}
 }
+
+func TestUseInstalledPicksAModelThatExists(t *testing.T) {
+	tags := `{"models":[{"name":"nomic-embed-text:latest"},{"name":"gemma3:12b"},{"name":"llama3.2:3b"}]}`
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(tags))
+	}))
+	defer ts.Close()
+	ctx := context.Background()
+
+	c := New(ts.URL, "llama3.1:8b")
+	if got := c.UseInstalled(ctx); got != "gemma3:12b" || c.Model() != "gemma3:12b" {
+		t.Fatalf("should switch to the first chat model installed, got %q (model %q)", got, c.Model())
+	}
+	if err := c.Health(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if got := New(ts.URL, "llama3.2:3b").UseInstalled(ctx); got != "" {
+		t.Fatalf("an installed model must be kept, switched to %q", got)
+	}
+
+	tags = `{"models":[{"name":"nomic-embed-text:latest"}]}`
+	c = New(ts.URL, "llama3.1:8b")
+	if got := c.UseInstalled(ctx); got != "" {
+		t.Fatalf("nothing to switch to, got %q", got)
+	}
+	if err := c.Health(ctx); err == nil {
+		t.Fatal("with no chat model installed the start must stop")
+	}
+}
