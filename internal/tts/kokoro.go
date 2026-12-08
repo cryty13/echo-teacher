@@ -14,7 +14,7 @@ import (
 	pp "github.com/csukuangfj/piper-phonemize-go/piper_phonemize"
 	sherpa "github.com/k2-fsa/sherpa-onnx-go/v2/sherpa_onnx"
 
-	"professor-voz/internal/audio"
+	"github.com/cryty13/echo-teacher/internal/audio"
 )
 
 // kokoroVoices é a ordem das vozes no voices.bin do Kokoro 1.0 (o índice é o id).

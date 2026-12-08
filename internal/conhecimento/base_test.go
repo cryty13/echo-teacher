@@ -11,7 +11,7 @@ import (
 	"strings"
 	"testing"
 
-	"professor-voz/internal/llm"
+	"github.com/cryty13/echo-teacher/internal/llm"
 )
 
 // fakeEmb gera vetores por "saco de palavras": textos com palavras em comum

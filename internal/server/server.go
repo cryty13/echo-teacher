@@ -14,13 +14,13 @@ import (
 	"strconv"
 	"time"
 
-	"professor-voz/internal/conhecimento"
-	"professor-voz/internal/dialogo"
-	"professor-voz/internal/stt"
-	"professor-voz/internal/tts"
-	"professor-voz/internal/tutor"
-	"professor-voz/internal/vad"
-	"professor-voz/internal/ws"
+	"github.com/cryty13/echo-teacher/internal/conhecimento"
+	"github.com/cryty13/echo-teacher/internal/dialogo"
+	"github.com/cryty13/echo-teacher/internal/stt"
+	"github.com/cryty13/echo-teacher/internal/tts"
+	"github.com/cryty13/echo-teacher/internal/tutor"
+	"github.com/cryty13/echo-teacher/internal/vad"
+	"github.com/cryty13/echo-teacher/internal/ws"
 )
 
 //go:embed web

@@ -14,9 +14,9 @@ import (
 	"testing"
 	"time"
 
-	"professor-voz/internal/conhecimento"
-	"professor-voz/internal/llm"
-	"professor-voz/internal/tutor"
+	"github.com/cryty13/echo-teacher/internal/conhecimento"
+	"github.com/cryty13/echo-teacher/internal/llm"
+	"github.com/cryty13/echo-teacher/internal/tutor"
 )
 
 type embSimples struct{}
@@ -145,5 +145,64 @@ func TestFalarDeNovoUmaFrase(t *testing.T) {
 	seq := strings.Join(tipos(c.lerAte("done")), " ")
 	if !strings.Contains(seq, "<wav WAV:Where did you go?>") || !strings.Contains(seq, "<wav WAV:Tell me.>") {
 		t.Fatalf("não falou de novo: %s", seq)
+	}
+}
+
+func enviarComEtapas(t *testing.T, ts *httptest.Server, nome, conteudo string) []map[string]any {
+	t.Helper()
+	tipo, corpo := multipartArquivo(nome, conteudo)
+	req, _ := http.NewRequest("POST", ts.URL+"/api/materiais", corpo)
+	req.Header.Set("Content-Type", tipo)
+	req.Header.Set("Origin", ts.URL)
+	req.Header.Set("Accept", "application/x-ndjson")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != 200 || !strings.Contains(resp.Header.Get("Content-Type"), "ndjson") {
+		t.Fatalf("envio com etapas: %s %s", resp.Status, resp.Header.Get("Content-Type"))
+	}
+	var linhas []map[string]any
+	dec := json.NewDecoder(resp.Body)
+	for dec.More() {
+		var m map[string]any
+		if err := dec.Decode(&m); err != nil {
+			t.Fatal(err)
+		}
+		linhas = append(linhas, m)
+	}
+	return linhas
+}
+
+func TestEnvioMostraAsEtapas(t *testing.T) {
+	ts, base := servidorComEstudos(t)
+	texto := strings.Repeat("Past simple: yesterday I went to the beach and saw my friends. ", 60)
+	linhas := enviarComEtapas(t, ts, "unit3.txt", texto)
+	var etapas []string
+	for _, l := range linhas[:len(linhas)-1] {
+		etapas = append(etapas, l["etapa"].(string))
+	}
+	tudo := strings.Join(etapas, " | ")
+	for _, quer := range []string{"lendo o texto", "trechos para indexar", "gerando os vetores da busca", "resumindo", "guardando"} {
+		if !strings.Contains(tudo, quer) {
+			t.Fatalf("faltou a etapa %q em: %s", quer, tudo)
+		}
+	}
+	fim := linhas[len(linhas)-1]
+	if fim["pronto"] == nil || len(base.Materiais()) != 1 {
+		t.Fatalf("fim: %v", fim)
+	}
+
+	// O mesmo arquivo de novo: avisa e não duplica.
+	linhas = enviarComEtapas(t, ts, "unit3.txt", texto)
+	if !strings.Contains(linhas[0]["etapa"].(string), "já estava") || linhas[len(linhas)-1]["pronto"] == nil || len(base.Materiais()) != 1 {
+		t.Fatalf("repetido: %v", linhas)
+	}
+
+	// Arquivo sem texto: o erro vem na última linha.
+	linhas = enviarComEtapas(t, ts, "vazio.txt", "   \n  ")
+	if e, _ := linhas[len(linhas)-1]["erro"].(string); !strings.Contains(e, "texto no arquivo") {
+		t.Fatalf("sem texto: %v", linhas)
 	}
 }

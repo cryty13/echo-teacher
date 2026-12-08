@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -140,5 +141,19 @@ func TestRemoverMandaParaALixeira(t *testing.T) {
 	// A sincronização ignora a lixeira (pasta escondida).
 	if err := b.Sincronizar(context.Background(), os.Stderr); err != nil || len(b.Materiais()) != 0 {
 		t.Fatalf("a lixeira não pode voltar para a base: %v %+v", err, b.Materiais())
+	}
+}
+
+func TestSemControle(t *testing.T) {
+	// Texto de PDF em UTF-16: um 0x00 entre cada letra.
+	if got := SemControle("\x00A\x00u\x00l\x00a\x00 \x001"); got != "Aula 1" {
+		t.Fatalf("nulos: %q", got)
+	}
+	if got := SemControle("linha 1\r\nlinha\t2\x07fim\xff"); got != "linha 1\n\nlinha\t2 fim" {
+		t.Fatalf("controle: %q", got)
+	}
+	texto, err := ExtrairTexto("aula.txt", []byte("\x00Y\x00e\x00s\x00t\x00e\x00r\x00d\x00a\x00y I went to the beach and saw my friends."))
+	if err != nil || strings.ContainsRune(texto, 0) || !strings.HasPrefix(texto, "Yesterday") {
+		t.Fatalf("extrair: %q %v", texto, err)
 	}
 }

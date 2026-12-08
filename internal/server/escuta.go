@@ -7,10 +7,10 @@ import (
 	"strings"
 	"time"
 
-	"professor-voz/internal/audio"
-	"professor-voz/internal/stt"
-	"professor-voz/internal/tutor"
-	"professor-voz/internal/vad"
+	"github.com/cryty13/echo-teacher/internal/audio"
+	"github.com/cryty13/echo-teacher/internal/stt"
+	"github.com/cryty13/echo-teacher/internal/tutor"
+	"github.com/cryty13/echo-teacher/internal/vad"
 )
 
 // escuta é o modo "mãos livres": o microfone fica aberto, o VAD percebe quando

@@ -1,0 +1,21 @@
+echo-teacher
+Copyright 2026 Willian Buqui
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+Third-party components
+----------------------
+echo-teacher's own source code is Apache-2.0. A compiled binary also links or
+downloads the following components, each under its own license:
+
+- sherpa-onnx (k2-fsa/sherpa-onnx-go)        Apache-2.0
+- piper-phonemize (csukuangfj/piper-phonemize-go), which bundles
+  espeak-ng                                   GPL-3.0-or-later
+- pgx (jackc/pgx)                             MIT
+- ledongthuc/pdf                              BSD-3-Clause
+- Speech models downloaded at first run (Whisper, Kokoro, Silero VAD,
+  streaming Zipformer) keep the licenses of their authors.
+
+Because espeak-ng is GPL-3.0-or-later, a binary that links it may have to be
+distributed under the terms of the GPL. If you redistribute binaries, review
+this with someone qualified; this note is not legal advice.

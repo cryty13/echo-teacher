@@ -194,9 +194,15 @@ func (a *ArmazemPostgres) SalvarAjustes(ctx context.Context, aj Ajustes) error {
 
 func (a *ArmazemPostgres) AdicionarMaterial(ctx context.Context, m Material, trechos []Trecho) error {
 	err := pgx.BeginFunc(ctx, a.db, func(tx pgx.Tx) error {
-		if m.Palavras == nil {
-			m.Palavras = []string{}
+		// O Postgres recusa o caractere nulo (0x00) em texto: limpa tudo antes.
+		m.Nome, m.Arquivo, m.Resumo = SemControle(m.Nome), SemControle(m.Arquivo), SemControle(m.Resumo)
+		palavras := make([]string, 0, len(m.Palavras))
+		for _, p := range m.Palavras {
+			if p = strings.TrimSpace(SemControle(p)); p != "" {
+				palavras = append(palavras, p)
+			}
 		}
+		m.Palavras = palavras
 		if _, err := tx.Exec(ctx, `INSERT INTO materiais (id, nome, arquivo, hash, resumo, palavras, trechos, criado)
 			VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
 			m.ID, m.Nome, m.Arquivo, m.Hash, m.Resumo, m.Palavras, m.Trechos, m.Criado); err != nil {
@@ -205,7 +211,7 @@ func (a *ArmazemPostgres) AdicionarMaterial(ctx context.Context, m Material, tre
 		var lote pgx.Batch
 		for _, t := range trechos {
 			lote.Queue(`INSERT INTO trechos (material_id, ordem, texto, vetor) VALUES ($1, $2, $3, $4::vector)`,
-				m.ID, t.Ordem, t.Texto, textoVetor(t.Vetor))
+				m.ID, t.Ordem, SemControle(t.Texto), textoVetor(t.Vetor))
 		}
 		return tx.SendBatch(ctx, &lote).Close()
 	})

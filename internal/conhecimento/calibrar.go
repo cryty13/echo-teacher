@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"professor-voz/internal/llm"
+	"github.com/cryty13/echo-teacher/internal/llm"
 )
 
 // Calibrar o RAG é achar os números da busca (limiar e margem) que trazem o

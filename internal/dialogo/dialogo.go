@@ -18,7 +18,7 @@ import (
 	"strings"
 	"sync"
 
-	"professor-voz/internal/llm"
+	"github.com/cryty13/echo-teacher/internal/llm"
 )
 
 // Streamer é o que o diálogo precisa do LLM.

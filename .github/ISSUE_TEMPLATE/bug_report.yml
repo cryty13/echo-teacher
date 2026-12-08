@@ -1,0 +1,24 @@
+name: Bug report
+description: Something is broken or behaves unexpectedly
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you did, what you expected and what you got. Paste the terminal output if there is any.
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: System
+      description: OS and chip, Go version, Ollama version
+      placeholder: macOS 15.2 (M2), Go 1.25, Ollama 0.9
+    validations:
+      required: true
+  - type: input
+    id: flags
+    attributes:
+      label: How you started it
+      placeholder: make iniciar ARGS="-whisper base"

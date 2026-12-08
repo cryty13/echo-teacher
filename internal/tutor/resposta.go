@@ -8,8 +8,8 @@ import (
 	"strings"
 	"time"
 
-	"professor-voz/internal/llm"
-	"professor-voz/internal/tts"
+	"github.com/cryty13/echo-teacher/internal/llm"
+	"github.com/cryty13/echo-teacher/internal/tts"
 )
 
 // reply manda a fala para o LLM e vai falando frase por frase.
