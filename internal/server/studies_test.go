@@ -104,7 +104,7 @@ func TestStudiesProfileAndMaterials(t *testing.T) {
 		t.Fatalf("formato inválido deveria dar 400: %s", resp.Status)
 	}
 
-	resp, m = request(t, "GET", ts.URL+"/api/studies", "", nil, "")
+	_, m = request(t, "GET", ts.URL+"/api/studies", "", nil, "")
 	if m["enabled"] != true || len(m["materials"].([]any)) != 1 {
 		t.Fatalf("listar: %v", m)
 	}
