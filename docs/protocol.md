@@ -89,6 +89,7 @@ data only accept requests from the teacher's own page.
 | `DELETE /api/materials/{id}` | removes a material (the file goes to `materiais/.lixeira/`) |
 | `POST /api/translate` | `{"text":"bill","context":"Could we have the bill?"}` → `{"text","translation","explanation"}` |
 | `POST /api/translate-speech` | `{"text":"How was your day?"}` → `{"translation":"Como foi seu dia?"}` |
+| `POST /api/how-to-say` | `{"text":"eu nadei no mar","context":"What did you do?"}` → `{"english":"I swam in the sea."}` |
 
 A material is `id`, `name`, `summary`, `words`, `chunks`, `createdAt`.
 

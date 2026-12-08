@@ -18,6 +18,8 @@ First public release.
 - Structured corrections spoken before the answer, topic guardrail, lesson
   modes and role-plays, pronunciation drill.
 - Translation of a word or of a whole answer, and suggestions for how to reply.
+- "Write it in Portuguese, get it in English", and playback of your own
+  recording of each utterance.
 - Study materials (RAG) with Postgres + pgvector or a JSON file, and search
   calibration.
 - Dialogues to listen to, with one voice per character.
