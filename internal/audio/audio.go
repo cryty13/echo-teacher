@@ -1,4 +1,5 @@
-// Package audio cuida de WAV, gravação (sox) e reprodução (afplay) no Mac.
+// Package audio handles WAV, recording (sox) and playback: afplay on macOS;
+// on Linux, the first that exists among paplay, aplay and play (sox).
 package audio
 
 import (
@@ -10,12 +11,13 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 )
 
-// SampleRate é a taxa usada na gravação (a mesma que o Whisper usa).
+// SampleRate is the rate used for recording (the same Whisper uses).
 const SampleRate = 16000
 
-// EncodeWAV embrulha áudio PCM 16 bits little-endian num arquivo WAV.
+// EncodeWAV wraps 16-bit little-endian PCM audio in a WAV file.
 func EncodeWAV(pcm []byte, sampleRate, channels int) []byte {
 	const bits = 16
 	byteRate := sampleRate * channels * bits / 8
@@ -37,25 +39,25 @@ func EncodeWAV(pcm []byte, sampleRate, channels int) []byte {
 	return append(b, pcm...)
 }
 
-// DurationPCM devolve a duração (em segundos) de um áudio PCM 16 bits mono.
+// DurationPCM returns the length (in seconds) of 16-bit mono PCM audio.
 func DurationPCM(pcm []byte, sampleRate int) float64 {
 	return float64(len(pcm)/2) / float64(sampleRate)
 }
 
-// Recorder grava o microfone com o `rec` (sox).
+// Recorder records the microphone with `rec` (sox).
 type Recorder struct {
 	dir string
 }
 
-// NewRecorder confere se o sox está instalado.
+// NewRecorder checks that sox is installed.
 func NewRecorder(dir string) (*Recorder, error) {
 	if _, err := exec.LookPath("rec"); err != nil {
-		return nil, errors.New("comando 'rec' não encontrado: rode 'brew install sox'")
+		return nil, errors.New("comando 'rec' não encontrado: " + soxInstallHint(runtime.GOOS))
 	}
 	return &Recorder{dir: dir}, nil
 }
 
-// RecordUntilEnter grava até o usuário apertar Enter e devolve o WAV.
+// RecordUntilEnter records until the user presses Enter and returns the WAV.
 func (r *Recorder) RecordUntilEnter(stdin *bufio.Reader) ([]byte, error) {
 	path := filepath.Join(r.dir, "gravacao.wav")
 	_ = os.Remove(path)
@@ -68,33 +70,72 @@ func (r *Recorder) RecordUntilEnter(stdin *bufio.Reader) ([]byte, error) {
 	fmt.Print("● Gravando... [Enter] para parar ")
 	_, _ = stdin.ReadString('\n')
 
-	_ = cmd.Process.Signal(os.Interrupt) // o sox fecha o arquivo direitinho
+	_ = cmd.Process.Signal(os.Interrupt) // sox closes the file properly
 	_ = cmd.Wait()
 
 	wav, err := os.ReadFile(path)
-	if err != nil || len(wav) < 12_000 { // ~0,4 s
+	if err != nil || len(wav) < 12_000 { // ~0.4 s
 		return nil, errors.New("áudio muito curto, fale um pouco mais")
 	}
 	return wav, nil
 }
 
-// Player toca WAVs com o `afplay` do macOS.
-type Player struct {
-	dir string
+// soxInstallHint gives the command that installs sox on each system.
+func soxInstallHint(system string) string {
+	if system == "darwin" {
+		return "rode 'brew install sox'"
+	}
+	return "instale o sox (ex.: 'sudo apt install sox')"
 }
 
-// NewPlayer cria o player.
-func NewPlayer(dir string) *Player { return &Player{dir: dir} }
+// Player plays WAVs with the system's player.
+type Player struct {
+	dir string
+	cmd []string // command and arguments; the WAV path goes last
+}
 
-// Play toca o áudio e espera terminar (ou o contexto ser cancelado).
+// players lists, per system, the commands that play a WAV, in order of preference.
+func players(system string) [][]string {
+	if system == "darwin" {
+		return [][]string{{"afplay"}}
+	}
+	return [][]string{{"paplay"}, {"aplay", "-q"}, {"play", "-q"}}
+}
+
+// pickPlayer returns the first installed command (nil when there is none).
+func pickPlayer(system string, exists func(string) bool) []string {
+	for _, c := range players(system) {
+		if exists(c[0]) {
+			return c
+		}
+	}
+	return nil
+}
+
+func installed(name string) bool {
+	_, err := exec.LookPath(name)
+	return err == nil
+}
+
+// NewPlayer creates the player with the system's command. With none installed,
+// Play returns an error saying what is missing.
+func NewPlayer(dir string) *Player {
+	return &Player{dir: dir, cmd: pickPlayer(runtime.GOOS, installed)}
+}
+
+// Play plays the audio and waits for it to end (or for the context to be cancelled).
 func (p *Player) Play(ctx context.Context, wav []byte) error {
+	if p.cmd == nil {
+		return errors.New("nenhum tocador de áudio encontrado: instale paplay, aplay ou sox")
+	}
 	path := filepath.Join(p.dir, "fala.wav")
 	if err := os.WriteFile(path, wav, 0o600); err != nil {
 		return err
 	}
-	out, err := exec.CommandContext(ctx, "afplay", path).CombinedOutput()
+	args := append(append([]string{}, p.cmd[1:]...), path)
+	out, err := exec.CommandContext(ctx, p.cmd[0], args...).CombinedOutput()
 	if err != nil && ctx.Err() == nil {
-		return fmt.Errorf("afplay: %v %s", err, out)
+		return fmt.Errorf("%s: %w %s", p.cmd[0], err, out)
 	}
 	return nil
 }

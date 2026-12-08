@@ -19,7 +19,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        # macOS minutes cost several times more: pull requests run on Linux
+        # only, and macOS runs once, after the merge into main.
+        os: ${{ fromJSON(github.event_name == 'push' && '["ubuntu-latest","macos-latest"]' || '["ubuntu-latest"]') }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
@@ -32,7 +34,7 @@ jobs:
       - name: Test
         run: go test -race -count=1 ./...
       - name: Build
-        run: go build -o bin/professor ./cmd/professor
+        run: go build -o bin/echo-teacher ./cmd/echo-teacher
 
   test-postgres:
     name: test (postgres)
@@ -58,8 +60,29 @@ jobs:
           go-version-file: go.mod
       - name: Knowledge store against a real Postgres
         env:
-          PROFESSOR_TEST_PG: postgres://professor:professor@localhost:5432/professor
-        run: go test -count=1 -run 'Armazen|BaseEmCada|Importar' ./internal/conhecimento/
+          ECHO_TEST_PG: postgres://professor:professor@localhost:5432/professor
+        run: go test -count=1 -run 'Stores|BaseOnEachStore|ImportFromJSON' ./internal/knowledge/
+      - name: Memory store against a real Postgres
+        env:
+          ECHO_TEST_PG: postgres://professor:professor@localhost:5432/professor
+        run: go test -count=1 ./internal/memory/postgres/
+
+  web:
+    name: web
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+      - name: Type-check and build
+        run: npm run build
 
   lint:
     name: lint

@@ -1,0 +1,19 @@
+# Copy to echo-teacher.conf (it is read from the folder you start the teacher in;
+# or point at another file with -config). One "flag = value" per line. The
+# names are the same as the command-line flags: run the teacher with -h for
+# the full list. What you type on the command line wins over this file.
+# echo-teacher.conf is in .gitignore: it may hold your API key.
+
+# model = llama3.1:8b
+# whisper = small
+# voice = af_heart
+# voice-speed = 1.0
+# db = postgres://professor:professor@localhost:5433/professor
+# memory = true
+
+# Use an OpenAI-compatible server instead of the local Ollama for the
+# conversation. The text of what you say is then sent to that server; the audio
+# stays on your computer. The study materials still use the local Ollama.
+# api-url = https://api.openai.com/v1
+# api-key = sk-...
+# model = gpt-4o-mini

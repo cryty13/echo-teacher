@@ -1,5 +1,5 @@
-// Package server expõe o professor pela web: a página (embutida no binário)
-// e o WebSocket /ws, por onde sobe o áudio do microfone e descem o texto e a voz.
+// Package server exposes the teacher on the web: the page (embedded in the binary)
+// and the /ws WebSocket, which carries the microphone audio up and the text and voice down.
 package server
 
 import (
@@ -12,10 +12,12 @@ import (
 	"net"
 	"net/http"
 	"strconv"
+	"sync"
 	"time"
 
-	"github.com/cryty13/echo-teacher/internal/conhecimento"
-	"github.com/cryty13/echo-teacher/internal/dialogo"
+	"github.com/cryty13/echo-teacher/internal/dialogue"
+	"github.com/cryty13/echo-teacher/internal/knowledge"
+	"github.com/cryty13/echo-teacher/internal/memory"
 	"github.com/cryty13/echo-teacher/internal/stt"
 	"github.com/cryty13/echo-teacher/internal/tts"
 	"github.com/cryty13/echo-teacher/internal/tutor"
@@ -26,67 +28,82 @@ import (
 //go:embed web
 var webFS embed.FS
 
-// Server é o servidor HTTP + WebSocket.
+// Server is the HTTP + WebSocket server.
 type Server struct {
 	tutor   *tutor.Tutor
-	synth   tts.Synthesizer // nil = o navegador fala sozinho
+	synth   tts.Synthesizer // nil = the browser speaks on its own
 	timeout time.Duration
 	log     *slog.Logger
 
-	estudos          *conhecimento.Base // nil = RAG desligado
-	motivoSemEstudos string
+	studies         *knowledge.Base // nil = RAG off
+	noStudiesReason string
 
-	ouvido opcoesOuvido // mãos livres e transcrição ao vivo
+	ear listenOptions // hands-free and live transcription
 
-	preparar bool // adianta tradução e sugestões de cada resposta
+	prefetch bool // prepare translation and suggestions of each answer ahead
 
-	dialogo dialogo.Streamer // módulo de diálogos (nil = desligado)
+	dialogueLLM dialogue.Streamer // dialogue module (nil = off)
+
+	models ModelSwitcher // the conversation model, switchable from the page (nil = fixed)
+
+	memory  *memory.Memory // what the teacher remembers between lessons (nil = off)
+	pending pendingWork    // lessons still being summarised and stored
 }
 
-// ComPreparo liga o adiantamento: assim que o professor termina de escrever
-// uma resposta, o servidor já pede a tradução e as sugestões (em paralelo) e
-// manda para a página, para o clique mostrar na hora.
-func (s *Server) ComPreparo(ligado bool) *Server {
-	s.preparar = ligado
+// WithMemory turns on the memory between lessons: when a lesson ends it is
+// summarised and stored, and the student can see and erase what is kept.
+func (s *Server) WithMemory(m *memory.Memory) *Server {
+	s.memory = m
 	return s
 }
 
-type opcoesOuvido struct {
-	vad            *vad.Filtro
-	pausa          float32        // silêncio que encerra a fala (s)
-	streaming      *stt.Streaming // legendas ao vivo (nil = sem)
-	finalStreaming bool           // usar o texto ao vivo como transcrição final (mais rápido, só inglês)
-}
-
-// ComMaosLivres liga o modo mãos livres (precisa do VAD) e, se streaming não
-// for nil, as legendas ao vivo.
-func (s *Server) ComMaosLivres(f *vad.Filtro, pausa float32, streaming *stt.Streaming, finalStreaming bool) *Server {
-	s.ouvido = opcoesOuvido{vad: f, pausa: pausa, streaming: streaming, finalStreaming: finalStreaming && streaming != nil}
+// WithPrefetch turns the prefetch on: as soon as the teacher finishes writing
+// an answer, the server asks for the translation and the suggestions (in parallel) and
+// sends them to the page, so a click shows them at once.
+func (s *Server) WithPrefetch(on bool) *Server {
+	s.prefetch = on
 	return s
 }
 
-// New cria o servidor.
+type listenOptions struct {
+	vad            *vad.Filter
+	pause          float32        // silence that ends the utterance (s)
+	streaming      *stt.Streaming // live captions (nil = none)
+	finalStreaming bool           // use the live text as the final transcript (faster, English only)
+}
+
+// WithHandsFree turns on hands-free mode (needs the VAD) and, if streaming is
+// not nil, the live captions.
+func (s *Server) WithHandsFree(f *vad.Filter, pause float32, streaming *stt.Streaming, finalStreaming bool) *Server {
+	s.ear = listenOptions{vad: f, pause: pause, streaming: streaming, finalStreaming: finalStreaming && streaming != nil}
+	return s
+}
+
+// New creates the server.
 func New(t *tutor.Tutor, synth tts.Synthesizer, timeout time.Duration, log *slog.Logger) *Server {
-	return &Server{tutor: t, synth: synth, timeout: timeout, log: log, motivoSemEstudos: "não configurado"}
+	return &Server{tutor: t, synth: synth, timeout: timeout, log: log, noStudiesReason: "não configurado"}
 }
 
-// ComEstudos liga as rotas de perfil e materiais (RAG). Com base nil, a página
-// mostra o motivo de estar desligado.
-func (s *Server) ComEstudos(base *conhecimento.Base, motivoSeDesligado string) *Server {
-	s.estudos, s.motivoSemEstudos = base, motivoSeDesligado
+// WithStudies turns on the profile and material routes (RAG). With a nil base, the page
+// shows why it is off.
+func (s *Server) WithStudies(base *knowledge.Base, reasonIfOff string) *Server {
+	s.studies, s.noStudiesReason = base, reasonIfOff
 	return s
 }
 
-// Handler devolve as rotas.
+// Handler returns the routes.
 func (s *Server) Handler() http.Handler {
-	pagina, _ := fs.Sub(webFS, "web")
+	page, _ := fs.Sub(webFS, "web")
 	mux := http.NewServeMux()
-	mux.Handle("GET /", http.FileServerFS(pagina))
+	mux.Handle("GET /", http.FileServerFS(page))
 	mux.HandleFunc("GET /ws", s.handleWS)
-	s.rotasEstudos(mux)
-	s.rotaTraducao(mux)
-	s.rotaTraducaoFala(mux)
-	s.rotasDialogo(mux, pagina)
+	s.routesStudies(mux)
+	s.routeTranslation(mux)
+	s.routeTranslateSpeech(mux)
+	s.routeHowToSay(mux)
+	s.routesDialogue(mux, page)
+	s.routesMemory(mux)
+	s.routesModels(mux)
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(map[string]any{"ok": true})
@@ -94,8 +111,8 @@ func (s *Server) Handler() http.Handler {
 	return mux
 }
 
-// Run sobe o servidor e para quando o contexto for cancelado.
-// onReady é chamado com a URL assim que o servidor estiver ouvindo.
+// Run starts the server and stops when the context is cancelled.
+// onReady is called with the URL as soon as the server is listening.
 func (s *Server) Run(ctx context.Context, addr string, onReady func(url string)) error {
 	ln, err := net.Listen("tcp", addr)
 	if err != nil {
@@ -111,21 +128,61 @@ func (s *Server) Run(ctx context.Context, addr string, onReady func(url string))
 	}()
 
 	if onReady != nil {
-		endereco := ln.Addr().String()
-		if host, porta, err := net.SplitHostPort(endereco); err == nil && (host == "0.0.0.0" || host == "::") {
-			endereco = net.JoinHostPort("localhost", porta) // ouvindo em tudo (Docker): no navegador é localhost
+		address := ln.Addr().String()
+		if host, port, err := net.SplitHostPort(address); err == nil && (host == "0.0.0.0" || host == "::") {
+			address = net.JoinHostPort("localhost", port) // listening on everything (Docker): in the browser it is localhost
 		}
-		onReady("http://" + endereco)
+		onReady("http://" + address)
 	}
 	if err := srv.Serve(ln); !errors.Is(err, http.ErrServerClosed) {
 		return err
 	}
+	s.waitPending(30 * time.Second)
 	return nil
 }
 
+// waitPending gives lessons that are being stored a chance to finish before
+// the program exits.
+func (s *Server) waitPending(limit time.Duration) {
+	start := time.Now()
+	warned := false
+	for !s.pending.idle() {
+		switch since := time.Since(start); {
+		case since > limit:
+			s.log.Warn("a aula não foi guardada a tempo")
+			return
+		case since > 300*time.Millisecond && !warned:
+			warned = true
+			s.log.Info("guardando a aula antes de sair…")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+// pendingWork counts background jobs. Unlike sync.WaitGroup, a job may start
+// while someone is waiting (a page closing during shutdown).
+type pendingWork struct {
+	mu sync.Mutex
+	n  int
+}
+
+func (p *pendingWork) Add(n int) {
+	p.mu.Lock()
+	p.n += n
+	p.mu.Unlock()
+}
+
+func (p *pendingWork) Done() { p.Add(-1) }
+
+func (p *pendingWork) idle() bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.n == 0
+}
+
 func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
-	// Só aceita conexões vindas da própria página (outro site não pode usar o professor).
-	if r.Header.Get("Origin") != "" && !mesmaOrigem(r) {
+	// Only accepts connections from its own page (another site cannot use the teacher).
+	if r.Header.Get("Origin") != "" && !sameOrigin(r) {
 		http.Error(w, "origem não permitida", http.StatusForbidden)
 		return
 	}
@@ -137,7 +194,7 @@ func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
 	s.log.Info("aluno conectou", "remoto", r.RemoteAddr)
 	sess := newSession(s, conn)
 	if v, err := strconv.ParseFloat(r.URL.Query().Get("speed"), 64); err == nil {
-		sess.setVoiceSpeed(v) // já vale para a saudação
+		sess.setVoiceSpeed(v) // already applies to the greeting
 	}
 	sess.run(r.Context())
 	s.log.Info("aluno desconectou", "remoto", r.RemoteAddr)

@@ -9,13 +9,30 @@ You need Go (the version in `go.mod`), a C compiler, [Ollama](https://ollama.com
 and, for the Postgres store, Docker.
 
 ```sh
-make instalar
-make iniciar
+make install
+make run
 ```
 
-`make instalar` currently assumes macOS with Homebrew. On Linux, install Go,
+`make install` currently assumes macOS with Homebrew. On Linux, install Go,
 gcc and Ollama yourself, then run `ollama pull llama3.1:8b`,
-`ollama pull nomic-embed-text` and `go run ./cmd/professor modelos`.
+`ollama pull nomic-embed-text` and `go run ./cmd/echo-teacher models`.
+
+## The web page
+
+The page is a React + TypeScript app in `web/`. Its build is committed in
+`internal/server/web/` and embedded in the binary, so Go-only changes need no
+Node. If you change anything under `web/`:
+
+```sh
+cd web
+npm ci
+npm run dev
+```
+
+`npm run dev` serves the page with hot reload and proxies the API and the
+WebSockets to the Go server on `localhost:8080` (start it with `make run`).
+Before committing, run `make web` and commit the new files in
+`internal/server/web/` together with your change.
 
 ## How changes get in
 
@@ -43,7 +60,7 @@ maintainer. Every change goes through a pull request and CI must be green.
    ```
 
    `make test` runs `go vet` and the tests that need no models. If you touched
-   speech or storage code, also run `make test-voz` or `make test-banco`.
+   speech or storage code, also run `make test-voice` or `make test-db`.
 
 4. Push and open a pull request against `main`. Fill in the template: what,
    why and how to test.

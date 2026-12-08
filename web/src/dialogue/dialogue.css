@@ -1,0 +1,59 @@
+/* Dialogue page, nested under .dlg. */
+.dlg {
+  --a: #e6ebfd; --b: #fff1e8; --b-ink: #c2410c;
+  min-height: 100dvh; display: flex; flex-direction: column;
+  @media (prefers-color-scheme: dark) { --a: #232c4a; --b: #33221a; --b-ink: #ff9a5c; }
+
+  
+  
+    header, h1, h2, button, .person, .who { font-family: ui-rounded, "SF Pro Rounded", system-ui, -apple-system, sans-serif; }
+  
+
+    header { display: flex; align-items: center; gap: 12px; padding: 14px 20px; border-bottom: 1px solid var(--line); }
+    header h1 { font-size: 17px; font-weight: 600; margin: 0; flex: 1; }
+    header a { color: var(--muted); text-decoration: none; font-size: 13px; border: 1px solid var(--line); border-radius: 999px; padding: 5px 12px; }
+    header a:hover { color: var(--brand); border-color: var(--brand); }
+    .pill { font-size: 12px; color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: 3px 10px; }
+    main { flex: 1; width: 100%; max-width: 760px; margin: 0 auto; padding: 20px; display: flex; flex-direction: column; gap: 14px; }
+
+    #intro { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px; display: flex; flex-direction: column; gap: 12px; }
+    #intro h2 { margin: 0; font-size: 18px; }
+    #intro p { margin: 0; color: var(--muted); font-size: 14px; line-height: 1.5; }
+    .field { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted); }
+    input[type=text], select { padding: 10px 14px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); font-size: 15px; }
+    .row { display: flex; gap: 10px; flex-wrap: wrap; }
+    .row .field { flex: 1; min-width: 150px; }
+    .chips { display: flex; gap: 6px; flex-wrap: wrap; }
+    .chips button, .actions button, .controls button.sec { background: transparent; border: 1px solid var(--line); color: var(--muted); border-radius: 999px; padding: 4px 11px; font-size: 13px; cursor: pointer; }
+    .chips button:hover, .actions button:hover, .controls button.sec:hover { color: var(--brand); border-color: var(--brand); }
+    button.primary { background: var(--brand); color: var(--brand-ink); border: 0; border-radius: 999px; padding: 10px 20px; font-size: 15px; font-weight: 600; cursor: pointer; }
+    button:disabled { opacity: .5; cursor: default; }
+
+    #stage[hidden], #intro[hidden] { display: none; }
+    #stage { display: flex; flex-direction: column; gap: 12px; }
+    .cast { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; font-size: 13px; color: var(--muted); }
+    .cast .topic { font-size: 16px; font-weight: 600; color: var(--ink); flex-basis: 100%; }
+    .person { border-radius: 999px; padding: 3px 11px; font-weight: 600; }
+    .person.a { background: var(--a); color: var(--brand); }
+    .person.b { background: var(--b); color: var(--b-ink); }
+
+    .line { max-width: 85%; padding: 10px 14px; border-radius: var(--radius); line-height: 1.5; font-size: 15px; border: 2px solid transparent; transition: border-color .2s; }
+    .line.a { background: var(--a); align-self: flex-start; }
+    .line.b { background: var(--b); align-self: flex-end; }
+    .line .who { font-size: 12px; font-weight: 700; margin-bottom: 2px; }
+    .line.a .who { color: var(--brand); } .line.b .who { color: var(--b-ink); }
+    .line.playing { border-color: var(--brand); }
+    .line .text { cursor: pointer; }
+    .hidden-text .line .text { filter: blur(6px); }
+    .hidden-text .line .text:hover, .hidden-text .line.revealed .text { filter: none; }
+    .line .translation { margin-top: 6px; padding-top: 6px; border-top: 1px dashed var(--line); color: var(--muted); font-size: 13px; font-style: italic; }
+    .actions { display: flex; gap: 6px; margin-top: 6px; flex-wrap: wrap; }
+    .actions button { font-size: 12px; padding: 2px 9px; }
+    .typing { align-self: center; font-size: 13px; color: var(--muted); }
+    .mistake { align-self: center; font-size: 13px; color: var(--bad); }
+
+    .controls { position: sticky; bottom: 0; background: var(--bg); border-top: 1px solid var(--line); padding: 12px 20px; display: flex; gap: 10px; align-items: center; justify-content: center; flex-wrap: wrap; }
+    .controls[hidden] { display: none; }
+    .controls label { font-size: 13px; color: var(--muted); display: flex; align-items: center; gap: 6px; }
+    .controls input[type=range] { width: 120px; accent-color: var(--brand); }
+}

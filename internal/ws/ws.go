@@ -1,276 +1,135 @@
-// Package ws é um servidor WebSocket mínimo (RFC 6455) só com a biblioteca
-// padrão. Cobre o que o professor precisa: handshake, mensagens de texto e
-// binárias (inclusive fragmentadas), ping/pong e fechamento.
+// Package ws is the teacher's WebSocket connection: a thin layer over
+// github.com/coder/websocket with what the server uses (text and binary
+// messages, several writes in a row with no other in between) and a periodic
+// ping, to notice when the student's tab vanished without closing the connection.
 package ws
 
 import (
-	"bufio"
-	"crypto/sha1"
-	"encoding/base64"
-	"encoding/binary"
+	"context"
 	"errors"
-	"fmt"
-	"io"
-	"net"
 	"net/http"
-	"strings"
 	"sync"
 	"time"
+
+	"github.com/coder/websocket"
 )
 
-// Tipos de mensagem.
+// Message types.
 const (
-	Text   = 1
-	Binary = 2
-
-	opContinuation = 0x0
-	opClose        = 0x8
-	opPing         = 0x9
-	opPong         = 0xA
+	Text   = int(websocket.MessageText)
+	Binary = int(websocket.MessageBinary)
 )
 
-// MaxMessage é o maior tamanho aceito para uma mensagem do cliente.
+// MaxMessage is the largest size accepted for a client message.
 const MaxMessage = 32 << 20
 
-// ErrClosed é devolvido quando a conexão foi fechada.
+const (
+	writeTimeout = 30 * time.Second
+	pingInterval = 30 * time.Second
+	pongTimeout  = 10 * time.Second
+)
+
+// ErrClosed is returned when the connection has been closed.
 var ErrClosed = errors.New("ws: conexão fechada")
 
-const guidRFC = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
-
-// Conn é uma conexão WebSocket do lado do servidor.
-// Read deve ser chamado por uma goroutine só; Write pode ser chamado de várias.
+// Conn is a server-side WebSocket connection.
+// Read must be called by a single goroutine; writes may come from several.
 type Conn struct {
-	nc net.Conn
-	br *bufio.Reader
+	c      *websocket.Conn
+	ctx    context.Context
+	cancel context.CancelFunc
 
-	wmu    sync.Mutex
-	closed bool
+	wmu sync.Mutex // one write (or a whole WriteMany) at a time
 }
 
-// Upgrade transforma a requisição HTTP numa conexão WebSocket.
+// Upgrade turns the HTTP request into a WebSocket connection. If the request
+// is not suitable, it answers the HTTP error and returns the reason. It only accepts pages of
+// the same origin (Origin must match Host).
 func Upgrade(w http.ResponseWriter, r *http.Request) (*Conn, error) {
-	if !strings.EqualFold(r.Header.Get("Upgrade"), "websocket") ||
-		!headerContains(r.Header, "Connection", "upgrade") {
-		http.Error(w, "esperava WebSocket", http.StatusBadRequest)
-		return nil, errors.New("ws: requisição não é websocket")
-	}
-	if r.Header.Get("Sec-WebSocket-Version") != "13" {
-		w.Header().Set("Sec-WebSocket-Version", "13")
-		http.Error(w, "versão não suportada", http.StatusUpgradeRequired)
-		return nil, errors.New("ws: versão não suportada")
-	}
-	key := r.Header.Get("Sec-WebSocket-Key")
-	if key == "" {
-		http.Error(w, "sem Sec-WebSocket-Key", http.StatusBadRequest)
-		return nil, errors.New("ws: sem chave")
-	}
-
-	hj, ok := w.(http.Hijacker)
-	if !ok {
-		http.Error(w, "hijack não suportado", http.StatusInternalServerError)
-		return nil, errors.New("ws: hijack não suportado")
-	}
-	nc, rw, err := hj.Hijack()
+	c, err := websocket.Accept(w, r, nil)
 	if err != nil {
 		return nil, err
 	}
-
-	h := sha1.Sum([]byte(key + guidRFC))
-	resp := "HTTP/1.1 101 Switching Protocols\r\n" +
-		"Upgrade: websocket\r\n" +
-		"Connection: Upgrade\r\n" +
-		"Sec-WebSocket-Accept: " + base64.StdEncoding.EncodeToString(h[:]) + "\r\n\r\n"
-	if _, err := nc.Write([]byte(resp)); err != nil {
-		nc.Close()
-		return nil, err
-	}
-	return &Conn{nc: nc, br: rw.Reader}, nil
+	c.SetReadLimit(MaxMessage)
+	// The context does not come from the request: the connection outlives the HTTP handler
+	// only if the caller wants it to; Close is what ends it.
+	ctx, cancel := context.WithCancel(context.Background())
+	conn := &Conn{c: c, ctx: ctx, cancel: cancel}
+	go conn.keepAlive()
+	return conn, nil
 }
 
-func headerContains(h http.Header, nome, valor string) bool {
-	for _, v := range h.Values(nome) {
-		for _, parte := range strings.Split(v, ",") {
-			if strings.EqualFold(strings.TrimSpace(parte), valor) {
-				return true
-			}
-		}
-	}
-	return false
-}
-
-// Read devolve a próxima mensagem de dados (Text ou Binary). Responde pings e
-// fechamentos sozinho.
-func (c *Conn) Read() (int, []byte, error) {
-	var (
-		tipo int
-		msg  []byte
-	)
+// keepAlive sends a ping from time to time. With no answer, it closes the connection,
+// and the Read of whoever is reading returns an error. The pong only arrives while someone
+// is calling Read, which is the case for the server.
+func (c *Conn) keepAlive() {
+	t := time.NewTicker(pingInterval)
+	defer t.Stop()
 	for {
-		fin, op, dados, err := c.readFrame()
-		if err != nil {
-			return 0, nil, err
-		}
-		switch op {
-		case opPing:
-			if err := c.writeFrame(opPong, dados); err != nil {
-				return 0, nil, err
+		select {
+		case <-c.ctx.Done():
+			return
+		case <-t.C:
+			ctx, cancel := context.WithTimeout(c.ctx, pongTimeout)
+			err := c.c.Ping(ctx)
+			cancel()
+			if err != nil {
+				_ = c.Close()
+				return
 			}
-			continue
-		case opPong:
-			continue
-		case opClose:
-			_ = c.writeFrame(opClose, closePayload(dados))
-			c.Close()
+		}
+	}
+}
+
+// Read returns the next data message (Text or Binary). Pings and
+// closes are handled by the library.
+func (c *Conn) Read() (int, []byte, error) {
+	kind, data, err := c.c.Read(c.ctx)
+	if err != nil {
+		if c.ctx.Err() != nil || websocket.CloseStatus(err) != -1 {
 			return 0, nil, ErrClosed
-		case Text, Binary:
-			if tipo != 0 {
-				return 0, nil, c.fail("frame de dados no meio de uma mensagem fragmentada")
-			}
-			tipo, msg = int(op), dados
-		case opContinuation:
-			if tipo == 0 {
-				return 0, nil, c.fail("continuação sem início")
-			}
-			msg = append(msg, dados...)
-		default:
-			return 0, nil, c.fail(fmt.Sprintf("opcode desconhecido %d", op))
 		}
-		if len(msg) > MaxMessage {
-			return 0, nil, c.fail("mensagem grande demais")
-		}
-		if fin {
-			return tipo, msg, nil
-		}
+		return 0, nil, err
 	}
+	return int(kind), data, nil
 }
 
-func closePayload(recebido []byte) []byte {
-	if len(recebido) >= 2 {
-		return recebido[:2] // devolve o mesmo código
-	}
-	return nil
+// WriteText sends a text message.
+func (c *Conn) WriteText(b []byte) error {
+	return c.WriteMany(Message{Type: Text, Data: b})
 }
 
-func (c *Conn) readFrame() (fin bool, op byte, dados []byte, err error) {
-	var h [2]byte
-	if _, err = io.ReadFull(c.br, h[:]); err != nil {
-		return
-	}
-	fin = h[0]&0x80 != 0
-	if h[0]&0x70 != 0 {
-		err = c.fail("bits reservados ligados")
-		return
-	}
-	op = h[0] & 0x0F
-	mascarado := h[1]&0x80 != 0
-	if !mascarado {
-		err = c.fail("cliente precisa mascarar os frames")
-		return
-	}
-	tam := uint64(h[1] & 0x7F)
-	switch tam {
-	case 126:
-		var b [2]byte
-		if _, err = io.ReadFull(c.br, b[:]); err != nil {
-			return
-		}
-		tam = uint64(binary.BigEndian.Uint16(b[:]))
-	case 127:
-		var b [8]byte
-		if _, err = io.ReadFull(c.br, b[:]); err != nil {
-			return
-		}
-		tam = binary.BigEndian.Uint64(b[:])
-	}
-	if op >= 0x8 && (tam > 125 || !fin) {
-		err = c.fail("frame de controle inválido")
-		return
-	}
-	if tam > MaxMessage {
-		err = c.fail("frame grande demais")
-		return
-	}
-	var mascara [4]byte
-	if _, err = io.ReadFull(c.br, mascara[:]); err != nil {
-		return
-	}
-	dados = make([]byte, tam)
-	if _, err = io.ReadFull(c.br, dados); err != nil {
-		return
-	}
-	for i := range dados {
-		dados[i] ^= mascara[i%4]
-	}
-	return
+// WriteBinary sends a binary message.
+func (c *Conn) WriteBinary(b []byte) error {
+	return c.WriteMany(Message{Type: Binary, Data: b})
 }
 
-func (c *Conn) fail(motivo string) error {
-	var p [2]byte
-	binary.BigEndian.PutUint16(p[:], 1002) // erro de protocolo
-	_ = c.writeFrame(opClose, append(p[:], motivo...))
-	c.Close()
-	return errors.New("ws: " + motivo)
+// Message is a message for WriteMany.
+type Message struct {
+	Type int
+	Data []byte
 }
 
-// WriteText envia uma mensagem de texto.
-func (c *Conn) WriteText(b []byte) error { return c.writeFrame(Text, b) }
-
-// WriteBinary envia uma mensagem binária.
-func (c *Conn) WriteBinary(b []byte) error { return c.writeFrame(Binary, b) }
-
-// WriteMany envia várias mensagens em sequência, sem outra escrita no meio.
+// WriteMany sends several messages in sequence, with no other write in between.
 func (c *Conn) WriteMany(msgs ...Message) error {
 	c.wmu.Lock()
 	defer c.wmu.Unlock()
+	if c.ctx.Err() != nil {
+		return ErrClosed
+	}
 	for _, m := range msgs {
-		if err := c.writeFrameLocked(byte(m.Type), m.Data); err != nil {
+		ctx, cancel := context.WithTimeout(c.ctx, writeTimeout)
+		err := c.c.Write(ctx, websocket.MessageType(m.Type), m.Data)
+		cancel()
+		if err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-// Message é uma mensagem para WriteMany.
-type Message struct {
-	Type int
-	Data []byte
-}
-
-func (c *Conn) writeFrame(op byte, dados []byte) error {
-	c.wmu.Lock()
-	defer c.wmu.Unlock()
-	return c.writeFrameLocked(op, dados)
-}
-
-func (c *Conn) writeFrameLocked(op byte, dados []byte) error {
-	if c.closed {
-		return ErrClosed
-	}
-	h := make([]byte, 0, 10)
-	h = append(h, 0x80|op) // FIN + opcode; servidor não mascara
-	switch n := len(dados); {
-	case n <= 125:
-		h = append(h, byte(n))
-	case n <= 0xFFFF:
-		h = append(h, 126, byte(n>>8), byte(n))
-	default:
-		h = append(h, 127)
-		h = binary.BigEndian.AppendUint64(h, uint64(n))
-	}
-	_ = c.nc.SetWriteDeadline(time.Now().Add(30 * time.Second))
-	if _, err := c.nc.Write(append(h, dados...)); err != nil {
-		return err
-	}
-	if op == opClose {
-		c.closed = true
-	}
-	return nil
-}
-
-// Close fecha a conexão.
+// Close closes the connection right away, without waiting for the other side.
 func (c *Conn) Close() error {
-	c.wmu.Lock()
-	c.closed = true
-	c.wmu.Unlock()
-	return c.nc.Close()
+	c.cancel()
+	return c.c.CloseNow()
 }

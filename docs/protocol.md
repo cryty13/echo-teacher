@@ -1,77 +1,111 @@
-# Protocolo do WebSocket
+# Protocol
 
-Endereço: `ws://localhost:8080/ws`. Mensagens de controle são **JSON em texto**; o áudio vai em **frames binários**. Só são aceitas conexões da própria página (o `Origin` precisa bater com o `Host`).
+The page talks to the server over two WebSockets and a small JSON API. Control
+messages are **JSON text frames**; audio travels in **binary frames**. Only the
+teacher's own page is accepted: the `Origin` header must match the `Host`.
 
-## Cliente → servidor
+The TypeScript side of these shapes is in `web/src/protocol.ts`.
 
-| Mensagem | Quando |
+## Lesson socket: `ws://localhost:8080/ws`
+
+### Page → server
+
+| Message | When |
 |---|---|
-| `{"type":"audio_start","sampleRate":16000}` | começou a falar (interrompe a rodada atual) |
-| *(binário)* PCM 16 bits, mono, little-endian | pedaços do microfone, enquanto fala |
-| `{"type":"audio_end"}` | terminou de falar (o servidor transcreve e responde) |
-| `{"type":"text","text":"..."}` | mensagem digitada |
-| `{"type":"drill"}` | entra no treino de pronúncia (gera uma frase) |
-| `{"type":"drill_stop"}` | sai do treino |
-| `{"type":"cancel"}` | interrompe a resposta atual |
-| `{"type":"settings","speed":0.85,"corrections":false,"filterAI":false,"prepare":false}` | velocidade da voz, de 0.5 a 1.5 (1 = normal; também dá para mandar na conexão: `/ws?speed=0.85`), e as chaves ⚡ Por fala; campo ausente = não mexe. A resposta `settings` (e o `ready`) traz `options`: `{correcoes, filtroIA, adiantar}` |
-| `{"type":"repeat","speed":0.7}` | repete a última fala do professor mais devagar (multiplica a velocidade escolhida) |
-| `{"type":"speak","text":"...","speed":1}` | fala de novo um texto (a frase que você não entendeu) |
-| `{"type":"mode","mode":"restaurante"}` | muda o modo de aula (zera a conversa e o professor abre a atividade) |
-| `{"type":"listen_start","sampleRate":16000}` | liga o mãos livres: a partir daí os frames binários vão para o detector de fala |
-| `{"type":"listen_stop"}` | desliga o mãos livres |
-| `{"type":"suggest","text":"How was your day?","id":"s1"}` | pede 3 sugestões de resposta para essa fala (não abre rodada nem corta a voz) |
+| `{"type":"audio_start","sampleRate":16000}` | the student started speaking (interrupts the current turn) |
+| *(binary)* PCM 16-bit, mono, little-endian | microphone chunks while speaking |
+| `{"type":"audio_end"}` | finished speaking (the server transcribes and answers) |
+| `{"type":"text","text":"..."}` | a typed message |
+| `{"type":"drill"}` / `{"type":"drill_stop"}` | enter / leave the pronunciation drill |
+| `{"type":"cancel"}` | stop the current answer |
+| `{"type":"settings","speed":0.85,"corrections":false,"aiFilter":false,"prefetch":false,"level":"beginner"}` | voice speed from 0.5 to 1.5 (also accepted at connection time: `/ws?speed=0.85`), the per-turn toggles and the level (`""`, `beginner`, `intermediate`, `advanced`). A missing field is left as it is. The server answers with `settings` |
+| `{"type":"repeat","speed":0.7}` | say the teacher's last answer again, slower |
+| `{"type":"speak","text":"...","speed":1}` | say a text again (a sentence, a correction, a suggestion) |
+| `{"type":"mode","mode":"restaurante"}` | change the lesson mode (the conversation restarts and the teacher opens the activity; the lesson so far is stored) |
+| `{"type":"listen_start","sampleRate":16000}` / `{"type":"listen_stop"}` | hands-free on / off: binary frames go to the speech detector |
+| `{"type":"suggest","text":"How was your day?","id":"s1"}` | ask for three ways to answer (does not open a turn or cut the voice) |
+| `{"type":"end_lesson"}` | end the lesson: it is stored and a `lesson_report` comes back |
 
-## Servidor → cliente
+### Server → page
 
-| Mensagem | Significado |
+| Message | Meaning |
 |---|---|
-| `ready` | conectado; `voice` diz qual voz está em uso, `modes` lista os modos de aula |
-| `listening` | mãos livres ligado/desligado (`on`) |
-| `vad` | mãos livres: você começou (`state: speech`) ou parou (`state: silence`) de falar |
-| `partial` | legenda ao vivo enquanto você fala (`text`) |
-| `corrections` | análise da sua fala (`correction`: `erros[]` com `errado`, `certo`, `tipo`, `explicacao`, e `corrigida`) |
-| `mode` | confirma o modo de aula escolhido |
-| `turn_start` | começou a rodada `turn` (todas as mensagens seguintes trazem esse número) |
-| `status` | etapa: `transcribing`, `thinking`, `speaking` |
-| `transcript` | o que você disse (`text`, `language`, `suspects`) |
-| `delta` | pedaço da resposta escrita |
-| `audio` + *(binário)* | cabeçalho com o texto da frase e, logo em seguida, o WAV dela |
-| `speak_text` | sem voz no servidor: o navegador fala com a voz dele (`text`, `lang`, `speed`) |
-| `drill_sentence` | frase do treino (`text`, `attempt`, `max`) |
-| `drill_result` | nota, erros, suspeitas, dica (`result`) |
-| `settings` | confirma a velocidade aceita (`speed`) |
-| `sources` | materiais usados na resposta (`sources`), vindos do RAG |
-| `timing` | tempos da rodada em ms (`ouvir`, `pensar`, `corrigir`, `frase`, `voz`, `ateAVoz`, `escrita`, `resposta`) |
-| `suggestions` | resposta ao `suggest` com o mesmo `id`: `suggestions` = `[{"ingles","portugues"}]`, ou `message` se não deu. Também chega sozinho com `turn` (sem `id`) quando o preparo adianta |
-| `suggestion` | uma sugestão só, assim que ficou pronta (`index`, `suggestions` com 1 item), com `id` (pedido `suggest`) ou `turn` (adiantamento) |
-| `preparing` | o servidor começou a adiantar tradução e sugestões da resposta `turn` (só com `ready.prepare`) |
-| `translation` | tradução adiantada da resposta `turn`: `text`, ou `message` (`"cancelado"` se você falou antes); `ms` = quanto levou |
-| `done` | rodada terminou, depois do último áudio (`inDrill` diz se continua no treino) |
-| `error` | algo deu errado (`message`) |
+| `ready` | connected. `voice`, `modes` (`id`, `name`, `description`), `mode`, `prefetch` (the server prepares translation and suggestions ahead), `options` (`corrections`, `aiFilter`, `prefetch`), `memory` (lessons are remembered) |
+| `turn_start` | turn `turn` began; every later message of the turn carries the number |
+| `status` | `stage`: `transcribing`, `thinking`, `speaking` |
+| `transcript` | what the student said (`text`, `language`, `suspects`) |
+| `corrections` | analysis of the student's speech: `correction` with `corrected` and `mistakes[]` (`wrong`, `right`, `kind`, `explanation`) |
+| `sources` | study materials used for the answer (`sources`) |
+| `delta` | a piece of the written answer (`text`) |
+| `audio` + *(binary)* | header with the sentence, immediately followed by its WAV |
+| `speak_text` | no voice on the server: the browser speaks (`text`, `lang`, `speed`) |
+| `timing` | times of the turn in ms: `listen`, `think`, `correct`, `sentence`, `voice`, `toVoice`, `writing`, `reply` |
+| `done` | the turn ended, after the last audio (`inDrill` says whether the drill continues) |
+| `listening` | hands-free on or off (`on`) |
+| `vad` | hands-free: the student started (`state: speech`) or stopped (`state: silence`) speaking |
+| `partial` | live caption while the student speaks (`text`) |
+| `drill_sentence` | sentence to repeat (`text`, `attempt`, `max`) |
+| `drill_result` | score, errors, suspects, tip (`result`) |
+| `mode` | confirms the lesson mode |
+| `settings` | confirms the accepted `speed` and `options` |
+| `preparing` | the server started preparing the translation and suggestions of answer `turn` |
+| `translation` | prepared translation of answer `turn`: `text`, or `message` (`"cancelado"` when the student spoke first); `ms` is how long it took |
+| `suggestion` | one suggestion as soon as it is ready (`index`, `suggestions` with one item: `english`, `portuguese`), with `id` (a `suggest` request) or `turn` (prepared ahead) |
+| `suggestions` | end of the suggestions for that `id` or `turn`; `message` when none could be made |
+| `lesson_report` | answer to `end_lesson`: `report` with `minutes`, `turns`, `summary`, `mistakes`, `words`, `review`, `saved` |
+| `error` | something went wrong (`message`) |
 
-Para testar à mão: `websocat ws://localhost:8080/ws` e mande `{"type":"text","text":"hello"}`.
+To try it by hand: `websocat ws://localhost:8080/ws`, then send `{"type":"text","text":"hello"}`.
 
-## WebSocket dos diálogos (`/dialogo/ws`)
+## Dialogue socket: `/dialogue/ws`
 
-| Cliente → servidor | O que faz |
+| Page → server | What it does |
 |---|---|
-| `{"type":"start","gen":1,"tema":"entrevista de TI","nivel":"","linhas":12,"speed":0.9}` | escreve um diálogo novo (`nivel` vazio = do perfil) |
-| `{"type":"continue","gen":2,"linhas":8}` | mais falas na mesma conversa |
-| `{"type":"stop"}` | para de escrever e de gerar voz |
-| `{"type":"speak","index":3,"speed":0.7}` | fala uma linha de novo |
-| `{"type":"settings","speed":0.9}` | muda a velocidade das próximas vozes |
+| `{"type":"start","gen":1,"topic":"entrevista de TI","level":"","lines":12,"speed":0.9}` | writes a new dialogue (`level` empty = from the profile) |
+| `{"type":"continue","gen":2,"lines":8}` | more lines in the same conversation |
+| `{"type":"stop"}` | stops writing and generating voice |
+| `{"type":"speak","index":3,"speed":0.7}` | says one line again |
+| `{"type":"settings","speed":0.9}` | changes the speed of the next voices |
 
-O servidor responde com `ready` (`audio`: o servidor gera voz; `vozes`: uma voz por personagem), `cast` (`elenco` com nome, papel e voz), `line` (`fala` com `indice`, `quem` e `texto`), `audio` (`index`, `replay`) seguido do WAV binário, `done` e `error`. As mensagens levam o `gen` que a página mandou, para ela ignorar sobras de um diálogo anterior.
+The server answers with `ready` (`audio`: the server generates the voice;
+`voices`: one voice per character), `cast` (`topic` and `cast` with `name`,
+`role`, `voice`), `line` (`line` with `index`, `who`, `text`), `audio`
+(`index`, `replay`) followed by the binary WAV, `done` and `error`. Messages
+carry the `gen` number the page chose, so answers to an older request can be
+ignored.
 
-## API dos estudos (HTTP)
+## HTTP API
 
-| Rota | O que faz |
+Errors are `{"error":"message"}` with the matching status. Routes that change
+data only accept requests from the teacher's own page.
+
+### Study materials
+
+| Route | What it does |
 |---|---|
-| `GET /api/estudos` | perfil + materiais (ou `ativo: false` e o motivo) |
-| `PUT /api/perfil` | salva o perfil (`tempoEstudo`, `nivel`, `objetivo`, `observacoes`) |
-| `POST /api/materiais` | envia um arquivo (multipart, campo `arquivo`, até 70 MB) |
-| `DELETE /api/materiais/{id}` | remove um material (e o arquivo da pasta) |
-| `POST /api/traduzir` | `{"texto":"bill","contexto":"Could we have the bill?"}` → `{"traducao":"conta","explicacao":"..."}` |
-| `POST /api/traduzir-fala` | `{"texto":"How was your day?"}` → `{"traducao":"Como foi seu dia?"}` (fala inteira do professor) |
+| `GET /api/studies` | `enabled`, `profile` and `materials` (or `enabled: false` and the `reason`) |
+| `PUT /api/profile` | saves the profile (`studyTime`, `level`, `goal`, `notes`) |
+| `POST /api/materials` | uploads a file (multipart, field `file`, up to 70 MB). With `Accept: application/x-ndjson` the answer is one JSON line per step: `{"step","seconds"}`, then `{"done": material}` or `{"error"}` |
+| `DELETE /api/materials/{id}` | removes a material (the file goes to `materiais/.lixeira/`) |
+| `POST /api/translate` | `{"text":"bill","context":"Could we have the bill?"}` → `{"text","translation","explanation"}` |
+| `POST /api/translate-speech` | `{"text":"How was your day?"}` → `{"translation":"Como foi seu dia?"}` |
 
-As rotas que mudam dados só aceitam pedidos da própria página (outro site aberto no navegador não consegue mexer nos seus estudos).
+A material is `id`, `name`, `summary`, `words`, `chunks`, `createdAt`.
+
+### Memory between lessons
+
+| Route | What it does |
+|---|---|
+| `GET /api/memory` | `enabled`, `facts`, `lessons` (last ten), `mistakes` (most repeated in 30 days), `reviews` (items scheduled) |
+| `DELETE /api/memory/facts/{id}` | forgets one fact |
+| `DELETE /api/memory` | erases everything that is remembered |
+| `GET /api/memory/reviews` | `due` (items to review now, at most 20) and `total`; `?early=1` includes items not due yet |
+| `POST /api/memory/reviews/{id}` | `{"remembered":true}` grades an item and returns it with the next `dueAt` |
+| `GET /api/memory/progress` | totals, day `streak`, the last eight `weeks`, mistakes by `kinds` and the review deck |
+
+### Model
+
+| Route | What it does |
+|---|---|
+| `GET /api/models` | `current`, `provider`, `remote` (the text leaves this machine) and `models` |
+| `PUT /api/model` | `{"model":"name"}` switches the conversation model |

@@ -1,7 +1,7 @@
-# Só o código vai para o build: modelos, dados e materiais entram por volume.
+# Only the code goes into the build: models, data and materials come in through volumes.
 *
 !go.mod
 !go.sum
 !cmd/
 !internal/
-!scripts/bibliotecas-nativas.sh
+!scripts/native-libs.sh

@@ -21,4 +21,4 @@ body:
     id: flags
     attributes:
       label: How you started it
-      placeholder: make iniciar ARGS="-whisper base"
+      placeholder: make run ARGS="-whisper base"

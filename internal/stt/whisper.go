@@ -1,5 +1,5 @@
-// Package stt transforma fala em texto com o Whisper, rodando dentro do
-// próprio programa (sherpa-onnx), sem serviço externo.
+// Package stt turns speech into text with Whisper, running inside the
+// program itself (sherpa-onnx), with no external service.
 package stt
 
 import (
@@ -17,59 +17,59 @@ import (
 	"github.com/cryty13/echo-teacher/internal/vad"
 )
 
-// Word é uma palavra transcrita.
+// Word is a transcribed word.
 //
-// Confidence vai de 0 a 1. O Whisper do sherpa-onnx não informa a confiança
-// por palavra, então hoje ela vem sempre 1 (a interface já está pronta para
-// um reconhecedor que informe).
+// Confidence goes from 0 to 1. The sherpa-onnx Whisper does not report per-word
+// confidence, so today it is always 1 (the interface is ready for
+// a recogniser that does).
 type Word struct {
 	Text       string  `json:"word"`
 	Confidence float64 `json:"prob"`
 }
 
-// Result é a transcrição de um áudio.
+// Result is the transcript of an audio clip.
 type Result struct {
 	Text     string `json:"text"`
 	Language string `json:"language"`
 	Words    []Word `json:"words"`
 }
 
-// ErrSemFala indica que o VAD não achou fala no áudio (silêncio ou ruído).
-var ErrSemFala = errors.New("não ouvi nenhuma fala: fale um pouco mais perto do microfone, segurando o botão enquanto fala")
+// ErrNoSpeech means the VAD found no speech in the audio (silence or noise).
+var ErrNoSpeech = errors.New("não ouvi nenhuma fala: fale um pouco mais perto do microfone, segurando o botão enquanto fala")
 
-// FiltroDeFala separa fala de silêncio (o pacote vad implementa).
-type FiltroDeFala interface {
-	Filtrar(amostras []float32) (vad.Resultado, error)
+// SpeechFilter separates speech from silence (package vad implements it).
+type SpeechFilter interface {
+	Filter(samples []float32) (vad.Result, error)
 }
 
-// Whisper é o reconhecedor de fala.
+// Whisper is the speech recogniser.
 type Whisper struct {
-	mu  sync.Mutex // o reconhecedor decodifica um áudio por vez
+	mu  sync.Mutex // the recogniser decodes one audio clip at a time
 	rec *sherpa.OfflineRecognizer
-	vad FiltroDeFala
+	vad SpeechFilter
 }
 
-// ComVAD liga o filtro de silêncio e ruído antes da transcrição.
-func (w *Whisper) ComVAD(f FiltroDeFala) *Whisper {
+// WithVAD turns on the silence and noise filter before transcription.
+func (w *Whisper) WithVAD(f SpeechFilter) *Whisper {
 	w.vad = f
 	return w
 }
 
-// Options configura o Whisper.
+// Options configures Whisper.
 type Options struct {
-	Dir      string // pasta do modelo (ex.: modelos/whisper-small)
+	Dir      string // model folder (e.g. modelos/whisper-small)
 	Size     string // tiny, base, small, medium, turbo
 	Threads  int
-	Provider string // cpu ou coreml
+	Provider string // cpu or coreml
 }
 
-// New carrega o modelo. Demora alguns segundos.
+// New loads the model. It takes a few seconds.
 func New(o Options) (*Whisper, error) {
-	arq := func(nome string) string { return filepath.Join(o.Dir, o.Size+"-"+nome) }
+	arq := func(name string) string { return filepath.Join(o.Dir, o.Size+"-"+name) }
 	enc, dec, tok := arq("encoder.int8.onnx"), arq("decoder.int8.onnx"), arq("tokens.txt")
 	for _, f := range []string{enc, dec, tok} {
 		if _, err := os.Stat(f); err != nil {
-			return nil, fmt.Errorf("modelo do Whisper não encontrado (%s): rode 'make modelos'", f)
+			return nil, fmt.Errorf("modelo do Whisper não encontrado (%s): rode 'make models'", f)
 		}
 	}
 
@@ -90,7 +90,7 @@ func New(o Options) (*Whisper, error) {
 	return &Whisper{rec: rec}, nil
 }
 
-// Close libera o modelo.
+// Close releases the model.
 func (w *Whisper) Close() {
 	w.mu.Lock()
 	defer w.mu.Unlock()
@@ -100,7 +100,7 @@ func (w *Whisper) Close() {
 	}
 }
 
-// Transcribe transcreve um WAV PCM 16 bits. language "" = detectar sozinho.
+// Transcribe transcribes a 16-bit PCM WAV. language "" = detect it.
 func (w *Whisper) Transcribe(ctx context.Context, wav []byte, language string) (Result, error) {
 	samples, rate, err := audio.DecodeWAV(wav)
 	if err != nil {
@@ -109,16 +109,16 @@ func (w *Whisper) Transcribe(ctx context.Context, wav []byte, language string) (
 	if err := ctx.Err(); err != nil {
 		return Result{}, err
 	}
-	samples, rate = audio.Reamostrar(samples, rate, vad.Taxa), vad.Taxa
+	samples, rate = audio.Resample(samples, rate, vad.SampleRate), vad.SampleRate
 	if w.vad != nil {
-		r, err := w.vad.Filtrar(samples)
+		r, err := w.vad.Filter(samples)
 		if err != nil {
 			return Result{}, err
 		}
-		if !r.TemFala() {
-			return Result{}, ErrSemFala
+		if !r.HasSpeech() {
+			return Result{}, ErrNoSpeech
 		}
-		samples = r.Amostras // só os trechos com fala: menos áudio, menos alucinação
+		samples = r.Samples // only the stretches with speech: less audio, less hallucination
 	}
 
 	w.mu.Lock()
@@ -132,7 +132,7 @@ func (w *Whisper) Transcribe(ctx context.Context, wav []byte, language string) (
 	if language != "" {
 		s.SetOption("language", language)
 	}
-	s.SetOption("max_tokens_per_second", "12") // o padrão (6) corta quem fala rápido
+	s.SetOption("max_tokens_per_second", "12") // the default (6) cuts off fast speakers
 	s.AcceptWaveform(rate, samples)
 	w.rec.Decode(s)
 	r := s.GetResult()
@@ -140,7 +140,7 @@ func (w *Whisper) Transcribe(ctx context.Context, wav []byte, language string) (
 	if err := ctx.Err(); err != nil {
 		return Result{}, err
 	}
-	res := Result{Text: semRepeticao(strings.TrimSpace(r.Text)), Language: r.Lang}
+	res := Result{Text: dedupe(strings.TrimSpace(r.Text)), Language: r.Lang}
 	if res.Language == "" {
 		res.Language = language
 	}
@@ -150,29 +150,29 @@ func (w *Whisper) Transcribe(ctx context.Context, wav []byte, language string) (
 	return res, nil
 }
 
-// semRepeticao corta a "alucinação" clássica do Whisper de repetir a mesma
-// frase várias vezes ("I go home. I go home. I go home."). Só age quando o
-// texto inteiro é um trecho de 3+ palavras repetido (a última repetição pode
-// estar incompleta).
-func semRepeticao(text string) string {
-	campos := strings.Fields(text)
-	norm := make([]string, len(campos))
-	for i, c := range campos {
+// dedupe cuts Whisper's classic "hallucination" of repeating the same
+// sentence several times ("I go home. I go home. I go home."). It only acts when the
+// whole text is a stretch of 3+ words repeated (the last repetition may
+// be incomplete).
+func dedupe(text string) string {
+	fields := strings.Fields(text)
+	norm := make([]string, len(fields))
+	for i, c := range fields {
 		norm[i] = strings.ToLower(strings.TrimFunc(c, func(r rune) bool {
 			return strings.ContainsRune(".,!?;:\"'", r)
 		}))
 	}
 	n := len(norm)
 	for p := 3; 2*p <= n; p++ {
-		repete := true
+		repeats := true
 		for i := p; i < n; i++ {
 			if norm[i] != norm[i%p] {
-				repete = false
+				repeats = false
 				break
 			}
 		}
-		if repete {
-			return strings.Join(campos[:p], " ")
+		if repeats {
+			return strings.Join(fields[:p], " ")
 		}
 	}
 	return text

@@ -1,99 +1,107 @@
-# Estrutura do projeto
+# Project structure
 
-Layout padrão de Go: **um único `main`** em `cmd/`, e todo o resto em pacotes dentro de `internal/`, cada um com uma responsabilidade.
+Standard Go layout: **a single `main`** in `cmd/`, and everything else in packages under `internal/`, each with one responsibility. The page is a React + TypeScript app in `web/` (Vite); its build lives in `internal/server/web/` and is embedded in the binary (`make web` rebuilds it).
 
 ```
 echo-teacher/
 ├── cmd/
-│   └── professor/
-│       └── main.go          ← único main: lê a config, monta as peças, escolhe o modo
+│   └── echo-teacher/
+│       ├── main.go          ← the only main: reads the config, wires the parts, picks the mode
+│       └── calibrate.go     ← the `calibrate` subcommand (RAG search)
 ├── internal/
-│   ├── config/              ← flags da linha de comando
-│   ├── modelos/             ← baixa e extrai os modelos de fala (http + bzip2 + tar)
-│   ├── llm/                 ← cliente do Ollama (com streaming)
-│   ├── stt/                 ← Whisper (sherpa-onnx) + transcrição ao vivo (zipformer)
-│   ├── vad/                 ← detector de voz (Silero): filtra silêncio e acha o fim da fala
-│   ├── tempo/               ← mede quanto cada etapa leva
-│   ├── tts/                 ← Kokoro dentro do programa, say do macOS e a cadeia com reserva
-│   ├── audio/               ← WAV (ler e gravar), gravação (sox) e reprodução (afplay)
-│   ├── pronuncia/           ← compara a frase-alvo com o que foi ouvido
-│   ├── tutor/               ← o CÉREBRO: conversa, correções, guardrail, modos, treino, tradução
-│   ├── conhecimento/        ← RAG: perfil, materiais, embeddings, busca, calibração;
-│   │                          guardado em JSON ou no Postgres com pgvector
-│   ├── dialogo/             ← 🎧 diálogos: roteiro por tema, elenco e uma voz por personagem
-│   ├── ws/                  ← servidor WebSocket (RFC 6455) só com a biblioteca padrão
-│   ├── server/              ← HTTP + WebSocket + mãos livres (escuta.go) + a página web
-│   │   └── web/index.html
-│   └── terminal/            ← o modo terminal
+│   ├── config/              ← command-line flags and the config file
+│   ├── models/              ← downloads and unpacks the speech models (http + bzip2 + tar)
+│   ├── llm/                 ← Ollama client and OpenAI-compatible client (streaming)
+│   ├── stt/                 ← Whisper (sherpa-onnx) + live transcription (zipformer)
+│   ├── vad/                 ← voice detector (Silero): filters silence and finds the end of speech
+│   ├── timing/              ← measures how long each stage takes
+│   ├── tts/                 ← Kokoro inside the program, macOS `say`, and the fallback chain
+│   ├── audio/               ← WAV (read and write), recording (sox) and playback
+│   ├── pronunciation/       ← compares the target sentence with what was heard
+│   ├── tutor/               ← the BRAIN: conversation, corrections, guardrail, modes, drill, translation
+│   ├── knowledge/           ← RAG: profile, materials, embeddings, search, calibration;
+│   │                          stored in JSON or in Postgres with pgvector
+│   ├── memory/              ← memory between lessons, spaced repetition, progress
+│   │   └── postgres/        ← the same store on Postgres
+│   ├── dialogue/            ← 🎧 dialogues: script by topic, cast and one voice per character
+│   ├── ws/                  ← thin layer over github.com/coder/websocket
+│   ├── server/              ← HTTP + WebSocket + hands-free (listener.go) + the embedded page
+│   │   └── web/             ← build output of web/ (go:embed)
+│   └── terminal/            ← terminal mode
+├── web/                     ← the page: React 19 + TypeScript + Vite (src/, e2e/)
 ├── scripts/
-│   ├── instalar.sh
-│   ├── ollama-paralelo.sh   ← Ollama com 3 pedidos ao mesmo tempo
-│   ├── bibliotecas-nativas.sh ← copia as .so do sherpa-onnx para a imagem Docker
-├── docker-compose.yml       ← só o banco: Postgres com pgvector
-├── Dockerfile               ← o professor numa imagem: guardado para um servidor Linux (não usado hoje)
-├── modelos/                 ← Whisper e Kokoro (baixados pelo programa; fora do git)
-├── materiais/               ← seus materiais de estudo (fora do git)
-├── dados/                   ← perfil e base de conhecimento (fora do git)
+│   ├── install.sh           ← one-time setup on macOS
+│   ├── ollama-parallel.sh   ← Ollama with 3 requests at the same time
+│   └── native-libs.sh       ← copies the sherpa-onnx .so files into the Docker image
+├── docker-compose.yml       ← only the database: Postgres with pgvector
+├── Dockerfile               ← the teacher in one image: kept for a Linux server (not used today)
+├── modelos/                 ← Whisper and Kokoro (downloaded by the program; not in git)
+├── materiais/               ← your study materials (not in git)
+├── dados/                   ← profile, knowledge base and memory when there is no database (not in git)
 ├── Makefile
 └── go.mod
 ```
 
-### Quem depende de quem
+### Who depends on whom
 
 ```
-cmd/professor ──► config, modelos, llm, stt, tts, conhecimento, tutor, server, terminal
+cmd/echo-teacher ──► config, models, llm, stt, tts, knowledge, memory, tutor, server, terminal
 
 server ───┐
-          ├──► tutor ──► pronuncia, llm, stt, tts (só tipos)
+          ├──► tutor ──► pronunciation, llm, stt, tts (types only)
 terminal ─┘
-server ──► ws, audio
+server ──► ws, audio, memory, dialogue
 terminal ──► audio
 stt, tts ──► sherpa-onnx (cgo) + audio;  tts ──► espeak-ng (cgo)
 ```
 
-**A ideia central:** o `tutor` não sabe se está falando com um navegador ou com um terminal. Ele só avisa o que aconteceu, pela interface `tutor.Events` ("transcrevi isto", "escrevi este pedaço", "fale esta frase", "resultado do treino"). O `server` transforma esses avisos em mensagens do WebSocket, e o `terminal` transforma em texto na tela e som no alto-falante. Para criar um app de celular, por exemplo, bastaria outro cliente do mesmo WebSocket, sem tocar no cérebro.
+**The central idea:** `tutor` does not know whether it is talking to a browser or a terminal. It only reports what happened, through the `tutor.Events` interface ("I transcribed this", "I wrote this chunk", "say this sentence", "drill result"). `server` turns those events into WebSocket messages, and `terminal` turns them into text on screen and sound on the speaker. A mobile app, for example, would just be another client of the same WebSocket, without touching the brain.
 
-O `tutor` também depende de **interfaces** (`Chatter`, `Transcriber`), não do Ollama nem do Whisper. Por isso os testes usam dublês e rodam sem nenhum serviço no ar, e trocar o Llama por outro LLM é só escrever outro cliente. Foi assim que o Python saiu: só o `stt` e o `tts` mudaram por dentro; o `tutor`, o `server` e a página ficaram iguais.
+`tutor` also depends on **interfaces** (`Chatter`, `Transcriber`, `KnowledgeSource`, `MemorySource`), not on Ollama or Whisper. That is why the tests use doubles and run with no service up, and why swapping Llama for another LLM is only a matter of writing another client.
 
-### Dependências
+### Dependencies
 
-| Pacote | Para quê |
+| Package | What for |
 |---|---|
-| `github.com/k2-fsa/sherpa-onnx-go/v2` | rodar o Whisper e o Kokoro (ONNX) dentro do Go; traz as bibliotecas já compiladas para macOS (Intel e Apple Silicon) |
-| `github.com/csukuangfj/piper-phonemize-go` | espeak-ng: transforma texto em fonemas para o Kokoro falar português e palavras fora do dicionário inglês; traz os dados embutidos |
-| `github.com/ledongthuc/pdf` | ler o texto dos materiais em PDF (Go puro) |
+| `github.com/k2-fsa/sherpa-onnx-go/v2` | runs Whisper, Kokoro and the VAD (ONNX) inside Go; ships prebuilt libraries for macOS and Linux |
+| `github.com/csukuangfj/piper-phonemize-go` | espeak-ng: turns text into phonemes so Kokoro can speak Portuguese and words outside the English lexicon; ships its data embedded |
+| `github.com/coder/websocket` | the WebSocket connection |
+| `github.com/jackc/pgx/v5` + `pgvector` | Postgres and vector search |
+| `github.com/ledongthuc/pdf` | reads the text of PDF materials (pure Go) |
 
-As duas usam **cgo** (chamam código C/C++), por isso o Mac precisa das ferramentas de linha de comando da Apple. O resto (WebSocket, download, WAV) é biblioteca padrão.
+The first two use **cgo** (they call C/C++ code), so you need a C compiler (on macOS, Apple's command line tools).
 
-### Como a voz escolhe o caminho
+### How the voice picks its path
 
-- **Inglês:** usa o dicionário de pronúncia do Kokoro (melhor qualidade). Se a frase tiver uma palavra fora dele (nome próprio, número como "2"), a frase inteira vai pelo espeak-ng, para nenhuma palavra ser pulada.
-- **Português** (as dicas do treino): sempre pelo espeak-ng, com a voz `pf_dora`.
+- **English:** uses Kokoro's pronunciation lexicon (best quality). If the sentence has a word outside it (a proper name, a number like "2"), the whole sentence goes through espeak-ng, so no word is skipped.
+- **Portuguese** (the drill tips): always through espeak-ng, with the `pf_dora` voice.
 
-## Arquitetura
+## Architecture
 
 ```
- navegador (microfone)                         Go — cmd/professor
+ browser (microphone)                          Go — cmd/echo-teacher
  ─────────────────────                         ─────────────────────────────────────────
- segura o botão ─ audio_start ───────────────► server/session (1 por aluno)
- PCM 16 kHz em pedaços (binário) ────────────►   junta o áudio, vira WAV
- solta o botão ─ audio_end ──────────────────►   tutor.HandleAudio
+ holds the button ─ audio_start ─────────────► server/session (1 per student)
+ 16 kHz PCM in chunks (binary) ──────────────►   gathers the audio, makes a WAV
+ releases the button ─ audio_end ────────────►   tutor.HandleAudio
                                                     │
-                                                    ├─► stt (Whisper, no próprio processo)
+                                                    ├─► stt (Whisper, in-process)
                                                     └─► llm ──► Ollama /api/chat (streaming)
-                                                           │  cada frase completa ↓
- ◄── transcript, delta (texto sendo escrito) ──────────────┘
-                                                 fila de fala (goroutine "speaker")
-                                                    └─► tts (Kokoro, no próprio processo)
-                                                         └─ reserva: say do macOS
- ◄── audio + WAV (binário), frase por frase ─────┘
- toca em sequência, sem buracos
+                                                           │  each complete sentence ↓
+ ◄── transcript, delta (text being written) ───────────────┘
+                                                 speech queue ("speaker" goroutine)
+                                                    └─► tts (Kokoro, in-process)
+                                                         └─ fallback: macOS say
+ ◄── audio + WAV (binary), sentence by sentence ─┘
+ plays in sequence, with no gaps
 ```
 
-**Por que fica rápido:**
+**Why it is fast:**
 
-- **Streaming do LLM:** a primeira frase vai para a voz assim que termina, sem esperar a resposta inteira.
-- **Fila de fala em paralelo:** enquanto o navegador toca a frase 1, o Go já gera o áudio da frase 2, e o LLM já escreve a 3.
-- **Áudio em pedaços:** o microfone sobe enquanto você fala, então quando você solta, o áudio já está quase todo no servidor.
+- **LLM streaming:** the first sentence goes to the voice as soon as it ends, without waiting for the whole answer.
+- **Speech queue in parallel:** while the browser plays sentence 1, Go is already generating the audio of sentence 2, and the LLM is already writing sentence 3.
+- **Audio in chunks:** the microphone uploads while you speak, so when you release the button almost all the audio is already on the server.
 
-**Interrupção (barge-in):** cada resposta é uma **rodada** com número próprio. Quando você começa a falar (`audio_start`), o servidor cancela o contexto da rodada atual. Isso corta o LLM, a voz e a fila de fala. O navegador para o áudio na hora e ignora qualquer mensagem de rodadas antigas.
+**Interruption (barge-in):** each answer is a **turn** with its own number. When you start speaking (`audio_start`), the server cancels the context of the current turn. That cuts the LLM, the voice and the speech queue. The browser stops the audio at once and ignores any message from old turns.
+
+**Memory between lessons:** when a lesson ends, `tutor.Session.TakeLesson` hands the conversation and its corrections to `memory.Memory.End`, which asks the LLM for a summary and personal facts and stores everything. On the next lesson, `Memory.Context()` goes into the system prompt.

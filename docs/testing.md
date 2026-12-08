@@ -1,22 +1,27 @@
-# Testes
+# Tests
 
 ```bash
 make test
 ```
 
-| Pacote | O que testa |
+| Package | What it tests |
 |---|---|
-| `pronuncia` | alinhamento: perfeito, troca, palavra que faltou, palavra a mais, suspeitas |
-| `audio` | WAV de ida e volta, estéreo virando mono, arquivo inválido |
-| `modelos` | extrai só os arquivos necessários do pacote |
-| `stt` | corte da repetição do Whisper; com `make test-voz`, transcrição de verdade |
-| `tts` | ids das vozes, palavras fora do dicionário, vozes do macOS, reserva; com `make test-voz`, o Kokoro falando inglês, números, palavra devagar e português |
-| `tutor` | conversa falando frase por frase, nota escondida de pronúncia, treino errando e depois acertando, interrupção no meio, perfil e trechos no prompt (sem sujar o histórico), treino com vocabulário estudado, repetir |
-| `conhecimento` | adicionar/buscar/remover (para a lixeira), não duplicar, perfil, salvar e reabrir, sincronizar a pasta, dividir em trechos, ler PDF; os mesmos testes no **JSON e no Postgres de verdade** (perfil, ajustes, materiais, vetores, remoção em cascata, troca de modelo); importar do JSON para o Postgres; montar a consulta com a fala do professor; corte por limiar, margem e vizinhos; calibração escolhendo o limiar e gerando exemplos |
-| `tutor` (novos) | correção falada antes da resposta mesmo quando a análise chega depois; sem erro não fala correção; correções inventadas são filtradas; guardrail barra receita sem vazar texto; conversa normal passa; jailbreak barrado sem LLM; modos de aula; tradução com cache; primeira voz na vírgula; análise em outro modelo |
-| `server` | WebSocket de ponta a ponta: conversa por voz, áudio sempre logo depois do cabeçalho, tempos da rodada, falar por cima interrompe, treino, áudio curto, recusa de outra origem, página embutida, velocidade, repetir, falar de novo, rotas dos estudos |
-| `vad` | junção dos trechos; com modelos: ruído recusado, fala cortada sem o silêncio, fim de fala ao vivo (duas falas seguidas viram 4 eventos) |
-| `tempo` | cálculo das etapas e texto da linha ⏱ |
-| `llm` | todas as chamadas mandam o mesmo `num_ctx` e o `keep_alive` |
+| `pronunciation` | alignment: perfect, swap, missing word, extra word, suspicious words |
+| `audio` | WAV round trip, stereo to mono, invalid file, which player is picked |
+| `config` | flags, validation, config file |
+| `models` | extracts only the needed files from the archive |
+| `stt` | cutting Whisper's repetition; with `make test-voice`, real transcription |
+| `tts` | voice ids, words outside the lexicon, text clean-up, macOS voices, fallback; with `make test-voice`, Kokoro speaking English, numbers, a slow word and Portuguese |
+| `tutor` | conversation spoken sentence by sentence, pronunciation drill, interruption, profile and passages in the prompt (without polluting the history), correction spoken before the answer, invented corrections filtered out, guardrail, lesson modes, levels, translation with cache, suggestions, first voice at the comma, lesson handed to the memory |
+| `knowledge` | add/search/remove (to the trash), no duplicates, profile, save and reopen, sync the folder, split into passages, read PDF; the same tests on **JSON and on a real Postgres**; import from JSON into Postgres; query building; cut by threshold, margin and neighbours; calibration |
+| `memory` | lesson stored and summarised, context for the next lesson, facts, spaced repetition intervals, progress; `memory/postgres` runs the same store on a real Postgres |
+| `llm` | every call sends the same `num_ctx` and `keep_alive`; the OpenAI-compatible dialect |
+| `dialogue` | script parsing, cast and voices |
+| `server` | WebSocket end to end: voice conversation, audio always right after its header, turn timings, talking over interrupts, drill, short audio, other origins refused, embedded page, speed, repeat, study routes, memory routes, model switch |
+| `vad` | joining the stretches; with models: noise refused, speech trimmed of silence, live end of speech |
+| `timing` | stage maths and the text of the ⏱ line |
+| `ws` | text and binary messages, large messages, origin check, close |
 
-O `make test` não precisa de nenhum modelo nem do Ollama: usa dublês. Os testes do Postgres rodam quando existe a variável `PROFESSOR_TEST_PG`. O `make test-banco` sobe o Postgres do Docker e roda esses testes; cada teste cria e apaga o seu próprio banco. O `make test-voz` usa os modelos de verdade (o Kokoro gera um áudio e o Whisper transcreve esse mesmo áudio).
+`make test` needs no model and no Ollama: it uses doubles. The Postgres tests run when the `ECHO_TEST_PG` variable is set; `make test-db` starts the Docker Postgres and runs them (each test creates and drops its own database). `make test-voice` uses the real models (Kokoro generates an audio clip and Whisper transcribes that same clip); it reads `ECHO_MODELS`, `ECHO_STREAMING`, `ECHO_WHISPER` and `ECHO_WAV_EN`.
+
+The page has its own check: `cd web && npm run build && npm run e2e` opens it in a headless Chrome against a fake server with a fixed script.

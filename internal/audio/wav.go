@@ -6,8 +6,8 @@ import (
 	"math"
 )
 
-// DecodeWAV lê um WAV PCM de 16 bits (mono ou estéreo) e devolve as amostras
-// em float32 [-1, 1] (mono) e a taxa de amostragem.
+// DecodeWAV reads a 16-bit PCM WAV (mono or stereo) and returns the samples
+// as float32 in [-1, 1] (mono) and the sample rate.
 func DecodeWAV(b []byte) ([]float32, int, error) {
 	if len(b) < 12 || string(b[:4]) != "RIFF" || string(b[8:12]) != "WAVE" {
 		return nil, 0, errors.New("wav: não é um arquivo WAV")
@@ -23,7 +23,7 @@ func DecodeWAV(b []byte) ([]float32, int, error) {
 		body := p + 8
 		end := body + size
 		if end > len(b) || size < 0 {
-			end = len(b) // arquivo cortado (ex.: gravação interrompida): usa o que tem
+			end = len(b) // truncated file (e.g. an interrupted recording): use what is there
 		}
 		switch id {
 		case "fmt ":
@@ -37,7 +37,7 @@ func DecodeWAV(b []byte) ([]float32, int, error) {
 		case "data":
 			data = b[body:end]
 		}
-		p = end + size%2 // blocos têm tamanho par
+		p = end + size%2 // chunks have an even size
 		if id == "data" {
 			break
 		}
@@ -62,7 +62,7 @@ func DecodeWAV(b []byte) ([]float32, int, error) {
 	return out, rate, nil
 }
 
-// FloatToPCM16 converte amostras [-1, 1] em PCM 16 bits little-endian.
+// FloatToPCM16 converts samples in [-1, 1] to 16-bit little-endian PCM.
 func FloatToPCM16(samples []float32) []byte {
 	out := make([]byte, 2*len(samples))
 	for i, s := range samples {
@@ -72,24 +72,24 @@ func FloatToPCM16(samples []float32) []byte {
 	return out
 }
 
-// Reamostrar muda a taxa de amostragem por interpolação linear (suficiente
-// para voz: o Whisper e o VAD trabalham a 16 kHz).
-func Reamostrar(amostras []float32, de, para int) []float32 {
-	if de == para || de <= 0 || para <= 0 || len(amostras) == 0 {
-		return amostras
+// Resample changes the sample rate by linear interpolation (enough for
+// voice: Whisper and the VAD work at 16 kHz).
+func Resample(samples []float32, de, para int) []float32 {
+	if de == para || de <= 0 || para <= 0 || len(samples) == 0 {
+		return samples
 	}
-	n := int(int64(len(amostras)) * int64(para) / int64(de))
+	n := int(int64(len(samples)) * int64(para) / int64(de))
 	out := make([]float32, n)
-	passo := float64(de) / float64(para)
+	stepSize := float64(de) / float64(para)
 	for i := range out {
-		pos := float64(i) * passo
+		pos := float64(i) * stepSize
 		j := int(pos)
-		if j+1 >= len(amostras) {
-			out[i] = amostras[len(amostras)-1]
+		if j+1 >= len(samples) {
+			out[i] = samples[len(samples)-1]
 			continue
 		}
 		frac := float32(pos - float64(j))
-		out[i] = amostras[j]*(1-frac) + amostras[j+1]*frac
+		out[i] = samples[j]*(1-frac) + samples[j+1]*frac
 	}
 	return out
 }

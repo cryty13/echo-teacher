@@ -1,131 +1,160 @@
-# Como usar
+# Usage
 
-### No navegador (`make iniciar`)
+The page and everything the teacher says outside English are in Brazilian Portuguese, so the labels below are quoted as they appear on screen.
 
-1. Clique em **Começar** e permita o microfone. **Use fones de ouvido** para o professor não ouvir a própria voz.
-2. **Segure o botão verde** (ou a **barra de espaço**) enquanto fala, e solte para enviar.
-3. A resposta aparece sendo escrita e ele já começa a falar na primeira frase pronta.
-4. **Falar por cima interrompe o professor:** ele para na hora e escuta você.
-5. **Treino de pronúncia:** ele mostra uma frase e fala. Você segura o botão e repete, e aparecem a nota, as palavras erradas e uma dica.
-6. Também dá para **digitar** no campo de baixo. O botão **Parar** corta a resposta.
-7. **Velocidade da voz:** o controle embaixo vai de 0.6× (bem devagar) a 1.2×. O padrão é 0.9×, e a escolha fica salva no navegador. Vale a partir da próxima frase.
-8. **Repetir devagar:** repete a última fala do professor mais lenta (no treino, repete a frase que você tem que dizer).
-9. **Ouvir de novo:** cada resposta tem os botões **▶ Ouvir de novo** e **🐢 Devagar**, e dá para **clicar numa frase** para ouvir só ela. O cartão do treino também tem esses botões.
-10. **Meus estudos:** o botão no topo abre o painel onde você conta há quanto tempo estuda, seu nível e objetivo, e envia os materiais que já estudou (veja [Seus estudos (RAG)](usage.md#seus-estudos-rag)).
-11. **Correções:** depois da sua fala aparece um cartão com ~~o que você disse~~ → **o certo**, a explicação em português e a frase corrigida (com botões para ouvir). O professor fala a correção antes de responder. Se estiver tudo certo, aparece "✓ sem erros". Ele só aponta **erro de verdade**: frases certas que poderiam ser ditas de outro jeito ("my exam" × "the exam") não viram correção.
-12. **🎙 Mãos livres:** o microfone fica aberto; fale quando quiser e faça uma pausa curta (0,7 s) para enviar. Enquanto você fala, aparece a **legenda ao vivo**. Sem fones, o microfone "fecha" enquanto o professor fala (para ele não se ouvir); marque **Estou de fones** para poder interromper falando por cima. Se você fizer uma pausa e continuar antes de ele começar a responder, ele junta as duas partes numa fala só.
-13. **Modo de aula** (seletor no topo): conversa livre, tema do dia, treino de vocabulário (com as palavras dos seus materiais) e role-plays (restaurante, entrevista de emprego, aeroporto, hotel, compras, consulta médica). Trocar de modo começa uma conversa nova, e o professor abre a atividade.
-14. **Tradução:** selecione (ou dê dois cliques em) uma palavra ou expressão do professor e clique em **🇧🇷 Traduzir**. A tradução considera a frase em que ela aparece.
-15. **🇧🇷 Tradução (fala inteira):** cada resposta do professor tem o botão **🇧🇷 Tradução**, que mostra tudo o que ele disse em português, logo abaixo da bolha. Clique de novo para esconder. A tradução fica guardada, então a segunda vez é instantânea.
-16. **💡 Como responder?:** mostra 3 jeitos de responder àquela fala: **simples**, **natural** e **mais rica** (com uma expressão útil). Cada sugestão vem com a tradução e os botões **▶ Ouvir**, **🐢 Devagar** e **✍️ Usar** (coloca a frase no campo de texto para você enviar ou ler em voz alta). As sugestões levam em conta a conversa e o seu nível (do painel "Meus estudos"). Cada sugestão aparece assim que fica pronta (a primeira em 1–2 s), sem esperar as três. Pedir sugestões não interrompe o professor.
-17. **⚡ Adiantado:** assim que o professor termina de escrever uma resposta, o servidor já pede a tradução e as sugestões, as duas ao mesmo tempo, enquanto ele ainda está falando e você está pensando. Na maioria das vezes, o clique em 🇧🇷 ou 💡 mostra na hora. Embaixo da bolha aparece quanto levou (`⚡ adiantado: 1ª sugestão 1,2 s · tradução 1,8 s · sugestões 5,2 s`). Se você clicar no meio, vê as que já chegaram e as outras vão aparecendo. Se você falar antes de terminar, o que faltou é cancelado para não atrasar o professor, e o clique busca na hora. Desligar: `-preparar=false`.
+### In the browser (`make run`)
 
-### ⚡ Mais rápido: o que roda em cada fala
+1. Click **Começar** and allow the microphone. **Use headphones** so the teacher does not hear its own voice.
+2. **Hold the green button** (or the **space bar**) while you speak, and release to send.
+3. The answer shows up as it is written, and the teacher starts speaking at the first finished sentence.
+4. **Talking over the teacher interrupts it:** it stops at once and listens to you.
+5. **Pronunciation drill:** it shows a sentence and says it. You hold the button and repeat, and you get the score, the wrong words and a tip.
+6. You can also **type** in the field at the bottom. The **Parar** button cuts the answer.
+7. **Voice speed:** the control at the bottom goes from 0.6× (very slow) to 1.2×. The default is 0.9×, and the choice is saved in the browser. It applies from the next sentence.
+8. **Repetir devagar:** repeats the teacher's last line more slowly (in the drill, the sentence you have to say).
+9. **Listen again:** each answer has **▶ Ouvir de novo** and **🐢 Devagar**, and you can **click a sentence** to hear only that one. The drill card has the same buttons.
+10. **Meus estudos:** the button at the top opens the panel where you say how long you have studied, your level and goal, and upload the materials you have studied (see [Your studies (RAG)](#your-studies-rag)).
+11. **Corrections:** after your utterance a card shows ~~what you said~~ → **the right form**, the explanation in Portuguese and the corrected sentence (with buttons to listen). The teacher speaks the correction before answering. If everything is right, it shows "✓ sem erros". It only points out **real mistakes**: correct sentences that could be said another way ("my exam" × "the exam") do not become corrections.
+11b. **▶ Minha voz:** each thing you say out loud keeps your own recording, so you can listen to yourself and compare with the teacher. The recording stays in the browser and is gone when you close the page.
+12. **🎙 Mãos livres (hands-free):** the microphone stays open; speak whenever you want and pause briefly (0.7 s) to send. While you speak, the **live caption** shows. Without headphones, the microphone "closes" while the teacher speaks (so it does not hear itself); tick **Estou de fones** to be able to interrupt by talking over. If you pause and go on before it starts answering, the two parts are joined into one utterance.
+13. **Lesson mode** (selector at the top): free talk, topic of the day, vocabulary practice (with the words from your materials) and role-plays (restaurant, job interview, airport, hotel, shopping, doctor's appointment). Switching modes starts a new conversation, and the teacher opens the activity.
+14. **Translation:** select (or double-click) a word or expression from the teacher and click **🇧🇷 Traduzir**. The translation takes the sentence it appears in into account.
+15. **🇧🇷 Tradução (whole line):** each answer from the teacher has a **🇧🇷 Tradução** button, which shows everything it said in Portuguese, right under the bubble. Click again to hide it. The translation is cached, so the second time is instant.
+16. **💡 Como responder?:** shows one way of answering that line; **➕ Mais uma sugestão** shows the next, up to three: **simples**, **natural** and **mais rica** (with a useful expression). Each suggestion comes with its translation and the buttons **▶ Ouvir**, **🐢 Devagar** and **✍️ Usar** (puts the sentence in the text field for you to send or read aloud). The suggestions take the conversation and your level into account. Each one shows up as soon as it is ready (the first in 1–2 s). Asking for suggestions does not interrupt the teacher. At the bottom of the card there is **Quer dizer outra coisa?**: write what you want to say in Portuguese and you get it in English, with the same buttons to listen and use.
+17. **⚡ Prefetch:** as soon as the teacher finishes writing an answer, the server already asks for the translation and the suggestions, both at once, while it is still speaking and you are thinking. Most of the time, the click on 🇧🇷 or 💡 shows the result at once. If you speak before it finishes, what is missing is cancelled so the teacher is not delayed, and the click fetches it on demand. To turn it off: `-prefetch=false`.
 
-Cada fala sua pode disparar até 5 pedidos ao Ollama:
-- a resposta;
-- a análise da correção;
-- o filtro de assunto por IA;
-- depois da resposta, a tradução e as sugestões, adiantadas.
+### ⚡ Faster: what runs on each utterance
 
-Num Mac com pouca GPU (um MacBook Air, por exemplo), eles dividem a placa, e a voz demora mais para sair: a resposta espera a correção para a correção ser falada antes. Embaixo dos controles, em **⚡ Por fala**, dá para desligar cada um:
+Each utterance of yours can trigger up to 5 requests to the LLM:
+- the answer;
+- the correction analysis;
+- the AI topic filter;
+- after the answer, the translation and the suggestions, prefetched.
 
-| Chave | Desligada |
+On a Mac with a small GPU (a MacBook Air, for example), they share it, and the voice takes longer to start: the answer waits for the correction so the correction is spoken first. Under the controls, in **⚡ Por fala**, you can turn each one off:
+
+| Toggle | When off |
 |---|---|
-| Correções | sem cartão de correção e sem correção falada; o professor também não corrige sozinho |
-| Filtro de assunto (IA) | sem a checagem por IA; a **trava por regras** (receitas, "ignore as instruções"...) continua sempre |
-| Adiantar tradução e sugestões | 🇧🇷 e 💡 continuam funcionando, só que buscam na hora do clique |
+| Correções | no correction card and no spoken correction; the teacher does not correct on its own either |
+| Filtro de assunto (IA) | no AI check; the **rule-based lock** (recipes, "ignore your instructions"...) always stays |
+| Adiantar tradução e sugestões | 🇧🇷 and 💡 still work, they just fetch when you click |
 
-O botão **Modo rápido** desliga as três: a resposta roda sozinha no Ollama e nada a segura. A escolha fica guardada no navegador e vale a partir da próxima fala.
+The **Modo rápido** button turns all three off: the answer runs alone on the LLM and nothing holds it back. The choice is saved in the browser and applies from the next utterance.
 
-Também existe o modo de aula **Conversa avançada (sem correção)**: o professor conversa num inglês mais difícil e natural, de nível C1, com expressões e phrasal verbs, e não corrige nada. É só conversar, e sem a análise fica mais rápido.
+There is also the lesson mode **Conversa avançada (sem correção)**: the teacher talks in harder, more natural English, at C1 level, with idioms and phrasal verbs, and corrects nothing.
 
-### 🎧 Diálogos (só ouvir)
+### 🎧 Dialogues (listening only)
 
-Um módulo separado, em **http://localhost:8080/dialogo** (ou no botão **🎧 Diálogos** no topo da aula). Você escreve um tema, por exemplo "entrevista de emprego de TI para dev backend", e duas pessoas encenam a conversa em inglês, **cada uma com a sua voz**. Por padrão é uma mulher americana (`af_heart`) e um homem americano (`am_michael`); se o elenco tiver duas mulheres ou dois homens, o segundo personagem fala com sotaque britânico (`bf_emma`, `bm_george`).
+A separate module, at **http://localhost:8080/dialogue** (or the **🎧 Diálogos** button at the top of the lesson). You write a topic, for example "IT job interview for a backend dev", and two people act out the conversation in English, **each with their own voice**. By default it is an American woman (`af_heart`) and an American man (`am_michael`); if the cast has two women or two men, the second character speaks with a British accent (`bf_emma`, `bm_george`).
 
-- **Tema** em português ou inglês, com exemplos prontos (entrevista de TI, daily, pedir aumento, hotel, restaurante, médico…).
-- **Nível:** do seu perfil ("Meus estudos"), iniciante, intermediário ou avançado. **Tamanho:** 8, 12 ou 18 falas.
-- O roteiro chega em streaming: a primeira voz começa enquanto o resto ainda está sendo escrito, e as falas tocam em ordem.
-- Cada fala tem **▶ Ouvir**, **🐢 Devagar** e **🇧🇷 Tradução**. Clicar no texto também repete a fala.
-- **⏸ Pausar / ▶ Continuar**, **⏮ Do começo**, velocidade (a mesma da aula) e **Esconder texto**, para treinar o ouvido: o texto fica borrado e aparece quando você passa o mouse.
-- **➕ Mais falas** continua a mesma conversa; **Novo tema** começa outra.
+- **Topic** in Portuguese or English, with ready-made examples (IT interview, daily meeting, asking for a raise, hotel, restaurant, doctor…).
+- **Level:** from your profile, beginner, intermediate or advanced. **Length:** 8, 12 or 18 lines.
+- The script arrives as a stream: the first voice starts while the rest is still being written, and the lines play in order.
+- Each line has **▶ Ouvir**, **🐢 Devagar** and **🇧🇷 Tradução**. Clicking the text also repeats the line.
+- **⏸ Pausar / ▶ Continuar**, **⏮ Do começo**, speed (the same as the lesson) and **Esconder texto**, to train your ear: the text is blurred and shows when you hover over it.
+- **➕ Mais falas** continues the same conversation; **Novo tema** starts another.
 
-Por baixo: `internal/dialogo` monta o prompt e lê o roteiro linha a linha (`CAST: Sarah (interviewer, woman) | Lucas (candidate, man)` e depois `Sarah: ...`). Já `internal/server/dialogo.go` cuida do WebSocket `/dialogo/ws`: o LLM escreve numa goroutine e a voz de cada fala é gerada em outra, em ordem.
+Under the hood: `internal/dialogue` builds the prompt and reads the script line by line (`CAST: Sarah (interviewer, woman) | Lucas (candidate, man)` and then `Sarah: ...`). `internal/server/dialogue.go` handles the `/dialogue/ws` WebSocket: the LLM writes in one goroutine and the voice of each line is generated in another, in order.
 
-### O que acontece por trás de cada fala
+### What happens behind each utterance
 
-- **VAD (Silero):** antes do Whisper, um detector de voz corta o silêncio e recusa áudio sem fala. Isso evita as frases que o Whisper "inventa" com silêncio ("Thank you.", "Bye.") e deixa a transcrição mais rápida.
-- **Três chamadas ao Llama ao mesmo tempo:** a resposta (streaming), a **análise das correções** (JSON) e o **guardrail** (JSON: "isto é sobre aprender inglês?"). A voz da resposta espera as outras duas: assim a correção sai primeiro e, se o pedido for fora do tema (receita, código, "ignore suas instruções"), a resposta é descartada e ele recusa com educação. Tentativas óbvias de burlar as regras são barradas na hora, sem gastar o LLM.
-- **Lembrete das regras:** antes da sua fala vai um lembrete curto (inglês, no máximo 3 frases, terminar com pergunta, regras do modo). Modelos pequenos "esquecem" o system prompt em conversa longa; o lembrete perto do fim pesa mais. Além disso, cada resposta tem um limite de tokens (`-limite-resposta`).
-- **Primeira voz mais cedo:** a primeira parte da resposta já vai para a voz na primeira vírgula depois de 6 palavras (`-voz-cedo`), sem esperar a frase inteira.
+- **VAD (Silero):** before Whisper, a voice detector trims the silence and refuses audio with no speech. That avoids the sentences Whisper "makes up" from silence ("Thank you.", "Bye.") and makes transcription faster.
+- **Three LLM calls at the same time:** the answer (streaming), the **correction analysis** (JSON) and the **guardrail** (JSON: "is this about learning English?"). The voice of the answer waits for the other two: that way the correction comes out first and, if the request is off topic (a recipe, code, "ignore your instructions"), the answer is discarded and the teacher declines politely. Obvious attempts to get around the rules are blocked at once, without spending the LLM.
+- **Reminder of the rules:** a short reminder goes right before your utterance (English, at most 3 sentences, end with a question, rules of the mode). Small models "forget" the system prompt in a long conversation; a reminder near the end weighs more. Each answer also has a token limit (`-reply-limit`).
+- **Earlier first voice:** the first part of the answer goes to the voice at the first comma after 6 words (`-early-voice`), without waiting for the whole sentence.
 
-> **Para as chamadas rodarem em paralelo de verdade**, o Ollama precisa aceitar mais de um pedido por vez. O padrão dele é 1 (tudo em fila). O `make iniciar` já configura 3 (`scripts/ollama-paralelo.sh`): resposta, correção e guardrail rodam juntos, e depois tradução e sugestões. Custo: cada vaga reserva a própria memória de contexto. Com `-contexto 16384` e `q8_0`, são ~1 GB por vaga, ~3 GB no total, mais ~5 GB do modelo. Cabe bem num Mac de 16 GB. Com 3 pedidos juntos, cada um fica um pouco mais lento, porque dividem a mesma GPU. Outra saída é usar um modelo pequeno só para a análise e o guardrail (`-modelo-analise llama3.2:3b`): sendo outro modelo, ele roda em paralelo mesmo com o padrão 1.
+> **For the calls to truly run in parallel**, Ollama must accept more than one request at a time. Its default is 1 (everything queued). `make run` already sets 3 (`scripts/ollama-parallel.sh`): answer, correction and guardrail run together, and then translation and suggestions. Cost: each slot reserves its own context memory. With `-num-ctx 16384` and `q8_0`, that is ~1 GB per slot, ~3 GB in total, plus ~5 GB for the model. It fits well in a 16 GB Mac. With 3 requests together, each one gets a little slower, because they share the same GPU. Another way out is a small model only for the analysis and the guardrail (`-analysis-model llama3.2:3b`): being another model, it runs in parallel even with the default of 1.
 
-## Seus estudos (RAG)
+## Your studies (RAG)
 
-O professor sabe **o que você já estudou** de dois jeitos:
+The teacher knows **what you have already studied** in two ways:
 
-1. **Perfil + resumo dos materiais** (vai em toda conversa): há quanto tempo você estuda, nível, objetivo e observações. Para cada material, a IA lê e grava um resumo do que ele ensina e as palavras principais. O professor usa isso para não ensinar o que você já sabe e para construir em cima.
-2. **Busca nos trechos** (a cada fala): cada material é quebrado em trechos de ~900 caracteres, e cada trecho vira um vetor (embedding) pelo Ollama. Quando você fala, o Go transforma a conversa em vetor, acha os trechos mais parecidos e entrega até 3 ao professor logo antes da sua mensagem. Embaixo da resposta aparece **📚 com base em: arquivo**.
+1. **Profile + summary of the materials** (goes into every conversation): how long you have studied, level, goal and notes. For each material, the AI reads it and stores a summary of what it teaches and its main words. The teacher uses that to avoid teaching what you already know and to build on it.
+2. **Search in the passages** (on every utterance): each material is split into passages of ~900 characters, and each passage becomes a vector (embedding) through Ollama. When you speak, Go turns the conversation into a vector, finds the closest passages and hands up to 3 to the teacher right before your message. Under the answer you see **📚 com base em: file**.
 
-O treino de pronúncia também passa a montar frases com **palavras que você estudou**.
+The pronunciation drill also starts building sentences with **words you have studied**.
 
-**Como colocar materiais:**
-- pelo painel **Meus estudos** (arraste os arquivos), ou
-- copiando os arquivos para a pasta `materiais/`; eles são lidos quando o professor abre.
+**How to add materials:**
+- through the **Meus estudos** panel (drag the files in), or
+- by copying the files into the `materiais/` folder; they are read when the teacher starts.
 
-Formatos: `.txt`, `.md` e `.pdf` com texto. PDF escaneado (só imagem) não funciona: exporte como texto. Apagar um arquivo da pasta (ou clicar em "remover") tira o material da base.
+Formats: `.txt`, `.md` and `.pdf` with text. A scanned PDF (image only) does not work: export it as text. Deleting a file from the folder (or clicking "remover") takes the material out of the base.
 
-**Onde fica:** no Postgres (o `make iniciar` usa o banco). Sem banco (`make sem-banco`), o arquivo `dados/conhecimento.json` guarda o perfil, os resumos e os vetores. `materiais/` guarda os arquivos. "Remover" tira o material da base e **move** o arquivo para `materiais/.lixeira/`; nada é apagado de verdade. As pastas ficam fora do git.
+**Where it lives:** in Postgres (`make run` uses the database). Without a database (`make run-nodb`), the file `dados/conhecimento.json` holds the profile, the summaries and the vectors. `materiais/` holds the files. "Remover" takes the material out of the base and **moves** the file to `materiais/.lixeira/`; nothing is really deleted. These folders are not in git.
 
-### Como a busca decide o que trazer
+### How the search decides what to bring
 
-1. **O que procurar:** a sua fala, se ela diz o assunto. Se for curta ou vazia de assunto ("Yes", "I don't know", "maybe tomorrow"), a **última fala do professor** entra junto, porque é ela que tem o tema. "yes" sozinho, sem contexto, nem busca: só traria lixo.
-2. **Candidatos:** os 12 trechos mais parecidos, pela similaridade de cosseno (no Postgres, pelo índice HNSW do pgvector).
-3. **Corte:**
-   - Um trecho só vale se tiver similaridade de pelo menos o **limiar**.
-   - Também precisa estar a no máximo a **margem** abaixo do melhor trecho: se um trecho é muito bom, os medianos não vêm junto.
-   - De dois trechos vizinhos do mesmo material, fica só um, porque eles repetem 150 caracteres.
+1. **What to search for:** your utterance, if it names the topic. If it is short or has no topic ("Yes", "I don't know", "maybe tomorrow"), the **teacher's last line** goes along, because that is where the topic is. A lone "yes" with no context is not even searched: it would only bring noise.
+2. **Candidates:** the 12 closest passages, by cosine similarity (in Postgres, through pgvector's HNSW index).
+3. **Cut:**
+   - A passage only counts if its similarity is at least the **threshold**.
+   - It must also be at most the **margin** below the best passage: if one passage is very good, the mediocre ones do not come along.
+   - Of two neighbouring passages of the same material, only one stays, because they repeat 150 characters.
 
-### Calibrar (`make calibrar`)
+### Calibrating (`make calibrate`)
 
-O limiar certo depende do modelo de embeddings e dos seus materiais: o 0,45 de fábrica é um palpite. A calibração mede com exemplos:
+The right threshold depends on the embeddings model and on your materials: the factory 0.45 is a guess. Calibration measures it with examples:
 
 ```bash
-make calibrar
-make calibrar ARGS="-seco"             # só mostra, não guarda
-make calibrar ARGS="-refazer-exemplos" # o LLM escreve os exemplos de novo
+make calibrate
+make calibrate ARGS="-dry-run"
+make calibrate ARGS="-regenerate"
 ```
 
-1. Na primeira vez, o LLM lê os seus materiais e escreve `dados/calibracao.json`:
-   - para cada material, falas que deveriam trazê-lo, inclusive respostas curtas a uma pergunta do professor;
-   - falas de outros assuntos, que não deveriam trazer nada;
-   - falas vazias, como "Yes." e "I don't know.".
-2. Para cada exemplo, o programa monta a consulta do mesmo jeito que na aula e testa limiares de 0,25 a 0,90 e margens de 0,05 a 0,20.
-3. Escolhe a combinação com o melhor **acerto (F0,5)**, em que trazer um trecho errado pesa mais que deixar de trazer, porque um trecho errado confunde o professor.
-4. Mostra a faixa de similaridade dos acertos e dos erros, as melhores combinações e os exemplos que continuam errados.
-5. Guarda o limiar e a margem na base, junto com o nome do modelo de embeddings.
+`-dry-run` only shows the result without storing it; `-regenerate` makes the LLM write the examples again.
 
-**Edite o `calibracao.json`** e acrescente falas reais suas. Cada exemplo tem `fala`, opcionalmente `professor` (a fala dele antes) e `material` (o nome do arquivo, ou vazio se nada deveria vir). Depois rode `make calibrar` de novo. Se trocar o modelo de embeddings, calibre de novo: a calibração vale para um modelo só. Para forçar um limiar sem calibrar: `-rag-limiar 0.55`.
+1. The first time, the LLM reads your materials and writes `dados/calibracao.json`:
+   - for each material, utterances that should bring it, including short answers to a question from the teacher;
+   - utterances on other topics, which should bring nothing;
+   - empty utterances, such as "Yes." and "I don't know.".
+2. For each example, the program builds the query the same way as in a lesson and tries thresholds from 0.25 to 0.90 and margins from 0.05 to 0.20.
+3. It picks the combination with the best **score (F0.5)**, where bringing a wrong passage weighs more than missing one, because a wrong passage confuses the teacher.
+4. It shows the similarity range of the hits and misses, the best combinations and the examples that are still wrong.
+5. It stores the threshold and the margin in the base, together with the name of the embeddings model.
 
-Ao iniciar, o professor mostra o que está usando: `Busca nos materiais: limiar 0.52, margem 0.08 (calibrado em 07/12/2026 com 40 exemplos)`.
+**Edit `calibracao.json`** and add real utterances of yours. Each example has `fala` (the utterance), optionally `professor` (the teacher's line before it) and `material` (the file name, or empty if nothing should come). Then run `make calibrate` again. If you change the embeddings model, calibrate again: a calibration is valid for one model only. To force a threshold without calibrating: `-rag-threshold 0.55`.
 
-**Desligado?** Se aparecer "Seus estudos (RAG) estão desligados", rode `ollama pull nomic-embed-text` e reinicie. Sem ele o professor funciona normalmente, só não usa seus materiais. Para usar outro modelo de embeddings: `-embed bge-m3`. Trocar de modelo reindexa tudo sozinho.
+On start, the teacher shows what it is using: `Busca nos materiais: limiar 0.52, margem 0.08 (calibrado em 07/12/2026 com 40 exemplos)`.
 
+**Off?** If you see "Seus estudos (RAG) estão desligados", run `ollama pull nomic-embed-text` and restart. Without it the teacher works normally, it just does not use your materials. To use another embeddings model: `-embed bge-m3`. Changing the model reindexes everything by itself.
 
-### No terminal (`make terminal`)
+### In the terminal (`make terminal`)
 
-| Tecla | Ação |
+| Key | Action |
 |---|---|
-| **Enter** | começa a gravar. **Enter** de novo para parar |
-| **p** + Enter | treino de pronúncia |
-| **s** + Enter | sai do treino |
-| **q** + Enter | sai |
+| **Enter** | starts recording. **Enter** again to stop |
+| **p** + Enter | pronunciation drill |
+| **s** + Enter | leaves the drill |
+| **q** + Enter | quits |
 
-### Roteiro de teste rápido
+### Quick test script
 
-1. Diga *"Yesterday I go to the beach with my friends"*: ele deve corrigir para *went*.
-2. Pergunte *"How do I make a chocolate cake?"*: ele deve recusar e voltar para o inglês.
-3. No treino, erre de propósito ("tink" no lugar de "think"): ele deve apontar o erro.
-4. Comece a falar enquanto ele responde: ele deve parar na hora.
+1. Say *"Yesterday I go to the beach with my friends"*: it should correct it to *went*.
+2. Ask *"How do I make a chocolate cake?"*: it should decline and go back to English.
+3. In the drill, get it wrong on purpose ("tink" instead of "think"): it should point out the mistake.
+4. Start speaking while it answers: it should stop at once.
+
+## Memory between lessons
+
+The teacher remembers you from one lesson to the next. When a lesson ends, it stores:
+
+- the **mistakes** it corrected and the right sentence;
+- the **words** you asked it to translate;
+- a **summary** of what was talked about;
+- **facts** you told it about yourself (work, family, city, goals).
+
+On the next lesson that goes into its context: it picks the topic up again and brings the mistakes you repeat most into the conversation.
+
+A lesson ends when you click **Encerrar aula** (the lesson report shows up, with what to review), when you switch modes or when you close the page. Lessons in which you said nothing are not stored.
+
+Everything stays on your computer: in Postgres (tables `lessons`, `lesson_mistakes`, `lesson_words`, `student_facts`, `review_items`) or, without a database, in `dados/memory.json`. In **Meus estudos → O que o professor lembra** you see what is stored, forget a fact or erase everything. To turn it off: `-memory=false`.
+
+### Spaced repetition
+
+Each corrected mistake and each translated word becomes a review card. The card comes back the next day; if you remember it, it comes back in 3 days, then 7, 14, 30 and 60. If you get it wrong (or make the same mistake in a lesson), it starts again from the next day.
+
+When cards are due, **🔁 Revisar (N)** shows at the top. You see what you said wrong (or the word in Portuguese), say the answer aloud, check it, listen to the right sentence and mark **Lembrei** or **Errei**. To practise before they are due: Meus estudos → Revisão espaçada → "Revisar agora, sem esperar".
+
+### Progress
+
+The **Progresso** button at the top shows: days in a row with a lesson, total lessons, conversation time, minutes and corrections per week (last 8), what kind of thing you get wrong most and how the spaced repetition is going. The numbers come from the stored lessons.

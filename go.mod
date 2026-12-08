@@ -3,6 +3,7 @@ module github.com/cryty13/echo-teacher
 go 1.25.0
 
 require (
+	github.com/coder/websocket v1.8.15
 	github.com/csukuangfj/piper-phonemize-go v1.5.2
 	github.com/jackc/pgx/v5 v5.13.0
 	github.com/k2-fsa/sherpa-onnx-go/v2 v2.0.3

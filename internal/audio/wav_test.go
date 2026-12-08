@@ -2,7 +2,7 @@ package audio
 
 import "testing"
 
-func TestWAVIdaEVolta(t *testing.T) {
+func TestWAVRoundTrip(t *testing.T) {
 	in := []float32{0, 0.5, -0.5, 1, -1}
 	wav := EncodeWAV(FloatToPCM16(in), 22050, 1)
 	out, rate, err := DecodeWAV(wav)
@@ -16,30 +16,30 @@ func TestWAVIdaEVolta(t *testing.T) {
 	}
 }
 
-func TestWAVEstereoViraMono(t *testing.T) {
-	pcm := FloatToPCM16([]float32{0.5, -0.5, 0.2, 0.2}) // 2 quadros estéreo
+func TestWAVStereoBecomesMono(t *testing.T) {
+	pcm := FloatToPCM16([]float32{0.5, -0.5, 0.2, 0.2}) // 2 stereo frames
 	out, _, err := DecodeWAV(EncodeWAV(pcm, 16000, 2))
 	if err != nil || len(out) != 2 || out[0] > 0.001 || out[1] < 0.19 {
 		t.Fatalf("veio %v %v", out, err)
 	}
 }
 
-func TestWAVInvalido(t *testing.T) {
+func TestWAVInvalid(t *testing.T) {
 	if _, _, err := DecodeWAV([]byte("não é wav")); err == nil {
 		t.Fatal("esperava erro")
 	}
 }
 
-func TestReamostrar(t *testing.T) {
-	in := make([]float32, 24000) // 1 s a 24 kHz
+func TestResample(t *testing.T) {
+	in := make([]float32, 24000) // 1 s at 24 kHz
 	for i := range in {
-		in[i] = float32(i % 2) // muda o tempo todo
+		in[i] = float32(i % 2) // changes all the time
 	}
-	out := Reamostrar(in, 24000, 16000)
+	out := Resample(in, 24000, 16000)
 	if len(out) != 16000 {
 		t.Fatalf("esperava 16000 amostras, vieram %d", len(out))
 	}
-	if same := Reamostrar(in, 16000, 16000); len(same) != len(in) {
+	if same := Resample(in, 16000, 16000); len(same) != len(in) {
 		t.Fatal("mesma taxa não deveria mudar nada")
 	}
 }

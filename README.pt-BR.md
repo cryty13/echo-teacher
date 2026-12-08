@@ -41,20 +41,20 @@ de linguagem roda no Ollama.
 
 Requisitos: macOS com Apple Silicon (16 GB de RAM recomendados),
 [Homebrew](https://brew.sh), [Ollama](https://ollama.com/download) aberto e
-Docker para o banco. O suporte a Linux está em andamento.
+Docker para o banco. Também roda no Linux; veja [Como rodar](docs/getting-started.md).
 
 ```sh
 git clone https://github.com/cryty13/echo-teacher.git
 cd echo-teacher
-make instalar
-make iniciar
+make install
+make run
 ```
 
-O `make instalar` baixa uns 6 GB na primeira vez (o modelo de linguagem e os
-modelos de fala). O `make iniciar` abre <http://localhost:8080>. Use fones de
+O `make install` baixa uns 6 GB na primeira vez (o modelo de linguagem e os
+modelos de fala). O `make run` abre <http://localhost:8080>. Use fones de
 ouvido para o professor não ouvir a própria voz.
 
-Sem Docker? O `make sem-banco` usa um arquivo JSON no lugar do Postgres.
+Sem Docker? O `make run-nodb` usa um arquivo JSON no lugar do Postgres.
 
 ## Documentação
 

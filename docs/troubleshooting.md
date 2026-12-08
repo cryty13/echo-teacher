@@ -1,11 +1,13 @@
-# Problemas que já resolvemos
+# Problems we have already solved
 
-| Sintoma | Causa | Solução |
+| Symptom | Cause | Fix |
 |---|---|---|
-| `pkg-config is required for building PyAV` | o Python do sistema era novo demais | (era da versão em Python) `.venv` com Python 3.12; hoje não há Python |
-| `open() got an unexpected keyword argument 'metadata_errors'` | faster-whisper incompatível com o PyAV 15+ | (era da versão em Python) ler o WAV direto; hoje o Go lê |
-| professor "não respondia" (sem voz) | a voz `Samantha` podia não estar instalada | o Go escolhe uma voz instalada e mostra os erros |
-| voz robótica | vozes padrão do macOS | voz neural **Kokoro** local, com o `say` de reserva |
-| Kokoro pulava palavras ("OOV word skipped") | o sherpa-onnx 2.x não usa mais espeak por padrão: só fala o que está no dicionário | o Go detecta palavras fora do dicionário e manda os fonemas do espeak-ng |
-| Whisper repetindo a frase | alucinação conhecida, mais comum no `tiny` | `small` como padrão + corte de repetição em `stt` |
-**Para liberar a memória do Ollama:** `ollama stop llama3.1:8b`.
+| the teacher "did not answer" (no voice) | the `Samantha` voice might not be installed | Go picks an installed voice and shows the errors |
+| robotic voice | default macOS voices | local neural voice **Kokoro**, with `say` as a fallback |
+| Kokoro skipped words ("OOV word skipped") | sherpa-onnx 2.x no longer uses espeak by default: it only speaks what is in the lexicon | Go detects words outside the lexicon and sends the espeak-ng phonemes; quotation marks are stripped before speaking |
+| Whisper repeating the sentence | a known hallucination, more common with `tiny` | `small` as the default + repetition cut in `stt` |
+| Whisper "hearing" "Thank you." in silence | hallucination on audio with no speech | the VAD drops audio without speech before Whisper |
+| the voice takes long to start | Ollama serves one request at a time by default, so the answer queues behind the correction and the guardrail | `make run` sets 3 parallel requests (`scripts/ollama-parallel.sh`); or turn off toggles in "⚡ Por fala" |
+| "Seus estudos (RAG) estão desligados" | the embeddings model is missing | `ollama pull nomic-embed-text` and restart |
+
+**To free Ollama's memory:** `ollama stop llama3.1:8b`.

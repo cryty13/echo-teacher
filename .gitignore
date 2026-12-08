@@ -7,3 +7,4 @@
 .env
 *.tgz
 node_modules/
+echo-teacher.conf

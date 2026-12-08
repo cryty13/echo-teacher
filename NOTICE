@@ -11,6 +11,7 @@ downloads the following components, each under its own license:
 - sherpa-onnx (k2-fsa/sherpa-onnx-go)        Apache-2.0
 - piper-phonemize (csukuangfj/piper-phonemize-go), which bundles
   espeak-ng                                   GPL-3.0-or-later
+- coder/websocket                            ISC
 - pgx (jackc/pgx)                             MIT
 - ledongthuc/pdf                              BSD-3-Clause
 - Speech models downloaded at first run (Whisper, Kokoro, Silero VAD,
