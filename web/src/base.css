@@ -1,0 +1,21 @@
+/* Base shared by the whole app. */
+:root {
+    --bg: #eef1f4; --card: #ffffff; --ink: #1c2430; --muted: #667085; --line: #d9dee5; --soft: #e4e8ee;
+    --brand: #2f4fd8; --brand-ink: #ffffff; --brand-soft: #e6ebfd; --me: #e6ebfd;
+    --warn: #c2410c; --warn-bg: #fff1e8; --bad: #c92a2a; --ok: #2b8a3e; --ok-bg: #e9f6ec;
+    --radius: 18px; --shadow: 0 1px 2px rgba(28,36,48,.06), 0 8px 24px rgba(28,36,48,.06);
+    --ui: ui-rounded, "SF Pro Rounded", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    --text: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    font-family: var(--text); color-scheme: light dark;
+  }
+@media (prefers-color-scheme: dark) {
+    :root { --bg: #12161c; --card: #1a2029; --ink: #e6eaf0; --muted: #93a0b1; --line: #2a3340; --soft: #222a35;
+      --brand: #7c95ff; --brand-ink: #0d1224; --brand-soft: #232c4a; --me: #232c4a;
+      --warn: #ff9a5c; --warn-bg: #33221a; --bad: #ff8787; --ok: #69db7c; --ok-bg: #1b2e22;
+      --shadow: 0 1px 2px rgba(0,0,0,.3), 0 8px 24px rgba(0,0,0,.25); }
+  }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); }
+button, input, select, textarea { font: inherit; }
+:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+@keyframes onda { 0%, 100% { transform: scaleY(.45); } 50% { transform: scaleY(1); } }

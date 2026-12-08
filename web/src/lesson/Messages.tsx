@@ -1,0 +1,159 @@
+import type { ReactNode } from "react";
+import type { Correction, DrillResult } from "../protocol";
+import type { Item, LessonSession, MeItem, SuggestionCard, TeacherItem } from "./session";
+
+const SENTENCES = /[^.!?]+[.!?]+["')\]]*|[^.!?]+$/g;
+const SUGGESTION_NAMES = ["Simples", "Natural", "Mais rica"];
+
+function ListenButtons({ session, text, turn, children }: { session: LessonSession; text: string; turn: number | null; children?: ReactNode }) {
+  return (
+    <div className="acoes">
+      <button type="button" onClick={() => session.listenAgain(text, turn)}>▶ Ouvir de novo</button>
+      <button type="button" onClick={() => session.sayAgain(text, 0.7)}>🐢 Devagar</button>
+      {children}
+    </div>
+  );
+}
+
+function Mine({ item, session }: { item: MeItem; session: LessonSession }) {
+  const marked = new Set(item.suspects.map((w) => w.toLowerCase()));
+  return (
+    <>
+      {(item.text || item.partial) && (
+        <div className={"msg me" + (item.partial ? " parcial" : "")}>
+          {item.text.split(/(\s+)/).map((w, i) => {
+            const clean = w.toLowerCase().replace(/[^\p{L}\p{N}']/gu, "");
+            return marked.has(clean) ? <span key={i} className="suspect" title="pronúncia a conferir">{w}</span> : w;
+          })}
+          {item.language && item.language !== "en" && <span className="lang">idioma detectado: {item.language}</span>}
+          {item.noMistakes && <span className="semErro">✓ sem erros</span>}
+        </div>
+      )}
+      {item.correction && <CorrectionBox c={item.correction} session={session} />}
+    </>
+  );
+}
+
+function CorrectionBox({ c, session }: { c: Correction; session: LessonSession }) {
+  return (
+    <div className="correcao">
+      {(c.erros ?? []).map((e, i) => (
+        <div className="item" key={i}>
+          <del>{e.errado}</del> → <ins>{e.certo}</ins>
+          {e.explicacao && <span className="expl"> · {e.explicacao}</span>}
+        </div>
+      ))}
+      <div className="expl" style={{ marginTop: 6 }}>Frase corrigida: <b>{c.corrigida}</b></div>
+      <ListenButtons session={session} text={c.corrigida} turn={null} />
+    </div>
+  );
+}
+
+function Teacher({ item, session }: { item: TeacherItem; session: LessonSession }) {
+  if (!item.done) return <div className="msg prof">{item.text}</div>;
+  const text = item.text;
+  const whole = text.trim();
+  const tr = item.translation;
+  return (
+    <>
+      <div className="msg prof">
+        <div>
+          {(text.match(SENTENCES) ?? [text]).map((s, i) =>
+            s.trim() ? (
+              <span
+                key={i}
+                className="frase"
+                title="Clique para ouvir esta frase de novo"
+                onClick={() => { if (!String(window.getSelection()).trim()) session.sayAgain(s.trim(), 1); }}
+              >
+                {s}
+              </span>
+            ) : s,
+          )}
+        </div>
+        <ListenButtons session={session} text={whole} turn={item.turn || null}>
+          <button type="button" disabled={item.translating} onClick={() => void session.toggleTranslation(item)}>
+            {item.translating ? "🇧🇷 Traduzindo…" : tr && !tr.hidden ? "🇧🇷 Esconder" : "🇧🇷 Tradução"}
+          </button>
+          <button type="button" onClick={() => session.requestSuggestions(item)}>💡 Como responder?</button>
+        </ListenButtons>
+        {tr && !tr.hidden && <div className="traducao">{tr.text}</div>}
+        {item.sources && <div className="fontes">📚 com base em: {item.sources.join(", ")}</div>}
+        {item.timing && (
+          <div className="tempos" title="ouvir = Whisper · pensar = Llama até o 1º pedaço · frase = até a 1ª frase completa · voz = Kokoro">
+            {item.timing}
+          </div>
+        )}
+        {item.prefetch && <div className="tempos">{item.prefetch}</div>}
+      </div>
+      {item.card && !item.card.hidden && <Suggestions card={item.card} session={session} />}
+    </>
+  );
+}
+
+function Suggestions({ card, session }: { card: SuggestionCard; session: LessonSession }) {
+  return (
+    <div className="sugestoes">
+      <div className="label">💡 Como responder</div>
+      {card.items.map((sg, i) => (
+        <div className="opcao" key={i}>
+          <div className="en">{sg.ingles}</div>
+          <div className="pt">{SUGGESTION_NAMES[i] ? SUGGESTION_NAMES[i] + " · " : ""}{sg.portugues ?? ""}</div>
+          <div className="acoes">
+            <button type="button" onClick={() => session.sayAgain(sg.ingles, 1)}>▶ Ouvir</button>
+            <button type="button" onClick={() => session.sayAgain(sg.ingles, 0.7)}>🐢 Devagar</button>
+            <button type="button" onClick={() => session.useSuggestion(sg.ingles)}>✍️ Usar</button>
+          </div>
+        </div>
+      ))}
+      {card.waiting && <div className="hint">{card.waiting}</div>}
+    </div>
+  );
+}
+
+function DrillResultCard({ r }: { r: DrillResult }) {
+  const pct = Math.round((r.score ?? 0) * 100);
+  const suspects = r.suspects ?? [];
+  return (
+    <div className="card">
+      <div className="label">Resultado</div>
+      <div className={"score " + (r.passed ? "ok" : "bad")}>{pct}%</div>
+      <div className="hint">ouvi: “{r.heard ?? ""}”</div>
+      {!!r.errors?.length && (
+        <ul>
+          {r.errors.map((e, i) => (
+            <li className="bad" key={i}>✗ {e.expected} {e.heard ? `→ ouvi “${e.heard}”` : "(não ouvi)"}</li>
+          ))}
+        </ul>
+      )}
+      {!!suspects.length && <div className="tip">Certo, mas capriche em: {suspects.join(", ")}</div>}
+      {r.tip && <div className="tip">{r.tip}</div>}
+      {r.passed && !suspects.length && <div className="tip">Perfeito!</div>}
+    </div>
+  );
+}
+
+export function Message({ item, session }: { item: Item; session: LessonSession }) {
+  switch (item.kind) {
+    case "me":
+      return <Mine item={item} session={session} />;
+    case "teacher":
+      return <Teacher item={item} session={session} />;
+    case "drillSentence":
+      return (
+        <div className="card">
+          <div className="label">Repita · tentativa {item.attempt} de {item.max}</div>
+          <div className="sentence">{item.text}</div>
+          <ListenButtons session={session} text={item.text} turn={null} />
+        </div>
+      );
+    case "drillResult":
+      return <DrillResultCard r={item.result} />;
+    case "error":
+      return <div className="error">{item.text}</div>;
+    case "divider":
+      return <div className="divisor">{item.text}</div>;
+    case "timing":
+      return <div className="tempos">{item.text}</div>;
+  }
+}

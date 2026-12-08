@@ -63,7 +63,7 @@ func (s *Server) WithDialogue(l dialogue.Streamer) *Server {
 
 func (s *Server) routesDialogue(mux *http.ServeMux, page fs.FS) {
 	mux.HandleFunc("GET /dialogo", func(w http.ResponseWriter, r *http.Request) {
-		http.ServeFileFS(w, r, page, "dialogo.html")
+		http.ServeFileFS(w, r, page, "index.html") // a mesma página; ela escolhe a tela pelo caminho
 	})
 	mux.HandleFunc("GET /dialogo/ws", func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Origin") != "" && !sameOrigin(r) {

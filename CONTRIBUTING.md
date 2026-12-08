@@ -17,6 +17,23 @@ make run
 gcc and Ollama yourself, then run `ollama pull llama3.1:8b`,
 `ollama pull nomic-embed-text` and `go run ./cmd/echo-teacher models`.
 
+## The web page
+
+The page is a React + TypeScript app in `web/`. Its build is committed in
+`internal/server/web/` and embedded in the binary, so Go-only changes need no
+Node. If you change anything under `web/`:
+
+```sh
+cd web
+npm ci
+npm run dev
+```
+
+`npm run dev` serves the page with hot reload and proxies the API and the
+WebSockets to the Go server on `localhost:8080` (start it with `make run`).
+Before committing, run `make web` and commit the new files in
+`internal/server/web/` together with your change.
+
 ## How changes get in
 
 `main` is protected: nothing is pushed to it directly, not even by the

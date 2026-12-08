@@ -8,6 +8,7 @@
 #   make test-db    testes do conhecimento no Postgres de verdade
 #   make test-voice      testa voz, Whisper, VAD e transcrição ao vivo com os modelos de verdade
 #   make lint          golangci-lint (o mesmo do CI)
+#   make web           recompila a página (web/ -> internal/server/web; precisa do Node)
 #   make build         gera o binário em bin/echo-teacher
 #   make ollama        só configura o Ollama (3 pedidos ao mesmo tempo)
 #   make db         só sobe o banco (Postgres + pgvector no Docker)
@@ -18,7 +19,7 @@
 # Pedidos ao mesmo tempo no Ollama: make run OLLAMA_PARALELO=1 (fila) ou 3 (padrão)
 # Flags: make run ARGS="-voice bf_emma -whisper base"
 
-.PHONY: lint install run terminal models test test-voice build fmt ollama calibrate db db-stop run-nodb test-db
+.PHONY: web lint install run terminal models test test-voice build fmt ollama calibrate db db-stop run-nodb test-db
 
 OLLAMA_PARALELO ?= 3
 POSTGRES_PASSWORD ?= professor
@@ -64,6 +65,9 @@ test-voice:
 
 lint:
 	golangci-lint run
+
+web:
+	cd web && npm ci && npm run build
 
 build:
 	go build -o bin/echo-teacher ./cmd/echo-teacher

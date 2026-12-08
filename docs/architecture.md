@@ -1,5 +1,8 @@
 # Estrutura do projeto
 
+> A página agora é um app React + TypeScript em `web/` (Vite). O build fica em `internal/server/web/` e vai embutido no binário; `make web` recompila.
+
+
 Layout padrão de Go: **um único `main`** em `cmd/`, e todo o resto em pacotes dentro de `internal/`, cada um com uma responsabilidade.
 
 ```
