@@ -29,10 +29,26 @@ export function LessonPage() {
 
   useEffect(() => { document.title = "Professor de inglês"; }, []);
 
-  // Keep the newest message in view.
+  // Keep the newest message in view, but only while the student is at the
+  // bottom: when they scroll up to read, new text must not pull them back.
+  // Their own new message always brings the view down again.
+  const atBottom = useRef(true);
+  const seen = useRef(0);
+  const onScroll = () => {
+    const el = log.current;
+    if (el) atBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+  };
   useEffect(() => {
-    if (log.current) log.current.scrollTop = log.current.scrollHeight;
-  }, [version]);
+    const el = log.current;
+    if (!el) return;
+    const items = session.items;
+    const mine = items.length > seen.current && items[items.length - 1]?.kind === "me";
+    seen.current = items.length;
+    if (atBottom.current || mine) {
+      el.scrollTop = el.scrollHeight;
+      atBottom.current = true;
+    }
+  }, [version, session]);
 
   // The halo around the microphone follows the input level without re-rendering.
   useEffect(() => {
@@ -101,7 +117,7 @@ export function LessonPage() {
         </span>
       </header>
 
-      <main ref={log} aria-live="polite">
+      <main ref={log} onScroll={onScroll} aria-live="polite">
         {s.items.map((item) => <Message key={item.key} item={item} session={s} />)}
       </main>
 
