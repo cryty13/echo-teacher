@@ -60,6 +60,10 @@ jobs:
         env:
           PROFESSOR_TEST_PG: postgres://professor:professor@localhost:5432/professor
         run: go test -count=1 -run 'Stores|BaseOnEachStore|ImportFromJSON' ./internal/knowledge/
+      - name: Memory store against a real Postgres
+        env:
+          PROFESSOR_TEST_PG: postgres://professor:professor@localhost:5432/professor
+        run: go test -count=1 ./internal/memory/postgres/
 
   web:
     name: web

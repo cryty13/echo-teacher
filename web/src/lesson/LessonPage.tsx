@@ -129,6 +129,15 @@ export function LessonPage() {
             </button>
             <button className="sec" type="button" onClick={() => s.repeatSlowly()}>Repetir devagar</button>
             <button className="sec" type="button" onClick={() => s.stop()}>Parar</button>
+            {s.memoryOn && (
+              <button
+                className="sec" type="button" disabled={s.ending || !s.connected}
+                title="Fecha a aula, mostra o resumo e guarda o que você aprendeu para a próxima"
+                onClick={() => s.endLesson()}
+              >
+                {s.ending ? "Fechando…" : "Encerrar aula"}
+              </button>
+            )}
             <span className="espaco" />
             <span className="atalho">segure <kbd>espaço</kbd> para falar</span>
             <details id="ajustes" ref={settings}>

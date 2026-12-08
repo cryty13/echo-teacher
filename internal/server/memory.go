@@ -1,0 +1,51 @@
+package server
+
+import (
+	"net/http"
+	"strconv"
+
+	"github.com/cryty13/echo-teacher/internal/memory"
+)
+
+// routesMemory lets the student see and erase what the teacher remembers.
+func (s *Server) routesMemory(mux *http.ServeMux) {
+	type overview struct {
+		Enabled bool `json:"enabled"`
+		memory.Overview
+	}
+	mux.HandleFunc("GET /api/memory", func(w http.ResponseWriter, r *http.Request) {
+		if s.memory == nil {
+			writeJSON(w, http.StatusOK, overview{})
+			return
+		}
+		o, err := s.memory.Overview(r.Context())
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, err.Error())
+			return
+		}
+		writeJSON(w, http.StatusOK, overview{Enabled: true, Overview: o})
+	})
+	mux.HandleFunc("DELETE /api/memory/facts/{id}", s.sameOriginOnly(func(w http.ResponseWriter, r *http.Request) {
+		id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+		if err != nil || s.memory == nil {
+			writeError(w, http.StatusNotFound, "não encontrado")
+			return
+		}
+		if err := s.memory.DeleteFact(r.Context(), id); err != nil {
+			writeError(w, http.StatusInternalServerError, err.Error())
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	mux.HandleFunc("DELETE /api/memory", s.sameOriginOnly(func(w http.ResponseWriter, r *http.Request) {
+		if s.memory == nil {
+			writeError(w, http.StatusNotFound, "não encontrado")
+			return
+		}
+		if err := s.memory.Clear(r.Context()); err != nil {
+			writeError(w, http.StatusInternalServerError, err.Error())
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	}))
+}

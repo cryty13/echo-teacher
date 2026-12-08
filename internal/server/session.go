@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/cryty13/echo-teacher/internal/audio"
+	"github.com/cryty13/echo-teacher/internal/memory"
 	"github.com/cryty13/echo-teacher/internal/timing"
 	"github.com/cryty13/echo-teacher/internal/tts"
 	"github.com/cryty13/echo-teacher/internal/tutor"
@@ -92,6 +93,8 @@ type outMsg struct {
 	Options     *pageToggles       `json:"options,omitempty"`
 	Ms          int64              `json:"ms,omitempty"`
 	Index       int                `json:"index,omitempty"`
+	Memory      bool               `json:"memory,omitempty"` // ready: lessons are remembered (shows "Encerrar aula")
+	Report      *memory.Report     `json:"report,omitempty"` // lesson_report
 }
 
 const (
@@ -185,7 +188,7 @@ func (c *session) run(parent context.Context) {
 	if c.srv.synth != nil {
 		voice = c.srv.synth.Name()
 	}
-	c.send(outMsg{Type: "ready", Voice: voice, Modes: tutor.Modes(), Mode: "conversa", Prepare: c.srv.prefetch, Options: c.options()})
+	c.send(outMsg{Type: "ready", Voice: voice, Modes: tutor.Modes(), Mode: "conversa", Prepare: c.srv.prefetch, Options: c.options(), Memory: c.srv.memory != nil})
 	c.startTurn(func(_ context.Context, ev tutor.Events) error {
 		c.sess.Greet(ev)
 		return nil
@@ -249,8 +252,12 @@ func (c *session) run(parent context.Context) {
 		case "drill":
 			c.startTurn(c.sess.StartDrill)
 
+		case "end_lesson":
+			c.endLesson("aula encerrada", true, true)
+
 		case "mode":
 			mode := in.Mode
+			c.endLesson("mudou o modo", false, false) // each mode is a lesson of its own
 			c.startTurn(func(ctx context.Context, ev tutor.Events) error {
 				return c.sess.StartMode(ctx, mode, ev)
 			})
@@ -331,6 +338,7 @@ func (c *session) run(parent context.Context) {
 		c.listener.stop()
 	}
 	c.cancelTurn("página fechada")
+	c.endLesson("página fechada", false, false)
 }
 
 // startTurn interrompe a rodada atual e começa outra numa goroutine.
@@ -368,6 +376,35 @@ func (c *session) startTurn(fn func(context.Context, tutor.Events) error) {
 			c.send(outMsg{Type: "error", Turn: id, Message: err.Error()})
 		}
 		c.enqueue(turnCtx, speakJob{ctx: turnCtx, turn: id, done: true, round: round})
+	}()
+}
+
+// endLesson closes the current lesson for the memory between lessons: the
+// conversation so far is summarised and stored in the background. With reset
+// the conversation starts over; with report the result goes back to the page.
+func (c *session) endLesson(reason string, reset, report bool) {
+	m := c.srv.memory
+	if m == nil {
+		if report {
+			c.send(outMsg{Type: "error", Message: "a memória entre aulas está desligada"})
+		}
+		return
+	}
+	c.cancelTurn(reason)
+	rec := c.sess.TakeLesson(reset)
+	c.srv.pending.Add(1)
+	go func() {
+		defer c.srv.pending.Done()
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+		defer cancel()
+		rep, err := m.End(ctx, rec)
+		if err != nil {
+			c.srv.log.Warn("fim da aula", "erro", err)
+		}
+		c.srv.log.Info("aula encerrada", "motivo", reason, "falas", rep.Turns, "erros", len(rep.Mistakes), "guardada", rep.Saved)
+		if report {
+			c.send(outMsg{Type: "lesson_report", Report: &rep})
+		}
 	}()
 }
 

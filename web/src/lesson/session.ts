@@ -1,7 +1,7 @@
 import { api, errorMessage, wsURL } from "../lib/api";
 import { browserSpeak, level, openMicrophone, Resampler, TARGET_RATE, VoicePlayer } from "../lib/audio";
 import { savedSpeed, savedToggles, saveSpeed, saveToggles } from "../lib/storage";
-import type { ClientMsg, Correction, DrillResult, Mode, ServerMsg, Suggestion, Timing, Toggles } from "../protocol";
+import type { ClientMsg, Correction, DrillResult, LessonReport, Mode, ServerMsg, Suggestion, Timing, Toggles } from "../protocol";
 
 // ----------------------------------------------------------------- what is on screen
 
@@ -24,8 +24,9 @@ export interface TeacherItem {
 }
 export interface DrillSentenceItem { kind: "drillSentence"; key: number; text: string; attempt: number; max: number }
 export interface DrillResultItem { kind: "drillResult"; key: number; result: DrillResult }
+export interface ReportItem { kind: "report"; key: number; report: LessonReport }
 export interface NoteItem { kind: "error" | "divider" | "timing"; key: number; text: string }
-export type Item = MeItem | TeacherItem | DrillSentenceItem | DrillResultItem | NoteItem;
+export type Item = MeItem | TeacherItem | DrillSentenceItem | DrillResultItem | ReportItem | NoteItem;
 
 const STAGES: Record<string, string> = { transcribing: "Transcrevendo…", thinking: "Pensando…", speaking: "Falando…" };
 
@@ -70,6 +71,10 @@ export class LessonSession {
   prefetch = true;
   prefetchAvailable = false;
   draft = "";
+  /** The server remembers lessons: the "Encerrar aula" button is available. */
+  memoryOn = false;
+  /** Waiting for the report of the lesson that was just ended. */
+  ending = false;
   /** Bumped when the text box should take focus. */
   focusDraft = 0;
 
@@ -283,6 +288,17 @@ export class LessonSession {
     this.changed();
   }
 
+  /** Ends the lesson: the server stores it and sends back the report. */
+  endLesson(): void {
+    if (this.ending) return;
+    this.interrupt();
+    this.inDrill = false;
+    this.ending = true;
+    this.send({ type: "end_lesson" });
+    this.setStatus("Fechando a aula: escrevendo o resumo…");
+    this.changed();
+  }
+
   repeatSlowly(): void {
     this.interrupt();
     this.send({ type: "repeat", speed: 0.75 });
@@ -441,6 +457,8 @@ export class LessonSession {
     switch (m.type) {
       case "ready": {
         this.voiceName = m.voice || "a do navegador";
+        this.memoryOn = !!m.memory;
+        this.ending = false;
         this.prefetchAvailable = !!m.prepare;
         const saved = savedToggles();
         if (saved) {
@@ -553,8 +571,15 @@ export class LessonSession {
         this.setStatus(m.inDrill ? "Sua vez: segure o botão e repita a frase." : "");
         break;
       }
+      case "lesson_report":
+        this.ending = false;
+        this.teacherBubble = null;
+        if (m.report) this.add<ReportItem>({ kind: "report", report: m.report });
+        this.setStatus("Aula encerrada. Fale ou escreva para começar outra.");
+        break;
       case "error":
         this.add<NoteItem>({ kind: "error", text: m.message ?? "erro" });
+        this.ending = false;
         this.setStatus("");
         break;
     }

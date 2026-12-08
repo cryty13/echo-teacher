@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { api, errorMessage } from "../lib/api";
 import type { Material, Profile, Studies } from "../protocol";
+import { MemorySection } from "./MemorySection";
 
 interface Upload { id: number; name: string; step: string; seconds: number; state: "running" | "done" | "failed" }
 
@@ -174,6 +175,7 @@ export function StudiesPanel({ onClose }: { onClose: () => void }) {
           </div>
         </div>
       )}
+      <MemorySection />
     </aside>
   );
 }

@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import type { Correction, DrillResult } from "../protocol";
+import type { Correction, DrillResult, LessonReport } from "../protocol";
 import type { Item, LessonSession, MeItem, SuggestionCard, TeacherItem } from "./session";
 
 const SENTENCES = /[^.!?]+[.!?]+["')\]]*|[^.!?]+$/g;
@@ -133,6 +133,57 @@ function DrillResultCard({ r }: { r: DrillResult }) {
   );
 }
 
+function ReportCard({ r, session }: { r: LessonReport; session: LessonSession }) {
+  const numbers = [
+    r.minutes > 0 ? `${r.minutes} min` : "menos de 1 min",
+    `${r.turns} ${r.turns === 1 ? "fala sua" : "falas suas"}`,
+    `${r.mistakes.length} ${r.mistakes.length === 1 ? "correção" : "correções"}`,
+    r.words.length ? `${r.words.length} ${r.words.length === 1 ? "palavra nova" : "palavras novas"}` : "",
+  ].filter(Boolean);
+  return (
+    <div className="card relatorio">
+      <div className="label">Resumo da aula</div>
+      <div className="numeros">{numbers.join(" · ")}</div>
+      {r.summary && <p className="resumo">{r.summary}</p>}
+      {!!r.mistakes.length && (
+        <>
+          <h4>O que corrigimos</h4>
+          <ul>
+            {r.mistakes.map((e, i) => (
+              <li key={i}><del>{e.wrong}</del> → <ins>{e.right}</ins>{e.explanation && <span className="expl"> · {e.explanation}</span>}</li>
+            ))}
+          </ul>
+        </>
+      )}
+      {!!r.words.length && (
+        <>
+          <h4>Palavras que você procurou</h4>
+          <ul>{r.words.map((w, i) => <li key={i}><b>{w.text}</b> · {w.translation}</li>)}</ul>
+        </>
+      )}
+      {!!r.review.length && (
+        <>
+          <h4>Para repetir em voz alta</h4>
+          {r.review.map((sentence, i) => (
+            <div className="rever" key={i}>
+              <span>{sentence}</span>
+              <span className="acoes">
+                <button type="button" onClick={() => session.sayAgain(sentence, 1)}>▶ Ouvir</button>
+                <button type="button" onClick={() => session.sayAgain(sentence, 0.7)}>🐢 Devagar</button>
+              </span>
+            </div>
+          ))}
+        </>
+      )}
+      <div className="hint">
+        {r.saved
+          ? "Guardei esta aula: na próxima eu lembro do que conversamos e do que você errou."
+          : "Aula curta demais para guardar (menos de duas falas suas)."}
+      </div>
+    </div>
+  );
+}
+
 export function Message({ item, session }: { item: Item; session: LessonSession }) {
   switch (item.kind) {
     case "me":
@@ -149,6 +200,8 @@ export function Message({ item, session }: { item: Item; session: LessonSession 
       );
     case "drillResult":
       return <DrillResultCard r={item.result} />;
+    case "report":
+      return <ReportCard r={item.report} session={session} />;
     case "error":
       return <div className="error">{item.text}</div>;
     case "divider":

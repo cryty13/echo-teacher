@@ -70,6 +70,14 @@ check((await txt(".divisor")) === "Modo: No restaurante" && log.includes("mode")
 await clickText("Meus estudos");
 await page.waitForSelector("#painel .material");
 check((await txt("#painel .material b")) === "Aula 1.pdf" && (await page.$eval("#nivel", (e) => e.value)) === "B1", "meus estudos");
+await page.waitForSelector("#painel .fato");
+check((await txt("#painel .fato span")) === "The student works as a nurse." && (await txt("#painel .erro-repetido"))?.includes("3 vezes"), "memória: fatos e erros repetidos");
+await page.screenshot({ path: new URL("./2b-memory.png", import.meta.url).pathname });
+await clickText("Fechar");
+await clickText("Encerrar aula");
+await page.waitForSelector(".relatorio");
+check((await txt(".relatorio .numeros")) === "12 min · 2 falas suas · 1 correção · 1 palavra nova" && (await txt(".relatorio .resumo")) === "Você contou da praia e foi bem.", "relatório da aula");
+check(log.includes("end_lesson") && (await txt("#status"))?.startsWith("Aula encerrada"), "aula encerrada");
 await page.screenshot({ path: new URL("./2-lesson.png", import.meta.url).pathname });
 
 await page.goto("http://localhost:8099/dialogo", { waitUntil: "networkidle0" });

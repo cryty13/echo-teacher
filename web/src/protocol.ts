@@ -27,12 +27,13 @@ export interface ServerMsg {
   modes?: Mode[]; id?: string; suggestions?: Suggestion[]; mode?: string; state?: string;
   correction?: Correction; message?: string; prepare?: boolean; options?: Toggles;
   ms?: number; index?: number;
+  memory?: boolean; report?: LessonReport;
 }
 
 /** Page → server, lesson socket. */
 export type ClientMsg =
   | { type: "audio_start" | "listen_start"; sampleRate: number }
-  | { type: "audio_end" | "listen_stop" | "cancel" | "drill" | "drill_stop" }
+  | { type: "audio_end" | "listen_stop" | "cancel" | "drill" | "drill_stop" | "end_lesson" }
   | { type: "text"; text: string }
   | { type: "mode"; mode: string }
   | { type: "repeat"; speed: number }
@@ -55,3 +56,16 @@ export interface DialogueMsg {
   voz?: string; index?: number; replay?: boolean; vozes?: boolean; audio?: boolean;
   nivel?: string; message?: string; ms?: number;
 }
+
+// ---- memory between lessons (new API: keys in English)
+export interface RememberedMistake {
+  wrong: string; right: string; kind?: string; explanation?: string; sentence?: string; at: string; count?: number;
+}
+export interface RememberedWord { text: string; translation: string; at: string }
+export interface Fact { id: number; text: string; at: string }
+export interface PastLesson { id: number; startedAt: string; endedAt: string; mode?: string; turns: number; summary: string }
+export interface LessonReport {
+  minutes: number; turns: number; summary: string; saved: boolean;
+  mistakes: RememberedMistake[]; words: RememberedWord[]; review: string[];
+}
+export interface MemoryOverview { enabled: boolean; facts: Fact[] | null; lessons: PastLesson[] | null; mistakes: RememberedMistake[] | null }

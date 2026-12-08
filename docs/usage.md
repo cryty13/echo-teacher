@@ -129,3 +129,18 @@ Ao iniciar, o professor mostra o que está usando: `Busca nos materiais: limiar 
 2. Pergunte *"How do I make a chocolate cake?"*: ele deve recusar e voltar para o inglês.
 3. No treino, erre de propósito ("tink" no lugar de "think"): ele deve apontar o erro.
 4. Comece a falar enquanto ele responde: ele deve parar na hora.
+
+## Memória entre aulas
+
+O professor lembra de você de uma aula para a outra. Quando uma aula termina, ele guarda:
+
+- os **erros** que corrigiu e a frase certa;
+- as **palavras** que você pediu para traduzir;
+- um **resumo** do que foi conversado;
+- **fatos** que você contou sobre você (trabalho, família, cidade, objetivos).
+
+Na aula seguinte isso entra no contexto dele: ele retoma o assunto e puxa para a conversa os erros que você mais repete.
+
+Uma aula termina quando você clica em **Encerrar aula** (aparece o resumo da aula, com o que rever), quando troca de modo ou quando fecha a página. Aulas com menos de duas falas suas não são guardadas.
+
+Tudo fica no seu computador: no Postgres (tabelas `lessons`, `lesson_mistakes`, `lesson_words`, `student_facts`) ou, sem banco, em `dados/memory.json`. Em **Meus estudos → O que o professor lembra** você vê o que está guardado, esquece um fato ou apaga tudo. Para desligar: `-memory=false`.

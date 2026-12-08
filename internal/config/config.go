@@ -25,6 +25,7 @@ type Config struct {
 	DataDir      string  // pasta do perfil e da base de conhecimento
 	MaterialsDir string  // pasta dos materiais estudados
 	DatabaseURL  string  // Postgres com pgvector (vazio = arquivo dados/conhecimento.json)
+	Memory       bool    // remember mistakes, vocabulary, summaries and personal facts between lessons
 	RAGThreshold float64 // similaridade mínima da busca (0 = a calibrada, ou o padrão)
 
 	ModelsDir string // pasta dos modelos de fala
@@ -79,6 +80,7 @@ func Load(args []string) (Config, error) {
 	fs.StringVar(&c.DataDir, "data", "dados", "pasta do seu perfil e da base de conhecimento")
 	fs.StringVar(&c.MaterialsDir, "materials", "materiais", "pasta dos materiais que você estudou (.txt, .md, .pdf)")
 	fs.StringVar(&c.DatabaseURL, "db", os.Getenv("DATABASE_URL"), "Postgres com pgvector, ex.: postgres://professor:senha@localhost:5432/professor (padrão: $DATABASE_URL; vazio = arquivo JSON)")
+	fs.BoolVar(&c.Memory, "memory", true, "lembrar entre as aulas: erros, vocabulário, resumo de cada aula e fatos que você contou (fica no seu banco ou em dados/memory.json)")
 	fs.Float64Var(&c.RAGThreshold, "rag-threshold", 0, "similaridade mínima da busca nos materiais (0 = a da calibração; rode 'echo-teacher calibrate')")
 	fs.StringVar(&c.ModelsDir, "models", "modelos", "pasta dos modelos de fala (baixados na primeira vez)")
 	fs.StringVar(&c.Whisper, "whisper", "small", "tamanho do Whisper: tiny, base, small, medium, turbo")

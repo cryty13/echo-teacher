@@ -54,6 +54,7 @@ db-stop:
 
 test-db: db
 	PROFESSOR_TEST_PG=$(DB_URL) go test -count=1 -v -run 'Stores|BaseOnEachStore|ImportFromJSON' ./internal/knowledge/
+	PROFESSOR_TEST_PG=$(DB_URL) go test -count=1 -v ./internal/memory/postgres/
 
 test:
 	go vet ./...

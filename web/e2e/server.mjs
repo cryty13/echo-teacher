@@ -18,6 +18,9 @@ const srv = http.createServer((req, res) => {
   const u = new URL(req.url, "http://x");
   const json = (o, c = 200) => { res.writeHead(c, { "Content-Type": "application/json" }); res.end(JSON.stringify(o)); };
   if (u.pathname === "/api/estudos") return json({ ativo: true, perfil: { nivel: "B1", objetivo: "viajar" }, materiais: [{ id: "a", nome: "Aula 1.pdf", resumo: "Past simple.", palavras: ["went", "saw"], trechos: 12, criado: "2026-12-07T10:00:00Z" }] });
+  if (u.pathname === "/api/memory") return json({ enabled: true, facts: [{ id: 1, text: "The student works as a nurse.", at: "2026-12-07T10:00:00Z" }],
+    lessons: [{ id: 1, startedAt: "2026-12-07T10:00:00Z", endedAt: "2026-12-07T10:12:00Z", mode: "conversa", turns: 8, summary: "Você contou da praia." }],
+    mistakes: [{ wrong: "go", right: "went", at: "2026-12-07T10:00:00Z", count: 3 }] });
   if (u.pathname === "/api/traduzir-fala") return json({ traducao: "Tradução de teste." });
   if (u.pathname === "/api/traduzir") return json({ texto: "beach", traducao: "praia", explicacao: "lugar com areia" });
   if (u.pathname === "/api/perfil") return json({});
@@ -35,7 +38,7 @@ srv.on("upgrade", (req, sock, head) => {
 lesson.on("connection", (c) => {
   let turn = 0, pcm = 0;
   const s = (o) => c.send(JSON.stringify(o));
-  s({ type: "ready", voice: "neural Kokoro (af_heart)", prepare: true, options: { correcoes: true, filtroIA: true, adiantar: true },
+  s({ type: "ready", memory: true, voice: "neural Kokoro (af_heart)", prepare: true, options: { correcoes: true, filtroIA: true, adiantar: true },
       modes: [{ id: "conversa", nome: "Conversa livre" }, { id: "restaurante", nome: "No restaurante" }], mode: "conversa" });
   const reply = (spoken) => {
     turn++; const t = turn;
@@ -59,6 +62,9 @@ lesson.on("connection", (c) => {
     const m = JSON.parse(data.toString()); log.push(m.type);
     if (m.type === "text") reply(false);
     if (m.type === "audio_end") { log.push("pcm:" + (pcm > 0)); reply(true); }
+    if (m.type === "end_lesson") s({ type: "lesson_report", report: { minutes: 12, turns: 2, saved: true, summary: "Você contou da praia e foi bem.",
+      mistakes: [{ wrong: "go", right: "went", explanation: "passado", sentence: "Yesterday I went to the beach", at: "2026-12-08T10:00:00Z" }],
+      words: [{ text: "beach", translation: "praia", at: "2026-12-08T10:00:00Z" }], review: ["Yesterday I went to the beach"] } });
     if (m.type === "listen_start") s({ type: "listening", on: true });
     if (m.type === "listen_stop") s({ type: "listening", on: false });
     if (m.type === "drill") { s({ type: "drill_sentence", text: "I would like a coffee.", attempt: 1, max: 3 }); s({ type: "done", inDrill: true }); }

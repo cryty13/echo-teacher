@@ -25,6 +25,8 @@ import (
 	"github.com/cryty13/echo-teacher/internal/config"
 	"github.com/cryty13/echo-teacher/internal/knowledge"
 	"github.com/cryty13/echo-teacher/internal/llm"
+	"github.com/cryty13/echo-teacher/internal/memory"
+	memorypg "github.com/cryty13/echo-teacher/internal/memory/postgres"
 	"github.com/cryty13/echo-teacher/internal/models"
 	"github.com/cryty13/echo-teacher/internal/server"
 	"github.com/cryty13/echo-teacher/internal/stt"
@@ -180,6 +182,12 @@ func run() error {
 		defer studies.Close()
 	}
 
+	// 4b. What the teacher remembers between lessons.
+	mem := openMemory(ctx, cfg, chat, analyzer)
+	if mem != nil {
+		defer mem.Close()
+	}
+
 	// 5. O cérebro.
 	opts := tutor.Options{
 		Threshold:   cfg.Threshold,
@@ -195,6 +203,9 @@ func run() error {
 	}
 	if analyzer != nil {
 		opts.Analyzer = analyzer
+	}
+	if mem != nil {
+		opts.Memory = mem
 	}
 	teacher := tutor.New(chat, ear, opts)
 
@@ -212,6 +223,9 @@ func run() error {
 		return terminal.Run(ctx, teacher, synth, dir)
 	default:
 		srv := server.New(teacher, synth, cfg.Timeout, log).WithStudies(studies, reason).WithPrefetch(cfg.Prefetch).WithDialogue(chat)
+		if mem != nil {
+			srv.WithMemory(mem)
+		}
 		if filter != nil {
 			srv.WithHandsFree(filter, float32(cfg.Pause), live, cfg.Transcription == "live")
 		}
@@ -267,6 +281,45 @@ func usageErr(err error) error {
 		return err
 	}
 	return usageError{err}
+}
+
+// openMemory opens the memory between lessons: in Postgres when there is a
+// database, otherwise in dados/memory.json. Without it the teacher works the
+// same, it just starts every lesson from zero.
+func openMemory(ctx context.Context, cfg config.Config, chat, analyzer *llm.Client) *memory.Memory {
+	if !cfg.Memory {
+		return nil
+	}
+	var (
+		store memory.Store
+		where string
+		err   error
+	)
+	if cfg.DatabaseURL != "" {
+		store, err = memorypg.Open(ctx, cfg.DatabaseURL)
+		where = "Postgres"
+	} else {
+		var js *memory.JSONStore
+		if js, err = memory.OpenJSONStore(cfg.DataDir); err == nil {
+			store, where = js, js.File()
+		}
+	}
+	if err != nil {
+		fmt.Println("⚠ A memória entre aulas está desligada:", err)
+		return nil
+	}
+	summarizer := chat
+	if analyzer != nil {
+		summarizer = analyzer
+	}
+	mem, err := memory.New(ctx, store, summarizer)
+	if err != nil {
+		_ = store.Close()
+		fmt.Println("⚠ A memória entre aulas está desligada:", err)
+		return nil
+	}
+	fmt.Println("Memória entre aulas: ligada · guardada em", where)
+	return mem
 }
 
 func btoi(b bool) int {

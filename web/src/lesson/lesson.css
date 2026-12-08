@@ -189,3 +189,27 @@
       .atalho { display: none; }
     }
 }
+
+/* Lesson report and the memory section of the studies panel. */
+.lesson {
+  .relatorio .numeros { font-family: var(--ui); font-size: 18px; font-weight: 650; }
+  .relatorio .resumo { margin: 8px 0 0; line-height: 1.55; }
+  .relatorio h4 { margin: 14px 0 4px; font-size: 13px; font-family: var(--ui); color: var(--muted); font-weight: 650; }
+  .relatorio del { color: var(--bad); }
+  .relatorio ins { text-decoration: none; color: var(--ok); font-weight: 650; }
+  .relatorio .expl { color: var(--muted); font-size: 12.5px; }
+  .relatorio .rever { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 0; flex-wrap: wrap; }
+  .relatorio .rever .acoes { margin: 0; }
+  .relatorio > .hint { margin-top: 12px; }
+  .doca-acoes button:disabled { opacity: .5; cursor: default; }
+
+  .fato { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; background: var(--bg); border-radius: 12px; padding: 8px 12px; margin-bottom: 6px; font-size: 13px; }
+  .fato button, .apagar { background: none; border: none; color: var(--bad); cursor: pointer; font-size: 12px; white-space: nowrap; }
+  .aula-passada { background: var(--bg); border-radius: 14px; padding: 10px 13px; margin-bottom: 8px; font-size: 13px; }
+  .aula-passada .meta { color: var(--muted); font-size: 12px; margin-bottom: 2px; }
+  .erro-repetido { font-size: 13px; padding: 3px 0; }
+  .erro-repetido del { color: var(--bad); }
+  .erro-repetido ins { text-decoration: none; color: var(--ok); font-weight: 650; }
+  .erro-repetido .meta { color: var(--muted); font-size: 12px; }
+  .apagar { margin-top: 10px; padding: 0; }
+}

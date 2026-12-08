@@ -1,0 +1,200 @@
+package memory
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/cryty13/echo-teacher/internal/llm"
+)
+
+type fakeLLM struct {
+	reply string
+	err   error
+	asked []llm.Message
+}
+
+func (f *fakeLLM) ChatJSON(_ context.Context, msgs []llm.Message) (string, error) {
+	f.asked = msgs
+	return f.reply, f.err
+}
+
+func newMemory(t *testing.T, model *fakeLLM) (*Memory, *JSONStore) {
+	t.Helper()
+	store, err := OpenJSONStore(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, err := New(context.Background(), store, model)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return m, store
+}
+
+func lesson(start time.Time) Record {
+	return Record{
+		StartedAt: start,
+		Mode:      "conversa",
+		Messages: []llm.Message{
+			{Role: "assistant", Content: "Hi! How was your day?"},
+			{Role: "user", Content: "Yesterday I go to the beach with my wife."},
+			{Role: "assistant", Content: "Nice! Did you swim?"},
+			{Role: "user", Content: "Yes. I work as a nurse, so I am tired."},
+		},
+		Mistakes: []Mistake{{Wrong: "go", Right: "went", Kind: "gramatica", Sentence: "Yesterday I went to the beach with my wife.", At: start.Add(time.Minute)}},
+	}
+}
+
+func TestEndSavesLessonFactsAndBuildsContext(t *testing.T) {
+	model := &fakeLLM{reply: `{"resumo":"Você contou da praia.","fatos":["The student works as a nurse.","The student is married."]}`}
+	m, store := newMemory(t, model)
+	if m.Context() != "" {
+		t.Fatalf("empty memory should add nothing to the prompt, got %q", m.Context())
+	}
+	m.NoteWord("beach", "praia")
+	m.NoteWord("Beach", "praia") // same word again
+
+	start := time.Now().Add(-12 * time.Minute)
+	rep, err := m.End(context.Background(), lesson(start))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !rep.Saved || rep.Turns != 2 || rep.Minutes != 12 || rep.Summary != "Você contou da praia." {
+		t.Fatalf("report: %+v", rep)
+	}
+	if len(rep.Words) != 1 || len(rep.Mistakes) != 1 || len(rep.Review) != 1 {
+		t.Fatalf("report lists: %+v", rep)
+	}
+	if !strings.Contains(model.asked[1].Content, "Student: Yesterday I go") {
+		t.Fatalf("transcript sent to the model: %q", model.asked[1].Content)
+	}
+
+	ctx := m.Context()
+	for _, want := range []string{"works as a nurse", "Você contou da praia.", `"go" → "went"`} {
+		if !strings.Contains(ctx, want) {
+			t.Errorf("prompt context lacks %q:\n%s", want, ctx)
+		}
+	}
+
+	// It survives a restart.
+	again, err := OpenJSONStore(strings.TrimSuffix(store.File(), "/memory.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	m2, err := New(context.Background(), again, model)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m2.Context() != ctx {
+		t.Errorf("context after reopening differs:\n%s", m2.Context())
+	}
+}
+
+func TestShortLessonIsNotKept(t *testing.T) {
+	model := &fakeLLM{reply: `{"resumo":"x","fatos":[]}`}
+	m, store := newMemory(t, model)
+	rec := lesson(time.Now())
+	rec.Messages = rec.Messages[:2] // the student spoke once
+	rep, err := m.End(context.Background(), rec)
+	if err != nil || rep.Saved {
+		t.Fatalf("saved=%v err=%v", rep.Saved, err)
+	}
+	if ls, _ := store.Lessons(context.Background(), 5); len(ls) != 0 {
+		t.Fatalf("lesson was stored: %+v", ls)
+	}
+	if model.asked != nil {
+		t.Error("the model should not be called for a lesson that is not kept")
+	}
+}
+
+func TestLessonIsKeptWhenSummaryFails(t *testing.T) {
+	m, store := newMemory(t, &fakeLLM{err: errors.New("ollama fora do ar")})
+	rep, err := m.End(context.Background(), lesson(time.Now().Add(-time.Minute)))
+	if err == nil {
+		t.Error("the failure should be reported")
+	}
+	if !rep.Saved || rep.Summary != "" {
+		t.Fatalf("report: %+v", rep)
+	}
+	if ls, _ := store.Lessons(context.Background(), 5); len(ls) != 1 {
+		t.Fatalf("lessons: %+v", ls)
+	}
+	if !strings.Contains(m.Context(), `"go" → "went"`) {
+		t.Errorf("mistakes should still be remembered:\n%s", m.Context())
+	}
+}
+
+func TestFactsAreNotDuplicatedAndCanBeForgotten(t *testing.T) {
+	model := &fakeLLM{reply: `{"resumo":"ok","fatos":["The student works as a nurse."]}`}
+	m, _ := newMemory(t, model)
+	ctx := context.Background()
+	for range 2 {
+		if _, err := m.End(ctx, lesson(time.Now().Add(-time.Minute))); err != nil {
+			t.Fatal(err)
+		}
+	}
+	o, err := m.Overview(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(o.Facts) != 1 || len(o.Lessons) != 2 {
+		t.Fatalf("overview: %d facts, %d lessons", len(o.Facts), len(o.Lessons))
+	}
+	if len(o.Mistakes) != 1 || o.Mistakes[0].Count != 2 {
+		t.Fatalf("grouped mistakes: %+v", o.Mistakes)
+	}
+	if !strings.Contains(m.Context(), "(2 times)") {
+		t.Errorf("repeated mistake not counted:\n%s", m.Context())
+	}
+
+	if err := m.DeleteFact(ctx, o.Facts[0].ID); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(m.Context(), "nurse") {
+		t.Error("deleted fact is still in the prompt")
+	}
+	if err := m.Clear(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if m.Context() != "" {
+		t.Errorf("after Clear the prompt should be empty, got:\n%s", m.Context())
+	}
+}
+
+func TestOldestFactsGoWhenThereAreTooMany(t *testing.T) {
+	m, store := newMemory(t, &fakeLLM{})
+	ctx := context.Background()
+	var many []string
+	for i := range maxFacts {
+		many = append(many, "The student likes thing number "+string(rune('A'+i%26))+string(rune('a'+i/26))+".")
+	}
+	if err := m.addFacts(ctx, many); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.addFacts(ctx, []string{"The student moved to Lisbon."}); err != nil {
+		t.Fatal(err)
+	}
+	facts, _ := store.Facts(ctx)
+	if len(facts) != maxFacts {
+		t.Fatalf("want %d facts, got %d", maxFacts, len(facts))
+	}
+	if facts[len(facts)-1].Text != "The student moved to Lisbon." {
+		t.Errorf("newest fact missing: %q", facts[len(facts)-1].Text)
+	}
+}
+
+func TestGroupOrdersByCountThenRecency(t *testing.T) {
+	t0 := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
+	got := group([]Mistake{
+		{Wrong: "go", Right: "went", At: t0},
+		{Wrong: "I have 20 years", Right: "I am 20 years old", At: t0.Add(time.Hour)},
+		{Wrong: "Go.", Right: "went", At: t0.Add(2 * time.Hour)},
+		{Wrong: "informations", Right: "information", At: t0.Add(3 * time.Hour)},
+	}, 2)
+	if len(got) != 2 || got[0].Right != "went" || got[0].Count != 2 || got[1].Right != "information" {
+		t.Fatalf("group: %+v", got)
+	}
+}

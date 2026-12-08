@@ -27,6 +27,7 @@
 | `-timeout` | `3m` | tempo máximo de uma resposta |
 | `-ollama` | `localhost:11434` | endereço do Ollama (ou a variável `OLLAMA_URL`) |
 | `-embed` | `nomic-embed-text` | modelo de embeddings do RAG (`""` desliga) |
+| `-memory` | `true` | lembrar entre as aulas: erros, vocabulário, resumos e fatos que você contou |
 | `-materials` / `-data` | `materiais` / `dados` | pastas dos materiais e da base de conhecimento |
 | `-db` | `$DATABASE_URL` | Postgres com pgvector (ex.: `postgres://professor:professor@localhost:5433/professor`); vazio = arquivo `dados/conhecimento.json` |
 | `-rag-threshold` | `0` | similaridade mínima da busca nos materiais; `0` = a da calibração (ou 0,45) |

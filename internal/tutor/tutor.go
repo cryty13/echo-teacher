@@ -11,10 +11,12 @@ import (
 	"math/rand/v2"
 	"strings"
 	"sync"
+	"time"
 	"unicode"
 
 	"github.com/cryty13/echo-teacher/internal/knowledge"
 	"github.com/cryty13/echo-teacher/internal/llm"
+	"github.com/cryty13/echo-teacher/internal/memory"
 	"github.com/cryty13/echo-teacher/internal/pronunciation"
 	"github.com/cryty13/echo-teacher/internal/stt"
 	"github.com/cryty13/echo-teacher/internal/tts"
@@ -37,6 +39,11 @@ type KnowledgeSource interface {
 	Context() string // perfil + resumo dos materiais, para o system prompt
 	Search(ctx context.Context, query string, k int) ([]knowledge.Result, error)
 	Vocabulary(n int) []string
+}
+
+// MemorySource is what the teacher remembers from earlier lessons. Optional.
+type MemorySource interface {
+	Context() string // facts, last lesson and recurring mistakes, for the system prompt
 }
 
 // Etapas mostradas para o usuário.
@@ -96,6 +103,7 @@ type Options struct {
 	Guardrail   bool    // verifica em paralelo se o pedido é sobre aprender inglês
 	Analyzer    Chatter // modelo para a análise das correções (nil = o mesmo da conversa)
 	Knowledge   KnowledgeSource
+	Memory      MemorySource
 	Log         func(msg string, args ...any) // opcional
 }
 
@@ -134,6 +142,7 @@ type Session struct {
 	corrections []Correction // erros desta conversa (base para a memória entre aulas)
 	mode        string       // instrução do modo de aula atual ("" = conversa livre)
 	modeID      string
+	startedAt   time.Time // when this lesson began (for the memory between lessons)
 
 	// Chaves da página (zero = o padrão do professor).
 	noCorrection bool // não corrige nada (nem a análise, nem o professor)
@@ -200,7 +209,50 @@ type drill struct {
 
 // NewSession começa uma conversa nova.
 func (t *Tutor) NewSession() *Session {
-	return &Session{t: t, history: []llm.Message{{Role: "system", Content: promptChat}}}
+	return &Session{t: t, history: []llm.Message{{Role: "system", Content: promptChat}}, startedAt: time.Now()}
+}
+
+// TakeLesson hands over the lesson so far (conversation and corrections) and
+// starts counting a new one. With reset, the conversation also goes back to
+// the beginning, in free-talk mode.
+func (s *Session) TakeLesson(reset bool) memory.Record {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	now := time.Now()
+	rec := memory.Record{StartedAt: s.startedAt, Mode: s.modeID}
+	if rec.Mode == "" {
+		rec.Mode = "conversa"
+	}
+	for _, m := range s.history {
+		if m.Role != "system" {
+			rec.Messages = append(rec.Messages, m)
+		}
+	}
+	for _, c := range s.corrections {
+		for _, e := range c.Mistakes {
+			rec.Mistakes = append(rec.Mistakes, memory.Mistake{
+				Wrong: e.Wrong, Right: e.Right, Kind: e.Kind, Explanation: e.Explanation, Sentence: c.Corrected, At: now,
+			})
+		}
+	}
+	s.corrections = nil
+	s.startedAt = now
+	if reset {
+		s.history = []llm.Message{{Role: "system", Content: promptChat}}
+		s.drill = nil
+		s.mode, s.modeID = "", ""
+	}
+	return rec
+}
+
+// remembered adds what the teacher remembers from earlier lessons to the
+// system prompt (msgs[0]).
+func (s *Session) remembered(msgs []llm.Message) {
+	if mem := s.t.opts.Memory; mem != nil {
+		if c := mem.Context(); c != "" {
+			msgs[0] = llm.Message{Role: "system", Content: msgs[0].Content + "\n\n" + c}
+		}
+	}
 }
 
 // Greet faz a saudação inicial.
@@ -445,6 +497,7 @@ func correctionSentence(mistakes []Mistake) string {
 // withKnowledge junta o perfil do aluno ao system prompt e coloca, antes da
 // fala do aluno, os trechos dos materiais mais parecidos com o que ele disse.
 func (s *Session) withKnowledge(ctx context.Context, msgs []llm.Message, utterance string, ev Events) []llm.Message {
+	s.remembered(msgs)
 	k := s.t.opts.Knowledge
 	if k == nil {
 		return msgs

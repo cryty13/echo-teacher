@@ -140,6 +140,9 @@ func (s *Server) routeTranslation(mux *http.ServeMux) {
 			writeError(w, http.StatusUnprocessableEntity, err.Error())
 			return
 		}
+		if s.memory != nil {
+			s.memory.NoteWord(tr.Text, tr.Translation) // goes into this lesson's vocabulary
+		}
 		writeJSON(w, http.StatusOK, tr)
 	})
 }

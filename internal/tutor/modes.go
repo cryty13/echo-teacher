@@ -154,6 +154,7 @@ func (s *Session) StartMode(ctx context.Context, id string, ev Events) error {
 			msgs[0].Content += "\n\n" + c
 		}
 	}
+	s.remembered(msgs)
 	msgs = append(msgs, llm.Message{Role: "user", Content: "[" + m.opening + " Keep it to one or two short sentences.]"})
 
 	sp := sentenceSplitter{early: s.t.opts.EarlyWords}

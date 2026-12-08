@@ -12,10 +12,12 @@ import (
 	"net"
 	"net/http"
 	"strconv"
+	"sync"
 	"time"
 
 	"github.com/cryty13/echo-teacher/internal/dialogue"
 	"github.com/cryty13/echo-teacher/internal/knowledge"
+	"github.com/cryty13/echo-teacher/internal/memory"
 	"github.com/cryty13/echo-teacher/internal/stt"
 	"github.com/cryty13/echo-teacher/internal/tts"
 	"github.com/cryty13/echo-teacher/internal/tutor"
@@ -41,6 +43,16 @@ type Server struct {
 	prefetch bool // adianta tradução e sugestões de cada resposta
 
 	dialogueLLM dialogue.Streamer // módulo de diálogos (nil = desligado)
+
+	memory  *memory.Memory // what the teacher remembers between lessons (nil = off)
+	pending sync.WaitGroup // lessons still being summarised and stored
+}
+
+// WithMemory turns on the memory between lessons: when a lesson ends it is
+// summarised and stored, and the student can see and erase what is kept.
+func (s *Server) WithMemory(m *memory.Memory) *Server {
+	s.memory = m
+	return s
 }
 
 // WithPrefetch liga o adiantamento: assim que o professor termina de escrever
@@ -87,6 +99,7 @@ func (s *Server) Handler() http.Handler {
 	s.routeTranslation(mux)
 	s.routeTranslateSpeech(mux)
 	s.routesDialogue(mux, page)
+	s.routesMemory(mux)
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(map[string]any{"ok": true})
@@ -120,7 +133,29 @@ func (s *Server) Run(ctx context.Context, addr string, onReady func(url string))
 	if err := srv.Serve(ln); !errors.Is(err, http.ErrServerClosed) {
 		return err
 	}
+	s.waitPending(30 * time.Second)
 	return nil
+}
+
+// waitPending gives lessons that are being stored a chance to finish before
+// the program exits.
+func (s *Server) waitPending(limit time.Duration) {
+	done := make(chan struct{})
+	go func() {
+		s.pending.Wait()
+		close(done)
+	}()
+	select {
+	case <-done:
+		return
+	case <-time.After(300 * time.Millisecond):
+	}
+	s.log.Info("guardando a aula antes de sair…")
+	select {
+	case <-done:
+	case <-time.After(limit):
+		s.log.Warn("a aula não foi guardada a tempo")
+	}
 }
 
 func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
