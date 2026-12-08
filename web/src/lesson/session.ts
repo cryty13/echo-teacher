@@ -126,6 +126,12 @@ export class LessonSession {
     this.items.push(full);
     return full;
   }
+  /** Once the student has answered, the "how to answer" cards have done their job. */
+  private hideSuggestions(): void {
+    for (const item of this.items) {
+      if (item.kind === "teacher" && item.card) item.card.hidden = true;
+    }
+  }
   private setStatus(text: string): void {
     this.status = text;
   }
@@ -273,6 +279,7 @@ export class LessonSession {
     this.interrupt();
     this.inDrill = false;
     this.send({ type: "text", text: t });
+    this.hideSuggestions();
     this.draft = "";
     this.changed();
   }
@@ -547,6 +554,7 @@ export class LessonSession {
         break;
       case "transcript":
         this.removePartial();
+        this.hideSuggestions();
         if (m.turn) {
           this.mine.set(m.turn, this.add<MeItem>({ kind: "me", text: m.text ?? "", suspects: m.suspects ?? [], language: m.language }));
         } else {
