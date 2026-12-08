@@ -313,7 +313,7 @@ func (m *Memory) refresh(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	lessons, err := m.store.Lessons(ctx, 1)
+	lessons, err := m.store.Lessons(ctx, recentLessons)
 	if err != nil {
 		return err
 	}
@@ -333,15 +333,22 @@ func buildContext(facts []Fact, lessons []Lesson, mistakes []Mistake, now time.T
 		return ""
 	}
 	var sb strings.Builder
-	sb.WriteString("What you remember about this student from earlier lessons. Use it naturally, the way a teacher who knows the student would; never recite it as a list.\n")
+	sb.WriteString("What you remember about this student from earlier lessons. This is background: use it rarely and naturally, the way a teacher who knows the student would; never recite it as a list, and do not bring up the same fact lesson after lesson.\n")
 	if len(facts) > 0 {
 		sb.WriteString("About the student:\n")
 		for _, f := range facts {
 			fmt.Fprintf(&sb, "- %s\n", f.Text)
 		}
 	}
-	if len(lessons) > 0 && lessons[0].Summary != "" {
-		fmt.Fprintf(&sb, "Last lesson (%s): %s\n", ago(now.Sub(lessons[0].EndedAt)), lessons[0].Summary)
+	var covered []string
+	for _, l := range lessons {
+		if l.Summary != "" {
+			covered = append(covered, fmt.Sprintf("- %s: %s", ago(now.Sub(l.EndedAt)), l.Summary))
+		}
+	}
+	if len(covered) > 0 {
+		sb.WriteString("Recent lessons, newest first (notes in Portuguese). These topics were ALREADY covered: do not open the conversation with them or steer back to them. Pick a different, fresh topic each lesson, unless the student brings one of them up.\n")
+		sb.WriteString(strings.Join(covered, "\n") + "\n")
 	}
 	if len(mistakes) > 0 {
 		sb.WriteString("Mistakes the student has been making (wrong → right):\n")
@@ -435,6 +442,10 @@ func orEmptyWords(w []Word) []Word {
 	}
 	return w
 }
+
+// recentLessons is how many past lessons go into the prompt, so the teacher
+// does not keep going back to the same topic.
+const recentLessons = 5
 
 const promptSummary = `You keep an English teacher's private notes about ONE student. Read the lesson transcript and answer with JSON only:
 

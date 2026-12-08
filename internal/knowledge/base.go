@@ -441,7 +441,7 @@ func (b *Base) Context() string {
 		line("Notes from the student (may be in Portuguese)", p.Notes)
 	}
 	if len(materials) > 0 {
-		sb.WriteString("\nMaterials the student has already studied:\n")
+		sb.WriteString("\nMaterials the student has already studied (background, so you know what they have seen; do not keep steering the conversation to these topics):\n")
 		for _, m := range materials {
 			item := fmt.Sprintf("- %q: %s", m.Name, m.Summary)
 			if len(m.Words) > 0 {

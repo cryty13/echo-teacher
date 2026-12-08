@@ -339,3 +339,21 @@ func TestStreakCountsFromYesterdayWhenTodayIsEmpty(t *testing.T) {
 		t.Fatalf("streak: %d", p.Streak)
 	}
 }
+
+func TestContextListsRecentLessonsAsCovered(t *testing.T) {
+	now := time.Date(2026, 12, 8, 12, 0, 0, 0, time.UTC)
+	lessons := []Lesson{
+		{EndedAt: now.Add(-2 * time.Hour), Summary: "Você falou de comida e pizza."},
+		{EndedAt: now.Add(-26 * time.Hour), Summary: "Você contou da viagem."},
+		{EndedAt: now.Add(-80 * time.Hour)}, // no summary: left out
+	}
+	got := buildContext(nil, lessons, nil, now)
+	for _, want := range []string{"ALREADY covered", "- earlier today: Você falou de comida e pizza.", "- yesterday: Você contou da viagem.", "fresh topic"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("missing %q in:\n%s", want, got)
+		}
+	}
+	if strings.Contains(got, "3 days ago") {
+		t.Errorf("a lesson without a summary should not be listed:\n%s", got)
+	}
+}
