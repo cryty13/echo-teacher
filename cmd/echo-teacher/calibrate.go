@@ -16,9 +16,9 @@ import (
 	"github.com/cryty13/echo-teacher/internal/llm"
 )
 
-// openStore escolhe onde o conhecimento fica: o Postgres (se -db ou
-// DATABASE_URL estiver definido) ou o arquivo dados/conhecimento.json.
-// Na primeira vez no Postgres, traz o que já estava no arquivo.
+// openStore chooses where the knowledge is kept: Postgres (when -db or
+// DATABASE_URL is set) or the file dados/conhecimento.json.
+// The first time on Postgres, it brings over what was in the file.
 func openStore(ctx context.Context, cfg config.Config) (knowledge.Store, string, error) {
 	if cfg.DatabaseURL == "" {
 		a, err := knowledge.OpenJSONStore(cfg.DataDir)
@@ -54,7 +54,7 @@ func withoutPassword(dsn string) string {
 	return u.Redacted()
 }
 
-// describeSearch diz quais números a busca está usando.
+// describeSearch says which numbers the search is using.
 func describeSearch(b *knowledge.Base) string {
 	a, calibrated := b.Tuning()
 	if !calibrated {
@@ -64,12 +64,12 @@ func describeSearch(b *knowledge.Base) string {
 		a.Threshold, a.Margin, a.CalibratedAt.Local().Format("02/01/2006"), a.Examples)
 }
 
-// calibrar é o comando "echo-teacher calibrate": mede a busca nos materiais com
-// exemplos e guarda o melhor limiar e a melhor margem.
+// calibrate is the "echo-teacher calibrate" command: it measures the search over
+// the materials with examples and stores the best threshold and margin.
 //
-//	echo-teacher calibrate                     # usa dados/calibracao.json (cria se não existir)
-//	echo-teacher calibrate -regenerate   # escreve os exemplos de novo com o LLM
-//	echo-teacher calibrate -dry-run               # só mostra, não guarda
+//	echo-teacher calibrate               # uses dados/calibracao.json (creates it if missing)
+//	echo-teacher calibrate -regenerate   # writes the examples again with the LLM
+//	echo-teacher calibrate -dry-run      # only shows, stores nothing
 func calibrate(ctx context.Context, args []string) error {
 	var redo, dryRun bool
 	var rest []string

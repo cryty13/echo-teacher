@@ -1,6 +1,6 @@
-// Package tutor é o cérebro do professor: conversa, histórico e treino de
-// pronúncia. Não sabe nada de terminal nem de WebSocket: quem o usa recebe os
-// acontecimentos pela interface Events e decide como mostrar e falar.
+// Package tutor is the teacher's brain: conversation, history and pronunciation
+// drill. It knows nothing about terminal or WebSocket: whoever uses it receives the
+// events through the Events interface and decides how to show and speak them.
 package tutor
 
 import (
@@ -22,21 +22,21 @@ import (
 	"github.com/cryty13/echo-teacher/internal/tts"
 )
 
-// Chatter é o que o tutor precisa do LLM.
+// Chatter is what the tutor needs from the LLM.
 type Chatter interface {
 	Chat(ctx context.Context, msgs []llm.Message, temperature float64) (string, error)
 	ChatJSON(ctx context.Context, msgs []llm.Message) (string, error)
 	Stream(ctx context.Context, msgs []llm.Message, onDelta func(string)) (string, error)
 }
 
-// Transcriber é o que o tutor precisa do reconhecimento de fala.
+// Transcriber is what the tutor needs from speech recognition.
 type Transcriber interface {
 	Transcribe(ctx context.Context, wav []byte, language string) (stt.Result, error)
 }
 
-// KnowledgeSource é o que o aluno já estudou (RAG). Opcional.
+// KnowledgeSource is what the student has already studied (RAG). Optional.
 type KnowledgeSource interface {
-	Context() string // perfil + resumo dos materiais, para o system prompt
+	Context() string // profile + summary of the materials, for the system prompt
 	Search(ctx context.Context, query string, k int) ([]knowledge.Result, error)
 	Vocabulary(n int) []string
 }
@@ -46,27 +46,27 @@ type MemorySource interface {
 	Context() string // facts, last lesson and recurring mistakes, for the system prompt
 }
 
-// Etapas mostradas para o usuário.
+// Stages shown to the user.
 const (
 	StageTranscribing = "transcribing"
 	StageThinking     = "thinking"
 	StageSpeaking     = "speaking"
 )
 
-// Events recebe tudo o que acontece numa rodada. As implementações não podem
-// bloquear por muito tempo (o terminal fala na hora; o WebSocket enfileira).
+// Events receives everything that happens in a turn. Implementations must not
+// block for long (the terminal speaks right away; the WebSocket queues).
 type Events interface {
 	Status(stage string)
 	Transcript(text, language string, suspects []string)
-	Delta(text string)                               // pedaço da resposta escrita
-	Speak(text string, lang tts.Lang, speed float64) // algo para falar em voz alta
+	Delta(text string)                               // chunk of the written answer
+	Speak(text string, lang tts.Lang, speed float64) // something to say aloud
 	DrillSentence(sentence string, attempt, max int)
 	DrillResult(r DrillResult)
-	Sources(materials []string) // materiais usados para responder (RAG)
-	Corrections(c Correction)   // análise da fala do aluno (pode vir sem erros)
+	Sources(materials []string) // materials used to answer (RAG)
+	Corrections(c Correction)   // analysis of the student's utterance (may come with no mistakes)
 }
 
-// Mistake é um erro encontrado na fala do aluno.
+// Mistake is an error found in the student's utterance.
 type Mistake struct {
 	Wrong       string `json:"wrong"`
 	Right       string `json:"right"`
@@ -74,14 +74,14 @@ type Mistake struct {
 	Explanation string `json:"explanation"`
 }
 
-// Correction é o resultado da análise de uma fala.
+// Correction is the result of analysing one utterance.
 type Correction struct {
 	Original  string    `json:"original"`
 	Corrected string    `json:"corrected"`
 	Mistakes  []Mistake `json:"mistakes"`
 }
 
-// DrillResult é o resultado de uma tentativa no treino de pronúncia.
+// DrillResult is the result of one attempt in the pronunciation drill.
 type DrillResult struct {
 	Sentence string `json:"sentence"`
 	Heard    string `json:"heard"`
@@ -93,21 +93,21 @@ type DrillResult struct {
 	Finished bool   `json:"finished"`
 }
 
-// Options ajusta o comportamento do tutor.
+// Options adjusts the tutor's behaviour.
 type Options struct {
-	Threshold   float64 // confiança abaixo disso = pronúncia suspeita
-	MaxHistory  int     // mensagens lembradas (fora o system prompt)
-	MaxAttempts int     // tentativas por frase no treino
-	Corrections bool    // analisa cada fala em paralelo e fala a correção antes da resposta
-	EarlyWords  int     // começa a falar na primeira vírgula depois de N palavras (0 = só frases inteiras)
-	Guardrail   bool    // verifica em paralelo se o pedido é sobre aprender inglês
-	Analyzer    Chatter // modelo para a análise das correções (nil = o mesmo da conversa)
+	Threshold   float64 // confidence below this = suspicious pronunciation
+	MaxHistory  int     // messages remembered (besides the system prompt)
+	MaxAttempts int     // attempts per sentence in the drill
+	Corrections bool    // analyses each utterance in parallel and speaks the correction before the answer
+	EarlyWords  int     // starts speaking at the first comma after N words (0 = whole sentences only)
+	Guardrail   bool    // checks in parallel whether the request is about learning English
+	Analyzer    Chatter // model for the correction analysis (nil = the same as the conversation)
 	Knowledge   KnowledgeSource
 	Memory      MemorySource
-	Log         func(msg string, args ...any) // opcional
+	Log         func(msg string, args ...any) // optional
 }
 
-// Tutor guarda as dependências; cada conversa é uma Session.
+// Tutor holds the dependencies; each conversation is a Session.
 type Tutor struct {
 	llm  Chatter
 	stt  Transcriber
@@ -117,7 +117,7 @@ type Tutor struct {
 	translationCache map[string]Translation
 }
 
-// New cria o tutor.
+// New creates the tutor.
 func New(chatter Chatter, transcriber Transcriber, opts Options) *Tutor {
 	if opts.MaxAttempts <= 0 {
 		opts.MaxAttempts = 3
@@ -128,44 +128,44 @@ func New(chatter Chatter, transcriber Transcriber, opts Options) *Tutor {
 	return &Tutor{llm: chatter, stt: transcriber, opts: opts, translationCache: map[string]Translation{}}
 }
 
-// ErrEmpty indica que não deu para entender nada no áudio.
+// ErrEmpty means nothing could be understood in the audio.
 var ErrEmpty = errors.New("não entendi nada, tente de novo")
 
-// Session é uma conversa com um aluno. Os métodos não devem ser chamados ao
-// mesmo tempo: quem usa garante uma rodada por vez.
+// Session is a conversation with one student. The methods must not be called at
+// the same time: the caller guarantees one turn at a time.
 type Session struct {
 	t *Tutor
 
 	mu          sync.Mutex
 	history     []llm.Message
 	drill       *drill
-	corrections []Correction // erros desta conversa (base para a memória entre aulas)
-	mode        string       // instrução do modo de aula atual ("" = conversa livre)
+	corrections []Correction // mistakes of this conversation (basis for the memory between lessons)
+	mode        string       // instruction of the current lesson mode ("" = free talk)
 	modeID      string
 	startedAt   time.Time // when this lesson began (for the memory between lessons)
 	level       string    // "", beginner, intermediate or advanced ("" = follow the profile)
 
-	// Chaves da página (zero = o padrão do professor).
-	noCorrection bool // não corrige nada (nem a análise, nem o professor)
-	noAIFilter   bool // sem o filtro de assunto por IA (a trava por regras continua)
+	// Page toggles (zero = the teacher's default).
+	noCorrection bool // corrects nothing (neither the analysis nor the teacher)
+	noAIFilter   bool // without the AI topic filter (the rule-based lock stays)
 }
 
-// Toggles são as chaves que a página liga e desliga durante a aula.
+// Toggles are the switches the page turns on and off during the lesson.
 type Toggles struct {
-	Corrections bool `json:"corrections"` // corrigir os erros do aluno
-	AIFilter    bool `json:"aiFilter"`    // filtro de assunto por IA (além da trava por regras)
+	Corrections bool `json:"corrections"` // correct the student's mistakes
+	AIFilter    bool `json:"aiFilter"`    // AI topic filter (on top of the rule-based lock)
 }
 
-// Toggles devolve as chaves desta sessão.
+// Toggles returns this session's toggles.
 func (s *Session) Toggles() Toggles {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return Toggles{Corrections: !s.noCorrection, AIFilter: !s.noAIFilter}
 }
 
-// SetToggles liga ou desliga as chaves (nil = não mexe). Vale a partir da
-// próxima fala. Menos coisas ligadas = resposta mais rápida: a resposta roda
-// sozinha no Ollama e nada a segura.
+// SetToggles turns the toggles on or off (nil = unchanged). It applies from the
+// next utterance. Fewer things on = faster answer: the answer runs
+// alone on Ollama and nothing holds it back.
 func (s *Session) SetToggles(corrections, aiFilter *bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -177,26 +177,26 @@ func (s *Session) SetToggles(corrections, aiFilter *bool) {
 	}
 }
 
-// correctsNothing: a chave "Correções" desligada ou um modo sem correção.
+// correctsNothing: the "Correções" toggle off or a mode without correction.
 func (s *Session) correctsNothing() bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.noCorrection || modes[s.modeID].noCorrection
 }
 
-// usesAnalysis: a análise em paralelo (o cartão de correção) vale para esta fala.
+// usesAnalysis: the parallel analysis (the correction card) applies to this utterance.
 func (s *Session) usesAnalysis() bool {
 	return s.t.opts.Corrections && !s.correctsNothing()
 }
 
-// usesAIFilter: o filtro de assunto por IA vale para esta fala.
+// usesAIFilter: the AI topic filter applies to this utterance.
 func (s *Session) usesAIFilter() bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return !s.noAIFilter
 }
 
-// Corrections devolve as correções feitas nesta conversa.
+// Corrections returns the corrections made in this conversation.
 func (s *Session) Corrections() []Correction {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -208,7 +208,7 @@ type drill struct {
 	attempt  int
 }
 
-// NewSession começa uma conversa nova.
+// NewSession starts a new conversation.
 func (t *Tutor) NewSession() *Session {
 	return &Session{t: t, history: []llm.Message{{Role: "system", Content: promptChat}}, startedAt: time.Now()}
 }
@@ -290,7 +290,7 @@ func (s *Session) remembered(msgs []llm.Message) {
 	}
 }
 
-// Greet faz a saudação inicial.
+// Greet makes the opening greeting.
 func (s *Session) Greet(ev Events) {
 	s.mu.Lock()
 	s.history = append(s.history, llm.Message{Role: "assistant", Content: greeting})
@@ -299,22 +299,22 @@ func (s *Session) Greet(ev Events) {
 	ev.Speak(greeting, tts.EN, 1)
 }
 
-// InDrill diz se a sessão está no treino de pronúncia.
+// InDrill reports whether the session is in the pronunciation drill.
 func (s *Session) InDrill() bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.drill != nil
 }
 
-// StopDrill sai do treino de pronúncia.
+// StopDrill leaves the pronunciation drill.
 func (s *Session) StopDrill() {
 	s.mu.Lock()
 	s.drill = nil
 	s.mu.Unlock()
 }
 
-// RepeatSlow repete a última fala do professor mais devagar (no treino, a frase
-// para repetir). factor < 1 deixa mais lento.
+// RepeatSlow repeats the teacher's last line more slowly (in the drill, the sentence
+// to repeat). factor < 1 makes it slower.
 func (s *Session) RepeatSlow(_ context.Context, factor float64, ev Events) error {
 	s.mu.Lock()
 	text := ""
@@ -335,8 +335,8 @@ func (s *Session) RepeatSlow(_ context.Context, factor float64, ev Events) error
 	return s.SayAgain(context.Background(), text, factor, ev)
 }
 
-// SayAgain fala de novo um texto (uma frase que o aluno não entendeu, por
-// exemplo), frase por frase, na velocidade pedida.
+// SayAgain says a text again (a sentence the student did not understand, for
+// example), sentence by sentence, at the requested speed.
 func (s *Session) SayAgain(_ context.Context, text string, factor float64, ev Events) error {
 	text = strings.TrimSpace(text)
 	if text == "" {
@@ -355,7 +355,7 @@ func (s *Session) SayAgain(_ context.Context, text string, factor float64, ev Ev
 	return nil
 }
 
-// HandleAudio processa uma fala: no treino, avalia a pronúncia; fora dele, conversa.
+// HandleAudio handles an utterance: in the drill, it grades the pronunciation; outside it, it converses.
 func (s *Session) HandleAudio(ctx context.Context, wav []byte, ev Events) error {
 	if s.InDrill() {
 		return s.evaluateDrill(ctx, wav, ev)
@@ -376,8 +376,8 @@ func (s *Session) HandleAudio(ctx context.Context, wav []byte, ev Events) error 
 	return s.reply(ctx, res.Text, suspects, ev)
 }
 
-// HandleTranscript conversa a partir de um texto que já foi transcrito (pela
-// transcrição ao vivo), sem passar pelo Whisper.
+// HandleTranscript converses from a text that has already been transcribed (by the
+// live transcription), without going through Whisper.
 func (s *Session) HandleTranscript(ctx context.Context, text, language string, ev Events) error {
 	text = strings.TrimSpace(text)
 	if text == "" {
@@ -387,7 +387,7 @@ func (s *Session) HandleTranscript(ctx context.Context, text, language string, e
 	return s.reply(ctx, text, nil, ev)
 }
 
-// HandleText conversa a partir de um texto digitado.
+// HandleText converses from a typed text.
 func (s *Session) HandleText(ctx context.Context, text string, ev Events) error {
 	text = strings.TrimSpace(text)
 	if text == "" {
@@ -398,7 +398,7 @@ func (s *Session) HandleText(ctx context.Context, text string, ev Events) error 
 	return s.reply(ctx, text, nil, ev)
 }
 
-// analisar pede ao LLM a lista de erros da fala, em JSON, e filtra o que não faz sentido.
+// analyze asks the LLM for the list of mistakes in the utterance, in JSON, and filters out what makes no sense.
 func (s *Session) analyze(ctx context.Context, utterance, previous string) (*Correction, error) {
 	payload := "Student said: " + utterance
 	if previous != "" {
@@ -441,12 +441,12 @@ func parseCorrection(utterance, resp string) (*Correction, error) {
 	c := &Correction{Original: utterance, Corrected: strings.TrimSpace(raw.Corrected)}
 	normUtterance := normalizeSentence(utterance)
 	if raw.SentenceCorrect != nil && *raw.SentenceCorrect {
-		raw.Mistakes = nil // o próprio modelo disse que a frase está certa
+		raw.Mistakes = nil // the model itself said the sentence is right
 	}
 	for _, eg := range raw.Mistakes {
 		e := Mistake{Wrong: eg.Wrong, Right: eg.Right, Kind: eg.Kind, Explanation: eg.Explanation}
 		if strings.EqualFold(strings.TrimSpace(eg.Severity), "estilo") {
-			continue // está certo, só seria outro jeito de dizer
+			continue // it is right, it would just be another way of saying it
 		}
 		e.Wrong, e.Right = strings.TrimSpace(e.Wrong), strings.TrimSpace(e.Right)
 		e.Kind = strings.ToLower(strings.TrimSpace(e.Kind))
@@ -454,11 +454,11 @@ func parseCorrection(utterance, resp string) (*Correction, error) {
 		case e.Wrong == "" || e.Right == "":
 			continue
 		case normalizeSentence(e.Wrong) == normalizeSentence(e.Right):
-			continue // "correção" que não muda nada (só pontuação ou maiúscula)
+			continue // "correction" that changes nothing (only punctuation or capitals)
 		case !strings.Contains(normUtterance, normalizeSentence(e.Wrong)):
-			continue // o modelo inventou um trecho que o aluno não disse
+			continue // the model made up a stretch the student did not say
 		case onlyDeterminerSwap(e.Wrong, e.Right):
-			continue // "my exam" → "the exam": os dois estão certos
+			continue // "my exam" → "the exam": both are right
 		}
 		if e.Kind != "gramatica" && e.Kind != "vocabulario" && e.Kind != "expressao" {
 			e.Kind = "gramatica"
@@ -474,15 +474,15 @@ func parseCorrection(utterance, resp string) (*Correction, error) {
 	return c, nil
 }
 
-// determinantes que o modelo adora trocar entre si sem haver erro.
+// determiners the model loves to swap for one another when there is no mistake.
 var determiners = map[string]bool{
 	"my": true, "your": true, "his": true, "her": true, "its": true, "our": true, "their": true,
 	"the": true, "a": true, "an": true, "this": true, "that": true, "these": true, "those": true, "some": true,
 }
 
-// onlyDeterminerSwap diz se a "correção" só trocou uma palavra como my/the/a
-// por outra do mesmo tipo (o resto igual). Tirar ou pôr um artigo continua
-// valendo como erro ("I go to the school" → "I go to school").
+// onlyDeterminerSwap reports whether the "correction" only swapped a word like my/the/a
+// for another of the same kind (the rest unchanged). Dropping or adding an article still
+// counts as a mistake ("I go to the school" → "I go to school").
 func onlyDeterminerSwap(wrong, right string) bool {
 	a, b := strings.Fields(normalizeSentence(wrong)), strings.Fields(normalizeSentence(right))
 	if len(a) != len(b) {
@@ -501,7 +501,7 @@ func onlyDeterminerSwap(wrong, right string) bool {
 	return swaps > 0
 }
 
-// normalizeSentence deixa só letras, números, apóstrofo e espaços simples, em minúsculas.
+// normalizeSentence keeps only letters, digits, apostrophes and single spaces, in lower case.
 func normalizeSentence(s string) string {
 	var b strings.Builder
 	for _, f := range strings.Fields(strings.ToLower(strings.ReplaceAll(s, "’", "'"))) {
@@ -517,7 +517,7 @@ func normalizeSentence(s string) string {
 	return b.String()
 }
 
-// correctionSentence monta o que o professor fala antes da resposta.
+// correctionSentence builds what the teacher says before the answer.
 func correctionSentence(mistakes []Mistake) string {
 	if len(mistakes) == 0 {
 		return ""
@@ -532,8 +532,8 @@ func correctionSentence(mistakes []Mistake) string {
 	return "Small corrections: " + parts[0] + ", and " + parts[1] + "."
 }
 
-// withKnowledge junta o perfil do aluno ao system prompt e coloca, antes da
-// fala do aluno, os trechos dos materiais mais parecidos com o que ele disse.
+// withKnowledge adds the student's profile to the system prompt and puts, before the
+// student's utterance, the passages from the materials closest to what they said.
 func (s *Session) withKnowledge(ctx context.Context, msgs []llm.Message, utterance string, ev Events) []llm.Message {
 	s.remembered(msgs)
 	k := s.t.opts.Knowledge
@@ -544,8 +544,8 @@ func (s *Session) withKnowledge(ctx context.Context, msgs []llm.Message, utteran
 		msgs[0] = llm.Message{Role: "system", Content: msgs[0].Content + "\n\n" + c}
 	}
 
-	// O que procurar: a fala do aluno e, se ela for curta ("yes", "maybe"),
-	// também a última fala do professor, que é onde está o assunto.
+	// What to search for: the student's utterance and, if it is short ("yes", "maybe"),
+	// also the teacher's last line, which is where the topic is.
 	teacher := ""
 	for i := len(msgs) - 2; i >= 1; i-- {
 		if msgs[i].Role == "assistant" {
@@ -591,7 +591,7 @@ func (s *Session) trimHistory() {
 	}
 }
 
-// StartDrill gera uma frase nova e entra no treino de pronúncia.
+// StartDrill generates a new sentence and enters the pronunciation drill.
 func (s *Session) StartDrill(ctx context.Context, ev Events) error {
 	ev.Status(StageThinking)
 	topic := topics[rand.IntN(len(topics))]
@@ -632,7 +632,7 @@ func (s *Session) evaluateDrill(ctx context.Context, wav []byte, ev Events) erro
 	max := s.t.opts.MaxAttempts
 
 	ev.Status(StageTranscribing)
-	// Força inglês: queremos saber o que um "ouvido inglês" entendeu.
+	// Forces English: we want to know what an "English ear" understood.
 	res, err := s.t.stt.Transcribe(ctx, wav, "en")
 	if err != nil {
 		return err
@@ -716,11 +716,11 @@ func cleanSentence(s string) string {
 	return strings.Trim(s, "\"'“”*")
 }
 
-// sentenceSplitter junta os pedaços do streaming e devolve frases completas.
+// sentenceSplitter joins the stream chunks and returns complete sentences.
 //
-// Com cedo > 0, o primeiro pedaço pode sair já numa vírgula (ou ; ou :) se
-// tiver pelo menos "cedo" palavras: a voz começa antes de a frase terminar.
-// Depois disso, só frases inteiras (a entonação fica mais natural).
+// With cedo > 0, the first chunk may come out at a comma (or ; or :) if it
+// has at least "cedo" words: the voice starts before the sentence ends.
+// After that, whole sentences only (the intonation sounds more natural).
 type sentenceSplitter struct {
 	buf      string
 	early    int
@@ -746,8 +746,8 @@ func (sp *sentenceSplitter) Push(delta string) []string {
 	}
 }
 
-// clauseEnd acha o fim de uma oração (vírgula, ponto e vírgula, dois-pontos)
-// que já tenha pelo menos minWords palavras.
+// clauseEnd finds the end of a clause (comma, semicolon, colon)
+// that already has at least minWords words.
 func clauseEnd(s string, minWords int) int {
 	for i := 0; i < len(s)-1; i++ {
 		if strings.ContainsRune(",;:", rune(s[i])) && s[i+1] == ' ' && len(strings.Fields(s[:i])) >= minWords {

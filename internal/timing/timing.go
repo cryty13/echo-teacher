@@ -1,5 +1,5 @@
-// Package tempo mede quanto cada etapa de uma rodada demora:
-// ouvir (Whisper) → pensar (Llama) → falar (Kokoro).
+// Package timing measures how long each stage of a turn takes:
+// listen (Whisper) → think (Llama) → speak (Kokoro).
 package timing
 
 import (
@@ -9,20 +9,20 @@ import (
 	"time"
 )
 
-// Stage é um momento marcado durante a rodada.
+// Stage is a moment marked during the turn.
 type Stage int
 
 const (
-	Transcribed   Stage = iota // o Whisper devolveu o texto
-	FirstChunk                 // o Llama mandou o primeiro pedaço da resposta
-	FirstSentence              // a primeira frase completa foi para a voz
-	FirstVoice                 // o áudio da primeira frase ficou pronto
-	LastChunk                  // o Llama terminou de escrever
-	Analyzed                   // a análise das correções chegou
+	Transcribed   Stage = iota // Whisper returned the text
+	FirstChunk                 // Llama sent the first chunk of the answer
+	FirstSentence              // the first complete sentence went to the voice
+	FirstVoice                 // the audio of the first sentence is ready
+	LastChunk                  // Llama finished writing
+	Analyzed                   // the correction analysis arrived
 	numStages
 )
 
-// Round guarda os momentos de uma rodada. Pode ser marcada de várias goroutines.
+// Round holds the moments of one turn. It may be marked from several goroutines.
 type Round struct {
 	mu    sync.Mutex
 	start time.Time
@@ -30,15 +30,15 @@ type Round struct {
 	now   func() time.Time
 }
 
-// New começa a contar agora.
+// New starts counting now.
 func New() *Round { return NewWith(time.Now) }
 
-// NewWith usa outro relógio (para testes).
+// NewWith uses another clock (for tests).
 func NewWith(now func() time.Time) *Round {
 	return &Round{start: now(), now: now}
 }
 
-// Mark registra a etapa na primeira vez (as próximas são ignoradas).
+// Mark records the stage the first time (later calls are ignored).
 func (r *Round) Mark(e Stage) {
 	if r == nil {
 		return
@@ -50,7 +50,7 @@ func (r *Round) Mark(e Stage) {
 	}
 }
 
-// MarkAlways registra a etapa, trocando a marca anterior (ex.: último pedaço).
+// MarkAlways records the stage, replacing the previous mark (e.g. last chunk).
 func (r *Round) MarkAlways(e Stage) {
 	if r == nil {
 		return
@@ -60,19 +60,19 @@ func (r *Round) MarkAlways(e Stage) {
 	r.marks[e] = r.now()
 }
 
-// Measures são as durações, em milissegundos (0 = a etapa não aconteceu).
+// Measures are the durations, in milliseconds (0 = the stage did not happen).
 type Measures struct {
-	Listen   int64 `json:"listen"`   // início → texto do Whisper
-	Think    int64 `json:"think"`    // texto → primeiro pedaço do Llama
-	Sentence int64 `json:"sentence"` // primeiro pedaço → primeira frase completa
-	Voice    int64 `json:"voice"`    // primeira frase → áudio pronto (Kokoro)
-	ToVoice  int64 `json:"toVoice"`  // início → primeira voz pronta (o que você sente)
-	Writing  int64 `json:"writing"`  // primeiro → último pedaço do Llama
-	Reply    int64 `json:"reply"`    // início → Llama terminou
-	Correct  int64 `json:"correct"`  // texto → análise das correções pronta
+	Listen   int64 `json:"listen"`   // start → Whisper text
+	Think    int64 `json:"think"`    // text → first Llama chunk
+	Sentence int64 `json:"sentence"` // first chunk → first complete sentence
+	Voice    int64 `json:"voice"`    // first sentence → audio ready (Kokoro)
+	ToVoice  int64 `json:"toVoice"`  // start → first voice ready (what you feel)
+	Writing  int64 `json:"writing"`  // first → last Llama chunk
+	Reply    int64 `json:"reply"`    // start → Llama finished
+	Correct  int64 `json:"correct"`  // text → correction analysis ready
 }
 
-// Measure calcula as durações.
+// Measure computes the durations.
 func (r *Round) Measure() Measures {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -85,7 +85,7 @@ func (r *Round) Measure() Measures {
 	}
 	baseLLM := m[Transcribed]
 	if baseLLM.IsZero() {
-		baseLLM = r.start // texto digitado: não teve Whisper
+		baseLLM = r.start // typed text: no Whisper involved
 	}
 	return Measures{
 		Listen:   ms(r.start, m[Transcribed]),
@@ -99,8 +99,8 @@ func (r *Round) Measure() Measures {
 	}
 }
 
-// HasMeasures diz se a rodada passou pelo Whisper ou pelo Llama (uma rodada só
-// de "ouvir de novo" não tem nada para mostrar).
+// HasMeasures reports whether the turn went through Whisper or Llama (a turn that
+// only "listens again" has nothing to show).
 func (r *Round) HasMeasures() bool {
 	if r == nil {
 		return false
@@ -110,7 +110,7 @@ func (r *Round) HasMeasures() bool {
 	return !r.marks[Transcribed].IsZero() || !r.marks[FirstChunk].IsZero()
 }
 
-// String resume numa linha: "ouvir 0,8 s · pensar 1,2 s · frase 0,3 s · voz 0,4 s · até a voz 2,7 s".
+// String sums it up in one line: "ouvir 0,8 s · pensar 1,2 s · frase 0,3 s · voz 0,4 s · até a voz 2,7 s".
 func (m Measures) String() string {
 	var parts []string
 	add := func(name string, v int64) {

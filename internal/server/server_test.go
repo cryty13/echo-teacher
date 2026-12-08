@@ -24,7 +24,7 @@ import (
 	"github.com/cryty13/echo-teacher/internal/tutor"
 )
 
-// ---------------------------------------------------------------- dublês
+// ---------------------------------------------------------------- doubles
 
 type fakeLLM struct{ delay time.Duration }
 
@@ -87,7 +87,7 @@ func newServer(t *testing.T, delay time.Duration) *httptest.Server {
 	return ts
 }
 
-// ---------------------------------------------------------------- cliente mínimo
+// ---------------------------------------------------------------- minimal client
 
 type client struct {
 	t  *testing.T
@@ -190,7 +190,7 @@ func (c *client) readMsg() received {
 	return r
 }
 
-// readUntil lê até chegar uma mensagem do tipo pedido; devolve tudo o que leu.
+// readUntil reads until a message of the given type arrives; returns everything it read.
 func (c *client) readUntil(kind string) []received {
 	var all []received
 	for i := 0; i < 200; i++ {
@@ -216,17 +216,17 @@ func kinds(rs []received) []string {
 	return out
 }
 
-// ---------------------------------------------------------------- testes
+// ---------------------------------------------------------------- tests
 
 func TestVoiceConversation(t *testing.T) {
 	c := connect(t, newServer(t, 3*time.Millisecond), "")
 	if r := c.readMsg(); r.msg.Type != "ready" || r.msg.Voice != "falsa" {
 		t.Fatalf("esperava ready, veio %+v", r.msg)
 	}
-	c.readUntil("done") // saudação
+	c.readUntil("done") // greeting
 
 	c.json(map[string]any{"type": "audio_start", "sampleRate": 16000})
-	c.sendFrame(2, make([]byte, 16000)) // 0,5 s de silêncio, em dois pedaços
+	c.sendFrame(2, make([]byte, 16000)) // 0.5 s of silence, in two chunks
 	c.sendFrame(2, make([]byte, 16000))
 	c.json(map[string]any{"type": "audio_end"})
 
@@ -247,7 +247,7 @@ func TestVoiceConversation(t *testing.T) {
 			t.Fatalf("faltou %q em: %s", expected, seq)
 		}
 	}
-	// o áudio sempre chega logo depois do seu cabeçalho
+	// the audio always arrives right after its header
 	for i, r := range rs {
 		if r.op == 1 && r.msg.Type == "audio" && (i+1 >= len(rs) || rs[i+1].op != 2) {
 			t.Fatalf("cabeçalho de áudio sem o WAV logo depois: %s", seq)
@@ -258,15 +258,15 @@ func TestVoiceConversation(t *testing.T) {
 func TestTalkingOverInterrupts(t *testing.T) {
 	c := connect(t, newServer(t, 30*time.Millisecond), "")
 	c.readMsg()
-	c.readUntil("done") // saudação
+	c.readUntil("done") // greeting
 
 	c.json(map[string]any{"type": "text", "text": "hello"})
 	c.readUntil("delta")
-	c.json(map[string]any{"type": "audio_start"}) // aluno começa a falar por cima
+	c.json(map[string]any{"type": "audio_start"}) // the student starts talking over the teacher
 	c.sendFrame(2, make([]byte, 16000))
 	c.json(map[string]any{"type": "audio_end"})
 
-	rs := c.readUntil("transcript") // a rodada nova começou
+	rs := c.readUntil("transcript") // the new turn has started
 	var fresh int
 	for _, r := range rs {
 		if r.msg.Type == "turn_start" {
@@ -443,7 +443,7 @@ func TestPrefetchesTranslationAndSuggestions(t *testing.T) {
 	}
 }
 
-// fakeDialogue escreve um diálogo curto, linha a linha.
+// fakeDialogue writes a short dialogue, line by line.
 type fakeDialogue struct{}
 
 func (fakeDialogue) StreamFree(_ context.Context, msgs []llm.Message, _ float64, _ int, onDelta func(string)) (string, error) {
@@ -526,7 +526,7 @@ func TestTogglesFromPage(t *testing.T) {
 	if o := ready.Options; o == nil || !o.Corrections || !o.AIFilter || !o.Prefetch {
 		t.Fatalf("o ready deveria trazer as chaves ligadas: %+v", ready.Options)
 	}
-	c.readUntil("done") // saudação
+	c.readUntil("done") // greeting
 
 	c.json(map[string]any{"type": "settings", "speed": 1, "corrections": false, "aiFilter": false, "prefetch": false})
 	r := c.readUntil("settings")
@@ -542,7 +542,7 @@ func TestTogglesFromPage(t *testing.T) {
 		}
 	}
 
-	// Só a velocidade: as chaves ficam como estavam.
+	// Only the speed: the toggles stay as they were.
 	c.json(map[string]any{"type": "settings", "speed": 0.8})
 	r = c.readUntil("settings")
 	if m := r[len(r)-1].msg; m.Speed != 0.8 || m.Options.Corrections || m.Options.Prefetch {

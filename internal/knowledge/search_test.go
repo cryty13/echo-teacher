@@ -13,13 +13,13 @@ func TestBuildQuery(t *testing.T) {
 	cases := []struct {
 		teacher, utterance, want string
 	}{
-		// fala com assunto: vai sozinha
+		// an utterance with a subject: it goes alone
 		{prof, "Yesterday I went to the beach with my friends and we played volleyball", "Yesterday I went to the beach with my friends and we played volleyball"},
-		// fala vazia de assunto: o assunto vem do professor
+		// an utterance with no subject: the subject comes from the teacher
 		{prof, "Yes!", prof + "\nYes!"},
 		{prof, "I don't know, maybe", prof + "\nI don't know, maybe"},
 		{prof, "I swam a lot", prof + "\nI swam a lot"},
-		// sem professor: só a fala, e nada se ela não diz nada
+		// no teacher line: only the utterance, and nothing if it says nothing
 		{"", "I swam a lot", "I swam a lot"},
 		{"", "yes, okay, thanks", ""},
 		{"", "   ", ""},
@@ -29,7 +29,7 @@ func TestBuildQuery(t *testing.T) {
 			t.Errorf("MontarConsulta(%q, %q) = %q, queria %q", c.teacher, c.utterance, got, c.want)
 		}
 	}
-	// professor muito longo: fica o fim (onde está a pergunta)
+	// a very long teacher line: keep the end (where the question is)
 	long := ""
 	for len(long) < 1000 {
 		long += "blah blah blah. "
@@ -84,7 +84,7 @@ func TestSelectChunks(t *testing.T) {
 	if got := selectChunks(c, 0, 0.45, 0.1); got != nil {
 		t.Fatal("k=0 não devolve nada")
 	}
-	// fora de ordem na entrada: ordena antes
+	// out of order in the input: sorted first
 	inv := []Candidate{c[2], c[0]}
 	if got := texts(selectChunks(inv, 2, 0.45, 0.1)); got[0] != "a3" {
 		t.Fatalf("ordem: %v", got)
@@ -104,7 +104,7 @@ func TestCalibratedTuningAppliesToSearch(t *testing.T) {
 	if res, _ := b.Search(ctx, "yesterday I went to the beach", 2); len(res) == 0 {
 		t.Fatal("com o padrão deveria achar")
 	}
-	// Um limiar calibrado altíssimo corta tudo...
+	// A very high calibrated threshold cuts everything...
 	if err := b.SaveTuning(ctx, Tuning{Threshold: 0.99, Margin: 0.1}); err != nil {
 		t.Fatal(err)
 	}
@@ -114,7 +114,7 @@ func TestCalibratedTuningAppliesToSearch(t *testing.T) {
 	if res, _ := b.Search(ctx, "yesterday I went to the beach", 2); len(res) != 0 {
 		t.Fatalf("limiar 0.99 deveria cortar: %+v", res)
 	}
-	// ...e a flag (WithThreshold) vale mais que a calibração.
+	// ...and the flag (WithThreshold) wins over the calibration.
 	b.WithThreshold(0.3)
 	if res, _ := b.Search(ctx, "yesterday I went to the beach", 2); len(res) == 0 {
 		t.Fatal("ComLimiar deveria valer mais que a calibração")
@@ -138,14 +138,14 @@ func TestRemoveMovesToTrash(t *testing.T) {
 	if len(trashed) != 1 {
 		t.Fatalf("o arquivo deveria estar na lixeira: %v", trashed)
 	}
-	// A sincronização ignora a lixeira (pasta escondida).
+	// The sync ignores the trash (a hidden folder).
 	if err := b.Sync(context.Background(), os.Stderr); err != nil || len(b.Materials()) != 0 {
 		t.Fatalf("a lixeira não pode voltar para a base: %v %+v", err, b.Materials())
 	}
 }
 
 func TestStripControl(t *testing.T) {
-	// Text de PDF em UTF-16: um 0x00 entre cada letra.
+	// PDF text in UTF-16: a 0x00 between each letter.
 	if got := StripControl("\x00A\x00u\x00l\x00a\x00 \x001"); got != "Aula 1" {
 		t.Fatalf("nulos: %q", got)
 	}

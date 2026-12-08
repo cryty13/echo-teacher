@@ -1,5 +1,5 @@
-// Package terminal é o modo de linha de comando: grava com o sox, toca com o
-// tocador do sistema e usa o mesmo tutor do modo web.
+// Package terminal is the command-line mode: it records with sox, plays with the
+// system player and uses the same tutor as the web mode.
 package terminal
 
 import (
@@ -16,7 +16,7 @@ import (
 	"github.com/cryty13/echo-teacher/internal/tutor"
 )
 
-// Run roda o loop do terminal até o usuário sair ou o contexto acabar.
+// Run runs the terminal loop until the user quits or the context ends.
 func Run(ctx context.Context, t *tutor.Tutor, synth tts.Synthesizer, dir string) error {
 	rec, err := audio.NewRecorder(dir)
 	if err != nil {
@@ -88,7 +88,7 @@ func Run(ctx context.Context, t *tutor.Tutor, synth tts.Synthesizer, dir string)
 	return nil
 }
 
-// events mostra no terminal e fala na hora (uma frase por vez).
+// events prints to the terminal and speaks right away (one sentence at a time).
 type events struct {
 	ctx     context.Context
 	synth   tts.Synthesizer

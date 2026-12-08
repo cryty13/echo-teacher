@@ -1,5 +1,5 @@
-// Package server expõe o professor pela web: a página (embutida no binário)
-// e o WebSocket /ws, por onde sobe o áudio do microfone e descem o texto e a voz.
+// Package server exposes the teacher on the web: the page (embedded in the binary)
+// and the /ws WebSocket, which carries the microphone audio up and the text and voice down.
 package server
 
 import (
@@ -28,21 +28,21 @@ import (
 //go:embed web
 var webFS embed.FS
 
-// Server é o servidor HTTP + WebSocket.
+// Server is the HTTP + WebSocket server.
 type Server struct {
 	tutor   *tutor.Tutor
-	synth   tts.Synthesizer // nil = o navegador fala sozinho
+	synth   tts.Synthesizer // nil = the browser speaks on its own
 	timeout time.Duration
 	log     *slog.Logger
 
-	studies         *knowledge.Base // nil = RAG desligado
+	studies         *knowledge.Base // nil = RAG off
 	noStudiesReason string
 
-	ear listenOptions // mãos livres e transcrição ao vivo
+	ear listenOptions // hands-free and live transcription
 
-	prefetch bool // adianta tradução e sugestões de cada resposta
+	prefetch bool // prepare translation and suggestions of each answer ahead
 
-	dialogueLLM dialogue.Streamer // módulo de diálogos (nil = desligado)
+	dialogueLLM dialogue.Streamer // dialogue module (nil = off)
 
 	models ModelSwitcher // the conversation model, switchable from the page (nil = fixed)
 
@@ -57,9 +57,9 @@ func (s *Server) WithMemory(m *memory.Memory) *Server {
 	return s
 }
 
-// WithPrefetch liga o adiantamento: assim que o professor termina de escrever
-// uma resposta, o servidor já pede a tradução e as sugestões (em paralelo) e
-// manda para a página, para o clique mostrar na hora.
+// WithPrefetch turns the prefetch on: as soon as the teacher finishes writing
+// an answer, the server asks for the translation and the suggestions (in parallel) and
+// sends them to the page, so a click shows them at once.
 func (s *Server) WithPrefetch(on bool) *Server {
 	s.prefetch = on
 	return s
@@ -67,31 +67,31 @@ func (s *Server) WithPrefetch(on bool) *Server {
 
 type listenOptions struct {
 	vad            *vad.Filter
-	pause          float32        // silêncio que encerra a fala (s)
-	streaming      *stt.Streaming // legendas ao vivo (nil = sem)
-	finalStreaming bool           // usar o texto ao vivo como transcrição final (mais rápido, só inglês)
+	pause          float32        // silence that ends the utterance (s)
+	streaming      *stt.Streaming // live captions (nil = none)
+	finalStreaming bool           // use the live text as the final transcript (faster, English only)
 }
 
-// WithHandsFree liga o modo mãos livres (precisa do VAD) e, se streaming não
-// for nil, as legendas ao vivo.
+// WithHandsFree turns on hands-free mode (needs the VAD) and, if streaming is
+// not nil, the live captions.
 func (s *Server) WithHandsFree(f *vad.Filter, pause float32, streaming *stt.Streaming, finalStreaming bool) *Server {
 	s.ear = listenOptions{vad: f, pause: pause, streaming: streaming, finalStreaming: finalStreaming && streaming != nil}
 	return s
 }
 
-// New cria o servidor.
+// New creates the server.
 func New(t *tutor.Tutor, synth tts.Synthesizer, timeout time.Duration, log *slog.Logger) *Server {
 	return &Server{tutor: t, synth: synth, timeout: timeout, log: log, noStudiesReason: "não configurado"}
 }
 
-// WithStudies liga as rotas de perfil e materiais (RAG). Com base nil, a página
-// mostra o motivo de estar desligado.
+// WithStudies turns on the profile and material routes (RAG). With a nil base, the page
+// shows why it is off.
 func (s *Server) WithStudies(base *knowledge.Base, reasonIfOff string) *Server {
 	s.studies, s.noStudiesReason = base, reasonIfOff
 	return s
 }
 
-// Handler devolve as rotas.
+// Handler returns the routes.
 func (s *Server) Handler() http.Handler {
 	page, _ := fs.Sub(webFS, "web")
 	mux := http.NewServeMux()
@@ -110,8 +110,8 @@ func (s *Server) Handler() http.Handler {
 	return mux
 }
 
-// Run sobe o servidor e para quando o contexto for cancelado.
-// onReady é chamado com a URL assim que o servidor estiver ouvindo.
+// Run starts the server and stops when the context is cancelled.
+// onReady is called with the URL as soon as the server is listening.
 func (s *Server) Run(ctx context.Context, addr string, onReady func(url string)) error {
 	ln, err := net.Listen("tcp", addr)
 	if err != nil {
@@ -129,7 +129,7 @@ func (s *Server) Run(ctx context.Context, addr string, onReady func(url string))
 	if onReady != nil {
 		address := ln.Addr().String()
 		if host, port, err := net.SplitHostPort(address); err == nil && (host == "0.0.0.0" || host == "::") {
-			address = net.JoinHostPort("localhost", port) // ouvindo em tudo (Docker): no navegador é localhost
+			address = net.JoinHostPort("localhost", port) // listening on everything (Docker): in the browser it is localhost
 		}
 		onReady("http://" + address)
 	}
@@ -162,7 +162,7 @@ func (s *Server) waitPending(limit time.Duration) {
 }
 
 func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
-	// Só aceita conexões vindas da própria página (outro site não pode usar o professor).
+	// Only accepts connections from its own page (another site cannot use the teacher).
 	if r.Header.Get("Origin") != "" && !sameOrigin(r) {
 		http.Error(w, "origem não permitida", http.StatusForbidden)
 		return
@@ -175,7 +175,7 @@ func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
 	s.log.Info("aluno conectou", "remoto", r.RemoteAddr)
 	sess := newSession(s, conn)
 	if v, err := strconv.ParseFloat(r.URL.Query().Get("speed"), 64); err == nil {
-		sess.setVoiceSpeed(v) // já vale para a saudação
+		sess.setVoiceSpeed(v) // already applies to the greeting
 	}
 	sess.run(r.Context())
 	s.log.Info("aluno desconectou", "remoto", r.RemoteAddr)

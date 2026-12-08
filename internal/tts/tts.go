@@ -1,5 +1,5 @@
-// Package tts transforma texto em áudio WAV: voz neural (Kokoro, dentro do
-// programa) com a voz do macOS (`say`) como reserva.
+// Package tts turns text into WAV audio: neural voice (Kokoro, inside the
+// program) with the macOS voice (`say`) as a fallback.
 package tts
 
 import (
@@ -13,7 +13,7 @@ import (
 	"strings"
 )
 
-// Lang é o idioma da fala.
+// Lang is the language of the speech.
 type Lang string
 
 const (
@@ -21,7 +21,7 @@ const (
 	PT Lang = "pt"
 )
 
-// Synthesizer gera áudio WAV. speed é um fator: 1 = normal, 0.6 = devagar.
+// Synthesizer generates WAV audio. speed is a factor: 1 = normal, 0.6 = slow.
 type Synthesizer interface {
 	Name() string
 	Synthesize(ctx context.Context, text string, lang Lang, speed float64) ([]byte, error)
@@ -32,7 +32,7 @@ var reClean = regexp.MustCompile(`[^\p{L}\p{N}\s.,!?;:'()\-]`)
 // curlyApostrophes become straight ones, so "don’t" is not read as "dont".
 var curlyApostrophes = strings.NewReplacer("’", "'", "‘", "'")
 
-// Clean tira emojis, markdown e símbolos que não devem ser lidos em voz alta.
+// Clean strips emojis, markdown and symbols that should not be read aloud.
 func Clean(text string) string {
 	// Quotation marks go too: glued to a word ("My) they make the Kokoro
 	// lexicon miss it, and the word is skipped.
@@ -42,7 +42,7 @@ func Clean(text string) string {
 
 // ---------------------------------------------------------------- say (macOS)
 
-// Say usa o comando `say` do macOS e grava o resultado num WAV.
+// Say uses the macOS `say` command and writes the result to a WAV.
 type Say struct {
 	VoiceEN string
 	VoicePT string
@@ -50,8 +50,8 @@ type Say struct {
 	dir     string
 }
 
-// NewSay cria o sintetizador do macOS, trocando vozes não instaladas por outras.
-// Devolve erro se o `say` não existir (fora do macOS).
+// NewSay creates the macOS synthesizer, swapping voices that are not installed for others.
+// It returns an error if `say` does not exist (outside macOS).
 func NewSay(voiceEN, voicePT string, rate int, dir string) (*Say, error) {
 	if _, err := exec.LookPath("say"); err != nil {
 		return nil, errors.New("comando 'say' não encontrado (só existe no macOS)")
@@ -126,7 +126,7 @@ func pickVoice(voices []installedVoice, wanted, localePrefix string) string {
 			return v.Name
 		}
 	}
-	return "" // voz padrão do sistema
+	return "" // system default voice
 }
 
 func orDefault(v string) string {
@@ -136,9 +136,9 @@ func orDefault(v string) string {
 	return v
 }
 
-// ---------------------------------------------------------------- cadeia
+// ---------------------------------------------------------------- chain
 
-// Chain tenta cada sintetizador em ordem até um funcionar.
+// Chain tries each synthesizer in order until one works.
 type Chain []Synthesizer
 
 func (c Chain) Name() string {
@@ -152,13 +152,13 @@ func (c Chain) Name() string {
 	return strings.Join(names, " → reserva: ")
 }
 
-// MultiVoice é uma voz que deixa escolher o locutor (o Kokoro).
+// MultiVoice is a voice that lets you choose the speaker (Kokoro).
 type MultiVoice interface {
 	SynthesizeVoice(ctx context.Context, text, voice string, speed float64) ([]byte, error)
 }
 
-// SynthesizeVoice usa a primeira voz da corrente que aceita escolher o locutor;
-// se nenhuma aceitar, fala com a voz padrão em inglês.
+// SynthesizeVoice uses the first voice in the chain that lets you choose the speaker;
+// if none does, it speaks with the default English voice.
 func (c Chain) SynthesizeVoice(ctx context.Context, text, voice string, speed float64) ([]byte, error) {
 	for _, s := range c {
 		if v, ok := s.(MultiVoice); ok {
@@ -170,7 +170,7 @@ func (c Chain) SynthesizeVoice(ctx context.Context, text, voice string, speed fl
 	return c.Synthesize(ctx, text, EN, speed)
 }
 
-// HasVoices diz se dá para ter um locutor diferente por personagem.
+// HasVoices reports whether each character can have a different speaker.
 func (c Chain) HasVoices() bool {
 	for _, s := range c {
 		if _, ok := s.(MultiVoice); ok {
@@ -198,7 +198,7 @@ func (c Chain) Synthesize(ctx context.Context, text string, lang Lang, speed flo
 	return nil, errors.Join(errs...)
 }
 
-// TempDir cria uma pasta temporária para os áudios.
+// TempDir creates a temporary folder for the audio files.
 func TempDir() (string, func(), error) {
 	dir, err := os.MkdirTemp("", "professor-voz")
 	if err != nil {

@@ -49,7 +49,7 @@ func TestGenerateWithCast(t *testing.T) {
 		t.Fatalf("prompt sem tema/nível: %s", l.requests[0])
 	}
 
-	// continuar: manda o que já foi dito e numera depois
+	// continue: send what was already said and number from there
 	l.resp = "Sarah: Impressive. Why do you want to join us?\nLucas: I love your engineering culture."
 	var more []Utterance
 	if err := r.Continue(context.Background(), l, 4, func(f Utterance) { more = append(more, f) }); err != nil {

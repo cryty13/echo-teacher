@@ -1,4 +1,4 @@
-// Package config junta todas as configurações do professor (flags da linha de comando).
+// Package config gathers every setting of the teacher (command-line flags and the config file).
 package config
 
 import (
@@ -10,11 +10,11 @@ import (
 	"time"
 )
 
-// Config é a configuração da aplicação inteira.
+// Config is the configuration of the whole application.
 type Config struct {
-	Mode        string // "web" ou "terminal"
-	Addr        string // endereço do servidor web
-	OpenBrowser bool   // abrir o navegador ao subir (web)
+	Mode        string // "web" or "terminal"
+	Addr        string // address of the web server
+	OpenBrowser bool   // open the browser at start (web)
 
 	// File is the configuration file that was read ("" = none).
 	File string
@@ -23,21 +23,21 @@ type Config struct {
 	APIURL       string // OpenAI-compatible server for the conversation ("" = Ollama)
 	APIKey       string
 	Model        string
-	NumCtx       int    // num_ctx do Ollama (tokens)
-	KeepAliveFor string // keep_alive do Ollama
-	Unload       bool   // tirar o modelo da memória ao sair
+	NumCtx       int    // Ollama's num_ctx (tokens)
+	KeepAliveFor string // Ollama's keep_alive
+	Unload       bool   // take the model out of memory on exit
 
-	Embed        string  // modelo de embeddings do Ollama (RAG)
-	DataDir      string  // pasta do perfil e da base de conhecimento
-	MaterialsDir string  // pasta dos materiais estudados
-	DatabaseURL  string  // Postgres com pgvector (vazio = arquivo dados/conhecimento.json)
+	Embed        string  // Ollama embeddings model (RAG)
+	DataDir      string  // folder of the profile and the knowledge base
+	MaterialsDir string  // folder of the studied materials
+	DatabaseURL  string  // Postgres with pgvector (empty = the file dados/conhecimento.json)
 	Memory       bool    // remember mistakes, vocabulary, summaries and personal facts between lessons
-	RAGThreshold float64 // similaridade mínima da busca (0 = a calibrada, ou o padrão)
+	RAGThreshold float64 // minimum similarity of the search (0 = the calibrated one, or the default)
 
-	ModelsDir string // pasta dos modelos de fala
-	Whisper   string // tamanho do Whisper
+	ModelsDir string // folder of the speech models
+	Whisper   string // Whisper size
 	Threads   int
-	Provider  string // cpu ou coreml
+	Provider  string // cpu or coreml
 
 	NeuralVoice   string
 	NeuralVoicePT string
@@ -48,18 +48,18 @@ type Config struct {
 	MacVoicePT string
 	MacRate    int
 
-	VAD           bool    // filtrar silêncio e ruído antes do Whisper
-	VADThreshold  float64 // sensibilidade do VAD
-	Corrections   bool    // análise das correções em paralelo
-	AnalysisModel string  // modelo do Ollama para a análise (vazio = o mesmo da conversa)
-	EarlyVoice    int     // começa a falar na vírgula depois de N palavras (0 = desliga)
+	VAD           bool    // filter silence and noise before Whisper
+	VADThreshold  float64 // VAD sensitivity
+	Corrections   bool    // analyse corrections in parallel
+	AnalysisModel string  // model for the analysis (empty = the same as the conversation)
+	EarlyVoice    int     // start speaking at the comma after N words (0 = off)
 	KokoroLight   bool    // Kokoro int8
-	Pause         float64 // mãos livres: silêncio que encerra a fala
-	Guardrail     bool    // verificar se o pedido é sobre aprender inglês
-	ReplyLimit    int     // máximo de tokens por resposta
-	Prefetch      bool    // adianta tradução e sugestões de cada resposta
-	Live          bool    // legendas ao vivo (modelo online)
-	Transcription string  // whisper ou live (transcrição final no mãos livres)
+	Pause         float64 // hands-free: the silence that ends the speech
+	Guardrail     bool    // check that the request is about learning English
+	ReplyLimit    int     // maximum tokens per answer
+	Prefetch      bool    // prepare translation and suggestions of each answer ahead
+	Live          bool    // live captions (online model)
+	Transcription string  // whisper or live (final transcription in hands-free)
 	Threshold     float64
 	HistorySize   int
 	Attempts      int
@@ -67,8 +67,8 @@ type Config struct {
 	Timeout time.Duration
 }
 
-// Load lê as flags e confere os valores. Devolve flag.ErrHelp quando o pedido
-// foi só a ajuda (-h), e um erro com mensagem clara se algo estiver errado.
+// Load reads the flags and checks the values. It returns flag.ErrHelp when only
+// the help (-h) was asked for, and an error with a clear message when something is wrong.
 func Load(args []string) (Config, error) {
 	var c Config
 	fs := flag.NewFlagSet("echo-teacher", flag.ContinueOnError)
@@ -124,7 +124,7 @@ func Load(args []string) (Config, error) {
 	fs.DurationVar(&c.Timeout, "timeout", 3*time.Minute, "tempo máximo de uma resposta")
 
 	if err := fs.Parse(args); err != nil {
-		return Config{}, err // flag.ErrHelp quando o pedido foi -h
+		return Config{}, err // flag.ErrHelp when the request was -h
 	}
 	onCommandLine := map[string]bool{}
 	fs.Visit(func(f *flag.Flag) { onCommandLine[f.Name] = true })
@@ -142,7 +142,7 @@ func Load(args []string) (Config, error) {
 	return c, nil
 }
 
-// validar confere as combinações que as flags sozinhas não garantem.
+// validate checks the combinations the flags alone do not guarantee.
 func (c Config) validate() error {
 	if c.Mode != "web" && c.Mode != "terminal" {
 		return fmt.Errorf("modo inválido %q: use web ou terminal", c.Mode)

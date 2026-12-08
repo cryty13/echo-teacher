@@ -1,5 +1,5 @@
-// Package audio cuida de WAV, gravação (sox) e reprodução: afplay no macOS;
-// no Linux, o primeiro que existir entre paplay, aplay e play (sox).
+// Package audio handles WAV, recording (sox) and playback: afplay on macOS;
+// on Linux, the first that exists among paplay, aplay and play (sox).
 package audio
 
 import (
@@ -14,10 +14,10 @@ import (
 	"runtime"
 )
 
-// SampleRate é a taxa usada na gravação (a mesma que o Whisper usa).
+// SampleRate is the rate used for recording (the same Whisper uses).
 const SampleRate = 16000
 
-// EncodeWAV embrulha áudio PCM 16 bits little-endian num arquivo WAV.
+// EncodeWAV wraps 16-bit little-endian PCM audio in a WAV file.
 func EncodeWAV(pcm []byte, sampleRate, channels int) []byte {
 	const bits = 16
 	byteRate := sampleRate * channels * bits / 8
@@ -39,17 +39,17 @@ func EncodeWAV(pcm []byte, sampleRate, channels int) []byte {
 	return append(b, pcm...)
 }
 
-// DurationPCM devolve a duração (em segundos) de um áudio PCM 16 bits mono.
+// DurationPCM returns the length (in seconds) of 16-bit mono PCM audio.
 func DurationPCM(pcm []byte, sampleRate int) float64 {
 	return float64(len(pcm)/2) / float64(sampleRate)
 }
 
-// Recorder grava o microfone com o `rec` (sox).
+// Recorder records the microphone with `rec` (sox).
 type Recorder struct {
 	dir string
 }
 
-// NewRecorder confere se o sox está instalado.
+// NewRecorder checks that sox is installed.
 func NewRecorder(dir string) (*Recorder, error) {
 	if _, err := exec.LookPath("rec"); err != nil {
 		return nil, errors.New("comando 'rec' não encontrado: " + soxInstallHint(runtime.GOOS))
@@ -57,7 +57,7 @@ func NewRecorder(dir string) (*Recorder, error) {
 	return &Recorder{dir: dir}, nil
 }
 
-// RecordUntilEnter grava até o usuário apertar Enter e devolve o WAV.
+// RecordUntilEnter records until the user presses Enter and returns the WAV.
 func (r *Recorder) RecordUntilEnter(stdin *bufio.Reader) ([]byte, error) {
 	path := filepath.Join(r.dir, "gravacao.wav")
 	_ = os.Remove(path)
@@ -70,17 +70,17 @@ func (r *Recorder) RecordUntilEnter(stdin *bufio.Reader) ([]byte, error) {
 	fmt.Print("● Gravando... [Enter] para parar ")
 	_, _ = stdin.ReadString('\n')
 
-	_ = cmd.Process.Signal(os.Interrupt) // o sox fecha o arquivo direitinho
+	_ = cmd.Process.Signal(os.Interrupt) // sox closes the file properly
 	_ = cmd.Wait()
 
 	wav, err := os.ReadFile(path)
-	if err != nil || len(wav) < 12_000 { // ~0,4 s
+	if err != nil || len(wav) < 12_000 { // ~0.4 s
 		return nil, errors.New("áudio muito curto, fale um pouco mais")
 	}
 	return wav, nil
 }
 
-// soxInstallHint diz o comando de instalação do sox em cada sistema.
+// soxInstallHint gives the command that installs sox on each system.
 func soxInstallHint(system string) string {
 	if system == "darwin" {
 		return "rode 'brew install sox'"
@@ -88,13 +88,13 @@ func soxInstallHint(system string) string {
 	return "instale o sox (ex.: 'sudo apt install sox')"
 }
 
-// Player toca WAVs com o tocador do sistema.
+// Player plays WAVs with the system's player.
 type Player struct {
 	dir string
-	cmd []string // comando e argumentos; o caminho do WAV vai no fim
+	cmd []string // command and arguments; the WAV path goes last
 }
 
-// tocadores lista, por sistema, os comandos que tocam um WAV, em ordem de preferência.
+// players lists, per system, the commands that play a WAV, in order of preference.
 func players(system string) [][]string {
 	if system == "darwin" {
 		return [][]string{{"afplay"}}
@@ -102,7 +102,7 @@ func players(system string) [][]string {
 	return [][]string{{"paplay"}, {"aplay", "-q"}, {"play", "-q"}}
 }
 
-// pickPlayer devolve o primeiro comando instalado (nil se não houver nenhum).
+// pickPlayer returns the first installed command (nil when there is none).
 func pickPlayer(system string, exists func(string) bool) []string {
 	for _, c := range players(system) {
 		if exists(c[0]) {
@@ -117,13 +117,13 @@ func installed(name string) bool {
 	return err == nil
 }
 
-// NewPlayer cria o player com o tocador do sistema. Sem nenhum instalado,
-// Play devolve um erro dizendo o que falta.
+// NewPlayer creates the player with the system's command. With none installed,
+// Play returns an error saying what is missing.
 func NewPlayer(dir string) *Player {
 	return &Player{dir: dir, cmd: pickPlayer(runtime.GOOS, installed)}
 }
 
-// Play toca o áudio e espera terminar (ou o contexto ser cancelado).
+// Play plays the audio and waits for it to end (or for the context to be cancelled).
 func (p *Player) Play(ctx context.Context, wav []byte) error {
 	if p.cmd == nil {
 		return errors.New("nenhum tocador de áudio encontrado: instale paplay, aplay ou sox")

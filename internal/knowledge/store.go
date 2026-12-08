@@ -6,34 +6,34 @@ import (
 	"time"
 )
 
-// Store é onde o conhecimento fica guardado. Há dois:
+// Store is where the knowledge is kept. There are two:
 //
-//   - JSONStore: um arquivo (dados/conhecimento.json), sem nenhum serviço a
-//     mais. É o padrão quando o professor roda direto no Mac.
-//   - PostgresStore: Postgres com a extensão pgvector, para o Docker e para
-//     um servidor. A busca por similaridade acontece dentro do banco.
+//   - JSONStore: one file (dados/conhecimento.json), with no extra service.
+//     It is the default when the teacher runs without a database.
+//   - PostgresStore: Postgres with the pgvector extension. The similarity
+//     search happens inside the database.
 //
-// A Base cuida da regra de negócio (ler arquivos, dividir em trechos, gerar
-// embeddings, resumir, escolher os trechos); o Armazem só guarda e busca.
+// Base holds the logic (read files, split into chunks, build
+// embeddings, summarise, choose the chunks); the Store only keeps and searches.
 type Store interface {
-	// Load lê o modelo de embeddings, o perfil, os ajustes e a lista de materiais.
+	// Load reads the embeddings model, the profile, the tuning and the list of materials.
 	Load(ctx context.Context) (State, error)
-	// SwitchModel apaga materiais e trechos (vetores de modelos diferentes não
-	// se comparam) e passa a usar o modelo novo. O perfil fica.
+	// SwitchModel erases materials and chunks (vectors of different models cannot
+	// be compared) and starts using the new model. The profile stays.
 	SwitchModel(ctx context.Context, model string) error
 	SaveProfile(ctx context.Context, p Profile) error
 	SaveTuning(ctx context.Context, a Tuning) error
 	AddMaterial(ctx context.Context, m Material, chunks []Chunk) error
 	RemoveMaterial(ctx context.Context, id string) error
-	// Candidates devolve os n trechos mais parecidos com o vetor (normalizado),
-	// do mais parecido para o menos, sem corte nenhum: quem corta é a Base.
+	// Candidates returns the n chunks closest to the (normalised) vector,
+	// from the closest to the farthest, with no cut at all: the Base does the cutting.
 	Candidates(ctx context.Context, vector []float32, n int) ([]Candidate, error)
-	// Chunks devolve todos os trechos com vetor (para importar de um armazém para outro).
+	// Chunks returns every chunk with its vector (to import from one store into another).
 	Chunks(ctx context.Context) ([]Chunk, error)
 	Close() error
 }
 
-// State é o que o armazém tem, menos os trechos.
+// State is what the store has, except the chunks.
 type State struct {
 	Model     string
 	Profile   Profile
@@ -41,36 +41,36 @@ type State struct {
 	Materials []Material
 }
 
-// Chunk é um pedaço de um material com o seu vetor.
+// Chunk is a piece of a material with its vector.
 type Chunk struct {
-	Material string    `json:"m"` // id do material
-	Order    int       `json:"o"` // posição do trecho dentro do material
+	Material string    `json:"m"` // id of the material
+	Order    int       `json:"o"` // position of the chunk inside the material
 	Text     string    `json:"t"`
 	Vector   []float32 `json:"v"`
 }
 
-// Candidate é um trecho encontrado, antes do corte.
+// Candidate is a chunk that was found, before the cut.
 type Candidate struct {
-	Material string // id do material
+	Material string // id of the material
 	Order    int
 	Text     string
-	Score    float64 // similaridade de cosseno (1 = igual)
+	Score    float64 // cosine similarity (1 = identical)
 }
 
-// Tuning são os números da busca, calibrados para um modelo de embeddings
-// (cada modelo tem a sua escala de similaridade).
+// Tuning are the search numbers, calibrated for one embeddings model
+// (each model has its own similarity scale).
 type Tuning struct {
 	Model        string    `json:"modelo"`
-	Threshold    float64   `json:"limiar"` // similaridade mínima para um trecho valer
-	Margin       float64   `json:"margem"` // até quanto abaixo do melhor trecho ainda vale
+	Threshold    float64   `json:"limiar"` // minimum similarity for a chunk to count
+	Margin       float64   `json:"margem"` // how far below the best chunk still counts
 	CalibratedAt time.Time `json:"calibrado"`
-	Examples     int       `json:"exemplos"` // quantos exemplos a calibração usou
-	Accuracy     float64   `json:"acerto"`   // F0,5 na calibração (0 a 1)
+	Examples     int       `json:"exemplos"` // how many examples the calibration used
+	Accuracy     float64   `json:"acerto"`   // F0.5 in the calibration (0 to 1)
 }
 
-// ImportFromJSON copia o conhecimento do arquivo JSON para outro armazém (o
-// Postgres) na primeira vez: só se o destino estiver vazio e o JSON tiver algo.
-// Devolve quantos materiais vieram e se houve importação.
+// ImportFromJSON copies the knowledge from the JSON file into another store
+// (Postgres) the first time: only if the destination is empty and the JSON has something.
+// It returns how many materials came and whether anything was imported.
 func ImportFromJSON(ctx context.Context, de *JSONStore, para Store) (int, bool, error) {
 	source, err := de.Load(ctx)
 	if err != nil {
@@ -84,7 +84,7 @@ func ImportFromJSON(ctx context.Context, de *JSONStore, para Store) (int, bool, 
 		return 0, false, err
 	}
 	if dest.Profile != (Profile{}) || len(dest.Materials) > 0 {
-		return 0, false, nil // o banco já tem dados: não mistura
+		return 0, false, nil // the database already has data: do not mix
 	}
 	if err := para.SwitchModel(ctx, source.Model); err != nil {
 		return 0, false, err

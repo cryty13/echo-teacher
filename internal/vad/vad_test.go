@@ -12,21 +12,21 @@ import (
 
 func TestJoin(t *testing.T) {
 	a := make([]float32, 10*SampleRate)
-	// dois trechos que se encostam com a margem + um separado
+	// two stretches that touch with the margin + a separate one
 	out := join(a, [][2]int{{SampleRate, 2 * SampleRate}, {2*SampleRate + 100, 3 * SampleRate}, {6 * SampleRate, 7 * SampleRate}}, SampleRate/10)
 	expected := (3*SampleRate + SampleRate/10 - (SampleRate - SampleRate/10)) + SampleRate/5 + (SampleRate + 2*SampleRate/10)
 	if len(out) != expected {
 		t.Fatalf("tamanho %d, esperava %d", len(out), expected)
 	}
-	// margem não passa das bordas
+	// the margin does not go past the edges
 	if out := join(a[:SampleRate], [][2]int{{0, SampleRate}}, SampleRate); len(out) != SampleRate {
 		t.Fatalf("passou da borda: %d", len(out))
 	}
 }
 
-// Teste com o modelo de verdade:
+// Test with the real model:
 //
-//	PROFESSOR_MODELOS=/caminho/modelos PROFESSOR_WAV_EN=fala.wav go test ./internal/vad/
+//	PROFESSOR_MODELOS=/path/to/models PROFESSOR_WAV_EN=speech.wav go test ./internal/vad/
 func TestRealSilero(t *testing.T) {
 	root, wavPath := os.Getenv("PROFESSOR_MODELOS"), os.Getenv("PROFESSOR_WAV_EN")
 	if root == "" || wavPath == "" {
@@ -38,7 +38,7 @@ func TestRealSilero(t *testing.T) {
 	}
 	defer f.Close()
 
-	// 3 s de silêncio com chiado e um clique: não é fala.
+	// 3 s of silence with hiss and a click: not speech.
 	noise := make([]float32, 3*SampleRate)
 	for i := range noise {
 		noise[i] = float32(rand.NormFloat64() * 0.01)
@@ -50,7 +50,7 @@ func TestRealSilero(t *testing.T) {
 		t.Fatalf("achou fala no ruído: %+v", r.Utterances)
 	}
 
-	// Utterance de verdade com 1,5 s de silêncio antes e depois: acha a fala e corta o silêncio.
+	// Real utterance with 1.5 s of silence before and after: finds the speech and trims the silence.
 	wav, _ := os.ReadFile(wavPath)
 	utterance, rate, err := audio.DecodeWAV(wav)
 	if err != nil {
@@ -93,7 +93,7 @@ func TestRealStream(t *testing.T) {
 	mic = append(mic, silence...)
 
 	var evts []Event
-	for i := 0; i < len(mic); i += 1600 { // 100 ms por vez
+	for i := 0; i < len(mic); i += 1600 { // 100 ms at a time
 		evts = append(evts, fl.Accept(mic[i:min(i+1600, len(mic))])...)
 	}
 	var kinds []EventKind

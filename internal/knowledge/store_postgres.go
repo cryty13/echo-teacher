@@ -14,17 +14,17 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// PostgresStore guarda o conhecimento no Postgres, com os vetores na
-// extensão pgvector. A busca (distância de cosseno) roda dentro do banco, com
-// um índice HNSW por tamanho de vetor.
+// PostgresStore keeps the knowledge in Postgres, with the vectors in the
+// pgvector extension. The search (cosine distance) runs inside the database, with
+// one HNSW index per vector size.
 type PostgresStore struct {
 	db *pgxpool.Pool
 }
 
-// migracoes são aplicadas em ordem, uma vez cada (tabela schema_migrations).
-// Nunca mude uma migração que já foi publicada: acrescente outra.
+// migrations are applied in order, once each (table schema_migrations).
+// Never change a migration that has been published: add another.
 var migrations = []string{
-	// 1: conhecimento (perfil, ajustes e modelo ficam em "meta")
+	// 1: knowledge (profile, tuning and model live in "meta")
 	`CREATE EXTENSION IF NOT EXISTS vector;
 	CREATE TABLE IF NOT EXISTS meta (
 		chave text PRIMARY KEY,
@@ -50,8 +50,8 @@ var migrations = []string{
 	CREATE INDEX IF NOT EXISTS trechos_material ON trechos (material_id);`,
 }
 
-// OpenPostgresStore conecta (ex.: postgres://professor:senha@db:5432/professor)
-// e aplica as migrações que faltam.
+// OpenPostgresStore connects (e.g. postgres://professor:senha@db:5432/professor)
+// and applies the migrations that are missing.
 func OpenPostgresStore(ctx context.Context, url string) (*PostgresStore, error) {
 	db, err := pgxpool.New(ctx, url)
 	if err != nil {
@@ -75,7 +75,7 @@ func (a *PostgresStore) migrate(ctx context.Context) error {
 		return err
 	}
 	defer conn.Release()
-	// Trava para dois professores subindo juntos não migrarem ao mesmo tempo.
+	// A lock so two teachers starting together do not migrate at the same time.
 	if _, err := conn.Exec(ctx, `SELECT pg_advisory_lock(727001)`); err != nil {
 		return err
 	}
@@ -160,7 +160,7 @@ func (a *PostgresStore) Load(ctx context.Context) (State, error) {
 	return e, rows.Err()
 }
 
-// executor é o que uma transação e o pool têm em comum.
+// executor is what a transaction and the pool have in common.
 type executor interface {
 	Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error)
 }
@@ -177,7 +177,7 @@ func saveMeta(ctx context.Context, q executor, key string, value any) error {
 
 func (a *PostgresStore) SwitchModel(ctx context.Context, model string) error {
 	return pgx.BeginFunc(ctx, a.db, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx, `DELETE FROM materiais`); err != nil { // trechos vão junto (cascade)
+		if _, err := tx.Exec(ctx, `DELETE FROM materiais`); err != nil { // chunks go along (cascade)
 			return err
 		}
 		return saveMeta(ctx, tx, "modelo", model)
@@ -194,7 +194,7 @@ func (a *PostgresStore) SaveTuning(ctx context.Context, aj Tuning) error {
 
 func (a *PostgresStore) AddMaterial(ctx context.Context, m Material, chunks []Chunk) error {
 	err := pgx.BeginFunc(ctx, a.db, func(tx pgx.Tx) error {
-		// O Postgres recusa o caractere nulo (0x00) em texto: limpa tudo antes.
+		// Postgres refuses the null character (0x00) in text: clean everything first.
 		m.Name, m.File, m.Summary = StripControl(m.Name), StripControl(m.File), StripControl(m.Summary)
 		wordList := make([]string, 0, len(m.Words))
 		for _, p := range m.Words {
@@ -221,11 +221,11 @@ func (a *PostgresStore) AddMaterial(ctx context.Context, m Material, chunks []Ch
 	return a.ensureIndex(ctx, len(chunks[0].Vector))
 }
 
-// ensureIndex cria o índice HNSW para o tamanho de vetor do modelo atual
-// (o pgvector só indexa vetores de tamanho fixo; a busca usa o mesmo cast).
+// ensureIndex creates the HNSW index for the vector size of the current model
+// (pgvector only indexes fixed-size vectors; the search uses the same cast).
 func (a *PostgresStore) ensureIndex(ctx context.Context, dim int) error {
 	if dim <= 0 || dim > 2000 {
-		return nil // o HNSW do pgvector vai até 2000 dimensões; acima disso a busca é exata
+		return nil // pgvector's HNSW goes up to 2000 dimensions; above that the search is exact
 	}
 	_, err := a.db.Exec(ctx, fmt.Sprintf(
 		`CREATE INDEX IF NOT EXISTS trechos_vetor_%d ON trechos USING hnsw ((vetor::vector(%d)) vector_cosine_ops)`, dim, dim))
@@ -248,7 +248,7 @@ func (a *PostgresStore) Candidates(ctx context.Context, vector []float32, n int)
 	if dim == 0 {
 		return nil, nil
 	}
-	// O cast para vector(dim) é o que deixa o Postgres usar o índice HNSW.
+	// The cast to vector(dim) is what lets Postgres use the HNSW index.
 	q := fmt.Sprintf(`SELECT material_id, ordem, texto, 1 - ((vetor::vector(%[1]d)) <=> $1::vector(%[1]d)) AS score
 		FROM trechos
 		ORDER BY (vetor::vector(%[1]d)) <=> $1::vector(%[1]d)
@@ -298,7 +298,7 @@ func (a *PostgresStore) Close() error {
 	return nil
 }
 
-// vectorText escreve no formato do pgvector: [0.1,0.2,0.3]
+// vectorText writes in pgvector's format: [0.1,0.2,0.3]
 func vectorText(v []float32) string {
 	var sb strings.Builder
 	sb.Grow(len(v) * 10)

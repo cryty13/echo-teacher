@@ -6,18 +6,18 @@ import (
 	"unicode"
 )
 
-// Números da busca quando ainda não houve calibração (veja Calibrar).
+// Search numbers before any calibration (see Calibrate).
 const (
-	DefaultThreshold = 0.45 // similaridade mínima de um trecho
-	DefaultMargin    = 0.10 // um trecho só vale se estiver até isto abaixo do melhor
-	minCandidates    = 12   // quantos trechos pedir ao armazém antes do corte
-	enoughWords      = 5    // com tantas palavras úteis, a fala sozinha já diz o assunto
+	DefaultThreshold = 0.45 // minimum similarity of a chunk
+	DefaultMargin    = 0.10 // a chunk only counts if it is at most this far below the best one
+	minCandidates    = 12   // how many chunks to ask the store for before the cut
+	enoughWords      = 5    // with this many useful words, the utterance alone gives the subject
 )
 
-// BuildQuery decide o que procurar nos materiais. A fala do aluno sozinha
-// muitas vezes não diz o assunto ("yes", "I don't know", "maybe tomorrow"):
-// nesses casos a última fala do professor entra junto, porque é ela que tem o
-// tema. Devolve "" quando não há nada que valha procurar.
+// BuildQuery decides what to look for in the materials. What the student says
+// often does not give the subject ("yes", "I don't know", "maybe tomorrow"):
+// in those cases the teacher's last line goes in too, because it is the one that has the
+// topic. It returns "" when there is nothing worth searching for.
 func BuildQuery(teacher, utterance string) string {
 	utterance = strings.TrimSpace(utterance)
 	teacher = strings.TrimSpace(teacher)
@@ -27,12 +27,12 @@ func BuildQuery(teacher, utterance string) string {
 	}
 	if teacher == "" {
 		if useful == 0 {
-			return "" // "yes", "ok", "I don't know"... sem contexto, só traria lixo
+			return "" // "yes", "ok", "I don't know"... without context it would only bring junk
 		}
 		return utterance
 	}
 	if r := []rune(teacher); len(r) > 400 {
-		teacher = string(r[len(r)-400:]) // o fim da fala do professor costuma ser a pergunta
+		teacher = string(r[len(r)-400:]) // the end of the teacher's line is usually the question
 	}
 	if utterance == "" {
 		return teacher
@@ -40,7 +40,7 @@ func BuildQuery(teacher, utterance string) string {
 	return teacher + "\n" + utterance
 }
 
-// UsefulWords conta as palavras que dizem algo sobre o assunto (sem
+// UsefulWords counts the words that say something about the subject (without
 // "yes", "the", "I", "don't"...).
 func UsefulWords(s string) int {
 	n := 0
@@ -69,9 +69,9 @@ func init() {
 	}
 }
 
-// selecionar aplica o corte: similaridade mínima, distância até o melhor
-// trecho e um trecho só de cada par vizinho do mesmo material (os vizinhos
-// repetem 150 caracteres e diriam quase a mesma coisa).
+// selectChunks applies the cut: minimum similarity, distance to the best
+// chunk and only one chunk of each neighbouring pair of the same material (neighbours
+// repeat 150 characters and would say almost the same thing).
 func selectChunks(cands []Candidate, k int, threshold, margin float64) []Candidate {
 	if len(cands) == 0 || k <= 0 {
 		return nil

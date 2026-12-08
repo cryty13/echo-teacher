@@ -86,7 +86,7 @@ func TestCompare(t *testing.T) {
 func TestSuspects(t *testing.T) {
 	w := wordList("The", "weather", "is", "nice")
 	w[1].Confidence = 0.3
-	w[2].Confidence = 0.1 // curta demais, ignora
+	w[2].Confidence = 0.1 // too short, ignore
 	got := Suspects(w, 0.5)
 	if len(got) != 1 || got[0] != "weather" {
 		t.Fatalf("esperava [weather], veio %v", got)

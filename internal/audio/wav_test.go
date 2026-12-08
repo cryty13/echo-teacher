@@ -17,7 +17,7 @@ func TestWAVRoundTrip(t *testing.T) {
 }
 
 func TestWAVStereoBecomesMono(t *testing.T) {
-	pcm := FloatToPCM16([]float32{0.5, -0.5, 0.2, 0.2}) // 2 quadros estéreo
+	pcm := FloatToPCM16([]float32{0.5, -0.5, 0.2, 0.2}) // 2 stereo frames
 	out, _, err := DecodeWAV(EncodeWAV(pcm, 16000, 2))
 	if err != nil || len(out) != 2 || out[0] > 0.001 || out[1] < 0.19 {
 		t.Fatalf("veio %v %v", out, err)
@@ -31,9 +31,9 @@ func TestWAVInvalid(t *testing.T) {
 }
 
 func TestResample(t *testing.T) {
-	in := make([]float32, 24000) // 1 s a 24 kHz
+	in := make([]float32, 24000) // 1 s at 24 kHz
 	for i := range in {
-		in[i] = float32(i % 2) // muda o tempo todo
+		in[i] = float32(i % 2) // changes all the time
 	}
 	out := Resample(in, 24000, 16000)
 	if len(out) != 16000 {

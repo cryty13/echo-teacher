@@ -11,8 +11,8 @@ import (
 	"sync"
 )
 
-// JSONStore guarda tudo num arquivo e busca em memória. Para materiais
-// pessoais (milhares de trechos) é rápido e não precisa de banco.
+// JSONStore keeps everything in one file and searches in memory. For personal
+// materials (thousands of chunks) it is fast and needs no database.
 type JSONStore struct {
 	file string
 
@@ -29,7 +29,7 @@ type baseFile struct {
 	Chunks    []Chunk    `json:"trechos"`
 }
 
-// OpenJSONStore abre (ou cria) dados/conhecimento.json.
+// OpenJSONStore opens (or creates) dados/conhecimento.json.
 func OpenJSONStore(data string) (*JSONStore, error) {
 	if err := os.MkdirAll(data, 0o755); err != nil {
 		return nil, err
@@ -50,7 +50,7 @@ func OpenJSONStore(data string) (*JSONStore, error) {
 	return a, nil
 }
 
-// File devolve o caminho do arquivo da base.
+// File returns the path of the base file.
 func (a *JSONStore) File() string { return a.file }
 
 func (a *JSONStore) Load(context.Context) (State, error) {
@@ -142,7 +142,7 @@ func (a *JSONStore) Chunks(context.Context) ([]Chunk, error) {
 
 func (a *JSONStore) Close() error { return nil }
 
-// salvar grava de forma atômica (precisa do lock).
+// save writes atomically (needs the lock).
 func (a *JSONStore) save() error {
 	content, err := json.Marshal(a.stored)
 	if err != nil {

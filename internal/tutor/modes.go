@@ -12,16 +12,16 @@ import (
 	"github.com/cryty13/echo-teacher/internal/tts"
 )
 
-// Mode é um tipo de aula.
+// Mode is a kind of lesson.
 type Mode struct {
 	ID          string `json:"id"`
 	Name        string `json:"name"`
 	Description string `json:"description"`
-	instruction string // vai no system prompt enquanto o modo estiver ativo
-	opening     string // pedido escondido para o professor começar a atividade
-	reminder    string // vai no lembrete de cada rodada
+	instruction string // goes into the system prompt while the mode is active
+	opening     string // hidden request for the teacher to start the activity
+	reminder    string // goes into the reminder of each turn
 
-	noCorrection bool // o modo não corrige (é só conversa)
+	noCorrection bool // the mode does not correct (it is just conversation)
 }
 
 var modeOrder = []string{"conversa", "avancado", "tema", "vocabulario", "restaurante", "entrevista", "aeroporto", "hotel", "compras", "medico"}
@@ -95,7 +95,7 @@ var dailyTopics = []string{
 	"technology in daily life", "a place you lived", "sports", "cooking", "learning languages",
 }
 
-// Modes lista os modos na ordem para mostrar ao aluno.
+// Modes lists the modes in the order shown to the student.
 func Modes() []Mode {
 	out := make([]Mode, 0, len(modeOrder))
 	for _, id := range modeOrder {
@@ -111,14 +111,14 @@ func modeRule(mode string) string {
 	return "\n\n" + mode
 }
 
-// Mode devolve o id do modo atual.
+// Mode returns the id of the current mode.
 func (s *Session) Mode() string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.modeID
 }
 
-// StartMode começa um tipo de aula: zera a conversa e o professor abre a atividade.
+// StartMode starts a kind of lesson: resets the conversation and the teacher opens the activity.
 func (s *Session) StartMode(ctx context.Context, id string, ev Events) error {
 	m, ok := modes[id]
 	if !ok {
@@ -146,7 +146,7 @@ func (s *Session) StartMode(ctx context.Context, id string, ev Events) error {
 	s.history = []llm.Message{{Role: "system", Content: promptChat}}
 	s.mu.Unlock()
 
-	// O professor abre a atividade. O pedido escondido não vai para o histórico.
+	// The teacher opens the activity. The hidden request does not go into the history.
 	ev.Status(StageThinking)
 	msgs := []llm.Message{{Role: "system", Content: promptChat + s.correctionRule() + modeRule(instruction) + s.levelRule()}}
 	if k := s.t.opts.Knowledge; k != nil {
@@ -189,20 +189,20 @@ func (s *Session) StartMode(ctx context.Context, id string, ev Events) error {
 	return ctx.Err()
 }
 
-// ---------------------------------------------------------------- tradução
+// ---------------------------------------------------------------- translation
 
 const promptTranslation = `You help a Brazilian student learning English. Translate the English word or expression to Brazilian Portuguese, considering the sentence where it appears.
 Reply ONLY with JSON: {"traducao": "short translation", "explicacao": "one short sentence in Portuguese about meaning or usage (optional)"}`
 
-// Translation é o significado de uma palavra ou expressão.
+// Translation is the meaning of a word or expression.
 type Translation struct {
 	Text        string `json:"text"`
 	Translation string `json:"translation"`
 	Explanation string `json:"explanation"`
 }
 
-// Translate traduz uma palavra ou expressão (com a frase como contexto). Guarda
-// em cache: a mesma palavra na mesma frase não gasta o LLM de novo.
+// Translate translates a word or expression (with the sentence as context). It
+// caches: the same word in the same sentence does not spend the LLM again.
 func (t *Tutor) Translate(ctx context.Context, text, ctxText string) (Translation, error) {
 	text = strings.TrimSpace(text)
 	if text == "" || len([]rune(text)) > 120 {
@@ -248,12 +248,12 @@ func (t *Tutor) Translate(ctx context.Context, text, ctxText string) (Translatio
 	return tr, nil
 }
 
-// ---------------------------------------------------------------- tradução da fala inteira
+// ---------------------------------------------------------------- translation of a whole line
 
 const promptTranslateSpeech = `Translate the English teacher's message to natural Brazilian Portuguese (as a Brazilian would say it, not word by word).
 Reply ONLY with JSON: {"traducao": "..."}`
 
-// TranslateSpeech traduz uma resposta inteira do professor para o português.
+// TranslateSpeech translates a whole answer from the teacher into Portuguese.
 func (t *Tutor) TranslateSpeech(ctx context.Context, text string) (string, error) {
 	text = strings.TrimSpace(text)
 	if text == "" {
@@ -289,9 +289,9 @@ func (t *Tutor) TranslateSpeech(ctx context.Context, text string) (string, error
 	return strings.TrimSpace(r.Translation), nil
 }
 
-// ---------------------------------------------------------------- sugestões de resposta
+// ---------------------------------------------------------------- answer suggestions
 
-// Suggestion é uma resposta que o aluno poderia dar.
+// Suggestion is an answer the student could give.
 type Suggestion struct {
 	English    string `json:"english"`
 	Portuguese string `json:"portuguese"`
@@ -307,9 +307,9 @@ Each answer must answer the teacher directly, in the first person, be correct na
 Reply with EXACTLY 3 lines and nothing else (no title, no numbering, no quotes), each in this format:
 EN: the answer in English || PT: natural Brazilian Portuguese translation`
 
-// Suggest dá 3 ideias de como responder a uma fala do professor, usando a
-// conversa e o nível do aluno. Cada sugestão é entregue em cada() assim que
-// fica pronta (a primeira chega em 1-2 s), e no fim volta a lista toda.
+// Suggest gives 3 ideas for how to answer a line from the teacher, using the
+// conversation and the student's level. Each suggestion is handed to each() as soon as
+// it is ready (the first arrives in 1-2 s), and the whole list comes back at the end.
 func (s *Session) Suggest(ctx context.Context, utterance string, each func(i int, sg Suggestion)) ([]Suggestion, error) {
 	utterance = strings.TrimSpace(utterance)
 	if utterance == "" {
@@ -373,9 +373,9 @@ func (s *Session) Suggest(ctx context.Context, utterance string, each func(i int
 	} else {
 		_, err = s.t.analyzer().Stream(ctx, msgs, onChunk)
 	}
-	closeFn() // a última linha pode vir sem "\n"
+	closeFn() // the last line may come without "\n"
 	if len(out) > 0 && ctx.Err() == nil {
-		return out, nil // já temos algo útil, mesmo se o fim veio com erro
+		return out, nil // we already have something useful, even if the end came with an error
 	}
 	if err != nil {
 		return nil, err
@@ -383,13 +383,13 @@ func (s *Session) Suggest(ctx context.Context, utterance string, each func(i int
 	return nil, errors.New("não consegui pensar em sugestões agora")
 }
 
-// freeStreamer é o que o cliente do Ollama oferece além do Chatter: stream sem
-// o limite de tamanho das respostas da conversa.
+// freeStreamer is what the Ollama client offers beyond Chatter: a stream without
+// the size limit of the conversation answers.
 type freeStreamer interface {
 	StreamFree(ctx context.Context, msgs []llm.Message, temperature float64, maxTokens int, onDelta func(string)) (string, error)
 }
 
-// parseSuggestion entende "EN: ... || PT: ..." (e variações que o modelo inventa).
+// parseSuggestion understands "EN: ... || PT: ..." (and variations the model makes up).
 func parseSuggestion(line string) (Suggestion, bool) {
 	line = strings.TrimSpace(line)
 	line = strings.TrimLeft(line, "-*•0123456789.) ")

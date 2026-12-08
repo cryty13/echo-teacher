@@ -7,37 +7,37 @@ import (
 	sherpa "github.com/k2-fsa/sherpa-onnx-go/v2/sherpa_onnx"
 )
 
-// EventKind diz o que o VAD percebeu no microfone.
+// EventKind says what the VAD noticed on the microphone.
 type EventKind int
 
 const (
-	SpeechStarted EventKind = iota // a pessoa começou a falar
-	SpeechEnded                    // a pessoa parou de falar (silêncio maior que a pausa)
+	SpeechStarted EventKind = iota // the person started speaking
+	SpeechEnded                    // the person stopped speaking (silence longer than the pause)
 )
 
-// Event é algo que aconteceu no fluxo do microfone.
+// Event is something that happened in the microphone stream.
 type Event struct {
 	Kind EventKind
-	// Em SpeechStarted: o áudio do começo da fala que já chegou (inclui ~0,4 s antes),
-	// para a transcrição ao vivo não perder a primeira palavra.
-	// Em SpeechEnded: a fala inteira (com um pouco antes do começo).
+	// On SpeechStarted: the audio from the start of the utterance that has arrived (includes ~0.4 s before),
+	// so the live transcription does not miss the first word.
+	// On SpeechEnded: the whole utterance (with a little before its start).
 	Samples []float32
 }
 
-// Stream acompanha o microfone ao vivo: avisa quando a fala começa e entrega a
-// fala inteira quando ela termina. Cada aluno tem o seu (o VAD guarda estado).
+// Stream follows the microphone live: it signals when speech starts and hands over the
+// whole utterance when it ends. Each student has their own (the VAD keeps state).
 type Stream struct {
 	mu       sync.Mutex
 	vad      *sherpa.VoiceActivityDetector
-	rest     []float32 // pedaço que ainda não completou uma janela
+	rest     []float32 // chunk that has not filled a window yet
 	inSpeech bool
-	recent   []float32 // últimos ~0,4 s antes da fala (para não cortar o começo da primeira palavra)
-	start    []float32 // "recente" congelado quando a fala começou
+	recent   []float32 // last ~0.4 s before the speech (so the start of the first word is not cut)
+	start    []float32 // "recente" frozen when the speech started
 }
 
 const preSpeech = SampleRate * 4 / 10
 
-// NewStream cria um detector ao vivo. pausa = segundos de silêncio que encerram a fala.
+// NewStream creates a live detector. pause = seconds of silence that end the utterance.
 func (f *Filter) NewStream(pause float32) (*Stream, error) {
 	if pause <= 0 {
 		pause = 0.7
@@ -61,7 +61,7 @@ func (f *Filter) NewStream(pause float32) (*Stream, error) {
 	return &Stream{vad: v}, nil
 }
 
-// Close libera o detector.
+// Close releases the detector.
 func (fl *Stream) Close() {
 	fl.mu.Lock()
 	defer fl.mu.Unlock()
@@ -71,14 +71,14 @@ func (fl *Stream) Close() {
 	}
 }
 
-// InSpeech diz se a pessoa está falando agora.
+// InSpeech reports whether the person is speaking now.
 func (fl *Stream) InSpeech() bool {
 	fl.mu.Lock()
 	defer fl.mu.Unlock()
 	return fl.inSpeech
 }
 
-// Accept recebe mais áudio do microfone (16 kHz) e devolve o que aconteceu.
+// Accept takes more microphone audio (16 kHz) and returns what happened.
 func (fl *Stream) Accept(samples []float32) []Event {
 	fl.mu.Lock()
 	defer fl.mu.Unlock()
@@ -116,7 +116,7 @@ func (fl *Stream) Accept(samples []float32) []Event {
 	return evts
 }
 
-// Reset descarta o que estava em andamento (ex.: o aluno desligou o mãos livres).
+// Reset discards what was in progress (e.g. the student turned hands-free off).
 func (fl *Stream) Reset() {
 	fl.mu.Lock()
 	defer fl.mu.Unlock()

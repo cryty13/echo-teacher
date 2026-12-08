@@ -1,5 +1,5 @@
-// Package modelos baixa os modelos de fala (Whisper e Kokoro) na primeira vez.
-// Tudo em Go: download, descompactação (bzip2) e extração (tar).
+// Package models downloads the speech models (Whisper and Kokoro) the first time.
+// All in Go: download, decompression (bzip2) and extraction (tar).
 package models
 
 import (
@@ -19,16 +19,16 @@ import (
 
 const base = "https://github.com/k2-fsa/sherpa-onnx/releases/download/"
 
-// Model é um pacote para baixar e os arquivos que interessam dentro dele.
+// Model is a package to download and the files that matter inside it.
 type Model struct {
-	Name   string   // pasta de destino dentro de modelos/
-	URL    string   // .tar.bz2 (ou o próprio arquivo, se Direto)
-	Files  []string // nomes dos arquivos a extrair (o resto é ignorado)
-	Direct bool     // a URL é o arquivo em si (Arquivos[0]), sem pacote
+	Name   string   // destination folder inside modelos/
+	URL    string   // .tar.bz2 (or the file itself, when Direct)
+	Files  []string // names of the files to extract (the rest is ignored)
+	Direct bool     // the URL is the file itself (Files[0]), not a package
 }
 
-// Streaming devolve o modelo de transcrição ao vivo (zipformer online, só
-// inglês, int8: ~75 MB extraídos de um pacote de ~310 MB).
+// Streaming returns the live transcription model (online zipformer, English
+// only, int8: ~75 MB extracted from a ~310 MB package).
 func Streaming(files []string) Model {
 	return Model{
 		Name:  "streaming-en",
@@ -37,7 +37,7 @@ func Streaming(files []string) Model {
 	}
 }
 
-// VAD devolve o Silero VAD (detecta fala; ~2 MB).
+// VAD returns the Silero VAD (detects speech; ~2 MB).
 func VAD() Model {
 	return Model{
 		Name:   "vad",
@@ -47,7 +47,7 @@ func VAD() Model {
 	}
 }
 
-// Whisper devolve o pacote do Whisper do tamanho pedido (tiny, base, small, medium, turbo).
+// Whisper returns the Whisper package of the requested size (tiny, base, small, medium, turbo).
 func Whisper(size string) Model {
 	return Model{
 		Name: "whisper-" + size,
@@ -60,9 +60,9 @@ func Whisper(size string) Model {
 	}
 }
 
-// Kokoro devolve o pacote da voz neural (multilíngue, versão 1.0).
-// leve=true usa a versão int8: ~130 MB em vez de ~330 MB e mais rápida, com
-// uma pequena perda de qualidade.
+// Kokoro returns the neural voice package (multilingual, version 1.0).
+// light=true uses the int8 version: ~130 MB instead of ~330 MB and faster, with
+// a small loss of quality.
 func Kokoro(light bool) Model {
 	if light {
 		return Model{
@@ -78,7 +78,7 @@ func Kokoro(light bool) Model {
 	}
 }
 
-// KokoroFile é o nome do arquivo do modelo dentro da pasta.
+// KokoroFile is the name of the model file inside the folder.
 func KokoroFile(light bool) string {
 	if light {
 		return "model.int8.onnx"
@@ -86,10 +86,10 @@ func KokoroFile(light bool) string {
 	return "model.onnx"
 }
 
-// Dir devolve onde o modelo fica.
+// Dir returns where the model is kept.
 func (m Model) Dir(root string) string { return filepath.Join(root, m.Name) }
 
-// Ready diz se todos os arquivos já estão no disco.
+// Ready says whether every file is already on disk.
 func (m Model) Ready(root string) bool {
 	for _, a := range m.Files {
 		if _, err := os.Stat(filepath.Join(m.Dir(root), a)); err != nil {
@@ -99,7 +99,7 @@ func (m Model) Ready(root string) bool {
 	return true
 }
 
-// Ensure baixa o modelo se ele ainda não estiver no disco.
+// Ensure downloads the model if it is not on disk yet.
 func Ensure(ctx context.Context, root string, m Model, out io.Writer) error {
 	if m.Ready(root) {
 		return nil

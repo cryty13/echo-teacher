@@ -12,7 +12,7 @@ import (
 	"github.com/coder/websocket"
 )
 
-// servidor sobe um handler que entrega a conexão já aceita para o teste.
+// testServer starts a handler that hands the already accepted connection to the test.
 func testServer(t *testing.T, use func(*Conn)) string {
 	t.Helper()
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -35,7 +35,7 @@ func dial(t *testing.T, url string) (*websocket.Conn, context.Context) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	c.SetReadLimit(-1) // o limite padrão do cliente da biblioteca é 32 KiB
+	c.SetReadLimit(-1) // the default limit of the library's client is 32 KiB
 	t.Cleanup(func() { _ = c.CloseNow() })
 	return c, ctx
 }
@@ -64,7 +64,7 @@ func TestEchoTextAndBinary(t *testing.T) {
 		t.Fatalf("texto: %v %v %q", err, kind, data)
 	}
 
-	pcm := make([]byte, 200_000) // maior que um frame pequeno
+	pcm := make([]byte, 200_000) // larger than a small frame
 	for i := range pcm {
 		pcm[i] = byte(i)
 	}
@@ -80,7 +80,7 @@ func TestEchoTextAndBinary(t *testing.T) {
 func TestWriteManyKeepsOrder(t *testing.T) {
 	url := testServer(t, func(c *Conn) {
 		_ = c.WriteMany(Message{Type: Text, Data: []byte("meta")}, Message{Type: Binary, Data: []byte{1, 2, 3}})
-		_, _, _ = c.Read() // espera o cliente sair
+		_, _, _ = c.Read() // waits for the client to leave
 	})
 	c, ctx := dial(t, url)
 

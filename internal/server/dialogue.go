@@ -14,21 +14,21 @@ import (
 	"github.com/cryty13/echo-teacher/internal/ws"
 )
 
-// Módulo de diálogos: o aluno escolhe um tema e dois personagens encenam a
-// conversa, cada um com a sua voz. A página é /dialogue e conversa por /dialogue/ws.
+// Dialogue module: the student chooses a topic and two characters act out the
+// conversation, each with its own voice. The page is /dialogue and talks over /dialogue/ws.
 //
-// Cliente → servidor
+// Page → server
 //
 //	{"type":"start","topic":"entrevista de emprego de TI","level":"","lines":12,"speed":0.9}
-//	{"type":"continue","lines":8}   mais falas no mesmo diálogo
-//	{"type":"stop"}                  para de escrever e de gerar voz
-//	{"type":"speak","index":3,"speed":0.7}  fala uma linha de novo (ex.: devagar)
+//	{"type":"continue","lines":8}   more lines in the same dialogue
+//	{"type":"stop"}                  stops writing and generating voice
+//	{"type":"speak","index":3,"speed":0.7}  says one line again (e.g. slowly)
 //	{"type":"settings","speed":0.9}
 //
-// Servidor → cliente
+// Server → page
 //
-//	ready (vozes: dá para ter uma voz por personagem), cast (elenco, tema),
-//	line (fala), audio (index, gen, replay) + WAV binário, done (gen), error
+//	ready (voices: one voice per character is possible), cast (cast, topic),
+//	line (line), audio (index, gen, replay) + binary WAV, done (gen), error
 type dialogueIn struct {
 	Type  string  `json:"type"`
 	Topic string  `json:"topic"`
@@ -36,7 +36,7 @@ type dialogueIn struct {
 	Lines int     `json:"lines"`
 	Speed float64 `json:"speed"`
 	Index int     `json:"index"`
-	Gen   int     `json:"gen"` // número escolhido pela página, volta nas mensagens dessa geração
+	Gen   int     `json:"gen"` // number chosen by the page, echoed in the messages of that generation
 }
 
 type dialogueOut struct {
@@ -49,13 +49,13 @@ type dialogueOut struct {
 	Index     int                  `json:"index"`
 	Replay    bool                 `json:"replay,omitempty"`
 	Voices    bool                 `json:"voices,omitempty"`
-	Audio     bool                 `json:"audio,omitempty"` // o servidor gera a voz (senão, o navegador fala)
+	Audio     bool                 `json:"audio,omitempty"` // the server generates the voice (otherwise the browser speaks)
 	Level     string               `json:"level,omitempty"`
 	Message   string               `json:"message,omitempty"`
 	Ms        int64                `json:"ms,omitempty"`
 }
 
-// WithDialogue liga o módulo de diálogos.
+// WithDialogue turns the dialogue module on.
 func (s *Server) WithDialogue(l dialogue.Streamer) *Server {
 	s.dialogueLLM = l
 	return s
@@ -63,7 +63,7 @@ func (s *Server) WithDialogue(l dialogue.Streamer) *Server {
 
 func (s *Server) routesDialogue(mux *http.ServeMux, page fs.FS) {
 	mux.HandleFunc("GET /dialogue", func(w http.ResponseWriter, r *http.Request) {
-		http.ServeFileFS(w, r, page, "index.html") // a mesma página; ela escolhe a tela pelo caminho
+		http.ServeFileFS(w, r, page, "index.html") // the same page; it picks the screen from the path
 	})
 	mux.HandleFunc("GET /dialogue/ws", func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Origin") != "" && !sameOrigin(r) {
@@ -175,9 +175,9 @@ func (d *dialogueSession) level(chosen string) string {
 	return ""
 }
 
-// rodar para o que estiver acontecendo e começa uma geração nova: o LLM
-// escreve as falas e, ao mesmo tempo, outra goroutine gera a voz de cada uma,
-// em ordem.
+// runScript stops whatever is going on and starts a new generation: the LLM
+// writes the lines and, at the same time, another goroutine generates the voice of each one,
+// in order.
 func (d *dialogueSession) runScript(gen int, r *dialogue.Script, write func(ctx context.Context, speakLine func(dialogue.Utterance)) error) {
 	d.stop()
 	d.mu.Lock()
@@ -188,7 +188,7 @@ func (d *dialogueSession) runScript(gen int, r *dialogue.Script, write func(ctx 
 	d.mu.Unlock()
 
 	queue := make(chan dialogue.Utterance, 64)
-	go func() { // voz, em ordem
+	go func() { // voice, in order
 		defer close(end)
 		for f := range queue {
 			if ctx.Err() != nil {
@@ -200,7 +200,7 @@ func (d *dialogueSession) runScript(gen int, r *dialogue.Script, write func(ctx 
 			d.send(dialogueOut{Type: "done", Gen: gen})
 		}
 	}()
-	go func() { // texto
+	go func() { // text
 		defer close(queue)
 		start := time.Now()
 		err := write(ctx, func(f dialogue.Utterance) {
@@ -228,10 +228,10 @@ func (d *dialogueSession) stop() {
 	}
 }
 
-// sendVoice gera o áudio de uma fala com a voz do personagem.
+// sendVoice generates the audio of one line with the character's voice.
 func (d *dialogueSession) sendVoice(ctx context.Context, gen int, r *dialogue.Script, f dialogue.Utterance, speed float64, replay bool) {
 	if d.srv.synth == nil {
-		return // sem voz no servidor: a página fala com a voz do navegador
+		return // no voice on the server: the page speaks with the browser's voice
 	}
 	voice := r.Voice(f.Who)
 

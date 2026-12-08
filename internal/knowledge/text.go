@@ -13,10 +13,10 @@ import (
 	"github.com/ledongthuc/pdf"
 )
 
-// Formats aceitos para os materiais.
+// Formats accepted for the materials.
 var Formats = []string{".txt", ".md", ".pdf"}
 
-// Accepts diz se o arquivo tem um formato que dá para ler.
+// Accepts says whether the file has a format that can be read.
 func Accepts(name string) bool {
 	ext := strings.ToLower(filepath.Ext(name))
 	for _, f := range Formats {
@@ -27,7 +27,7 @@ func Accepts(name string) bool {
 	return false
 }
 
-// ExtractText tira o texto de um arquivo .txt, .md ou .pdf.
+// ExtractText takes the text out of a .txt, .md or .pdf file.
 func ExtractText(name string, data []byte) (string, error) {
 	var text string
 	switch strings.ToLower(filepath.Ext(name)) {
@@ -53,7 +53,7 @@ func ExtractText(name string, data []byte) (string, error) {
 }
 
 func pdfText(data []byte) (s string, err error) {
-	defer func() { // a biblioteca de PDF entra em pânico com alguns arquivos estranhos
+	defer func() { // the PDF library panics on some odd files
 		if r := recover(); r != nil {
 			err = fmt.Errorf("PDF inválido: %v", r)
 		}
@@ -85,10 +85,10 @@ func cleanup(t string) string {
 	return strings.TrimSpace(reBlankLines.ReplaceAllString(strings.Join(lines, "\n"), "\n\n"))
 }
 
-// StripControl tira o que não é texto: bytes inválidos, o caractere nulo
-// (alguns PDFs guardam o texto em UTF-16, com um 0x00 entre as letras; o
-// Postgres recusa esse caractere) e os outros caracteres de controle, que
-// viram espaço. Quebras de linha e tabulações ficam.
+// StripControl removes what is not text: invalid bytes, the null character
+// (some PDFs store text in UTF-16, with a 0x00 between letters; Postgres
+// refuses that character) and the other control characters, which
+// become a space. Line breaks and tabs stay.
 func StripControl(t string) string {
 	t = strings.ToValidUTF8(t, "")
 	return strings.Map(func(r rune) rune {
@@ -106,9 +106,9 @@ func StripControl(t string) string {
 	}, t)
 }
 
-// SplitText quebra o texto em trechos de até ~tam caracteres, respeitando
-// parágrafos e frases, com um pouco de sobreposição entre um trecho e o próximo
-// (para uma ideia que cruza a divisa não se perder).
+// SplitText breaks the text into chunks of up to ~size characters, respecting
+// paragraphs and sentences, with a little overlap between one chunk and the next
+// (so an idea that crosses the boundary is not lost).
 func SplitText(text string, size, overlap int) []string {
 	var pieces []string
 	for _, par := range strings.Split(text, "\n\n") {
@@ -142,7 +142,7 @@ func SplitText(text string, size, overlap int) []string {
 	return chunks
 }
 
-// frases quebra um parágrafo grande por fim de frase (e, se preciso, por tamanho).
+// sentences breaks a large paragraph at sentence ends (and, if needed, by size).
 func sentences(par string, size int) []string {
 	var out []string
 	start := 0
@@ -159,7 +159,7 @@ func sentences(par string, size int) []string {
 	return out
 }
 
-// rabo devolve o final do texto (até n caracteres), começando numa palavra inteira.
+// tail returns the end of the text (up to n characters), starting at a whole word.
 func tail(s string, n int) string {
 	if n <= 0 || len(s) <= n {
 		return ""

@@ -9,8 +9,8 @@ import (
 	"testing"
 )
 
-// Todas as chamadas precisam mandar o mesmo num_ctx e o keep_alive:
-// se o num_ctx variar, o Ollama recarrega o modelo a cada pedido.
+// Every call must send the same num_ctx and the keep_alive:
+// if num_ctx varies, Ollama reloads the model on every request.
 func TestEveryCallSendsContextAndKeepAlive(t *testing.T) {
 	var mu sync.Mutex
 	var requests []map[string]any

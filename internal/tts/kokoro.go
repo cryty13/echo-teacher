@@ -17,7 +17,7 @@ import (
 	"github.com/cryty13/echo-teacher/internal/audio"
 )
 
-// kokoroVoices é a ordem das vozes no voices.bin do Kokoro 1.0 (o índice é o id).
+// kokoroVoices is the order of the voices in Kokoro 1.0's voices.bin (the index is the id).
 var kokoroVoices = []string{
 	"af_alloy", "af_aoede", "af_bella", "af_heart", "af_jessica", "af_kore", "af_nicole", "af_nova",
 	"af_river", "af_sarah", "af_sky", "am_adam", "am_echo", "am_eric", "am_fenrir", "am_liam",
@@ -28,7 +28,7 @@ var kokoroVoices = []string{
 	"zf_xiaoyi", "zm_yunjian", "zm_yunxi", "zm_yunxia", "zm_yunyang", "em_santa",
 }
 
-// VoiceID devolve o id de uma voz do Kokoro pelo nome (ex.: af_heart → 3).
+// VoiceID returns the id of a Kokoro voice by name (e.g. af_heart → 3).
 func VoiceID(name string) (int, error) {
 	for i, v := range kokoroVoices {
 		if strings.EqualFold(v, name) {
@@ -38,14 +38,14 @@ func VoiceID(name string) (int, error) {
 	return 0, fmt.Errorf("voz %q não existe no Kokoro (ex.: af_heart, am_michael, bf_emma, pf_dora)", name)
 }
 
-// Kokoro é a voz neural, rodando dentro do programa (sherpa-onnx).
+// Kokoro is the neural voice, running inside the program (sherpa-onnx).
 //
-// Inglês: usa o dicionário de pronúncia do modelo (melhor qualidade). Se a frase
-// tiver palavra fora do dicionário (nome próprio, número), usa o espeak-ng para
-// gerar os fonemas, para nenhuma palavra ser pulada.
-// Português: sempre pelo espeak-ng.
+// English: uses the model's pronunciation lexicon (best quality). If the sentence
+// has a word outside the lexicon (proper name, number), it uses espeak-ng to
+// generate the phonemes, so that no word is skipped.
+// Portuguese: always through espeak-ng.
 type Kokoro struct {
-	mu      sync.Mutex // o modelo gera um áudio por vez
+	mu      sync.Mutex // the model generates one audio clip at a time
 	tts     *sherpa.OfflineTts
 	lexicon map[string]struct{}
 	voiceEN int
@@ -55,10 +55,10 @@ type Kokoro struct {
 	namePT  string
 }
 
-// KokoroOptions configura a voz neural.
+// KokoroOptions configures the neural voice.
 type KokoroOptions struct {
-	Dir      string // pasta do modelo (ex.: modelos/kokoro)
-	Model    string // arquivo do modelo dentro da pasta (padrão model.onnx)
+	Dir      string // model folder (e.g. modelos/kokoro)
+	Model    string // model file inside the folder (default model.onnx)
 	VoiceEN  string
 	VoicePT  string
 	Speed    float64
@@ -68,7 +68,7 @@ type KokoroOptions struct {
 
 var espeakOnce sync.Once
 
-// NewKokoro carrega o modelo. Demora alguns segundos.
+// NewKokoro loads the model. It takes a few seconds.
 func NewKokoro(o KokoroOptions) (*Kokoro, error) {
 	en, err := VoiceID(o.VoiceEN)
 	if err != nil {
@@ -107,7 +107,7 @@ func NewKokoro(o KokoroOptions) (*Kokoro, error) {
 		return nil, errors.New("não consegui carregar o Kokoro (veja as mensagens acima)")
 	}
 
-	espeakOnce.Do(func() { pp.Initialize("") }) // usa os dados do espeak-ng embutidos
+	espeakOnce.Do(func() { pp.Initialize("") }) // uses the embedded espeak-ng data
 
 	speed := o.Speed
 	if speed <= 0 {
@@ -135,7 +135,7 @@ func loadLexicon(path string) (map[string]struct{}, error) {
 
 func (k *Kokoro) Name() string { return fmt.Sprintf("neural Kokoro (%s · %s)", k.nameEN, k.namePT) }
 
-// Close libera o modelo.
+// Close releases the model.
 func (k *Kokoro) Close() {
 	k.mu.Lock()
 	defer k.mu.Unlock()
@@ -162,7 +162,7 @@ func (k *Kokoro) Synthesize(ctx context.Context, text string, lang Lang, speed f
 		cfg.PhonemeCodepoints = phonemize(text, "en-us")
 	}
 	if cfg.PhonemeCodepoints != nil {
-		text = "" // os fonemas substituem o texto
+		text = "" // the phonemes replace the text
 	}
 
 	k.mu.Lock()
@@ -182,9 +182,9 @@ func (k *Kokoro) Synthesize(ctx context.Context, text string, lang Lang, speed f
 	return audio.EncodeWAV(audio.FloatToPCM16(a.Samples), a.SampleRate, 1), nil
 }
 
-// SynthesizeVoice fala em inglês com uma voz escolhida (ex.: am_michael), para
-// diálogos com mais de um personagem. Vozes "b..." (britânicas) usam a
-// pronúncia britânica quando precisam do espeak.
+// SynthesizeVoice speaks English with a chosen voice (e.g. am_michael), for
+// dialogues with more than one character. "b..." voices (British) use the
+// British pronunciation when they need espeak.
 func (k *Kokoro) SynthesizeVoice(ctx context.Context, text, voice string, speed float64) ([]byte, error) {
 	text = strings.TrimSpace(text)
 	if text == "" {
@@ -222,7 +222,7 @@ func (k *Kokoro) SynthesizeVoice(ctx context.Context, text, voice string, speed 
 	return audio.EncodeWAV(audio.FloatToPCM16(a.Samples), a.SampleRate, 1), nil
 }
 
-// outOfLexicon devolve as palavras que o dicionário do Kokoro não conhece.
+// outOfLexicon returns the words the Kokoro lexicon does not know.
 func (k *Kokoro) outOfLexicon(text string) []string {
 	var outside []string
 	for _, f := range strings.Fields(text) {
@@ -239,7 +239,7 @@ func (k *Kokoro) outOfLexicon(text string) []string {
 	return outside
 }
 
-var espeakMu sync.Mutex // o espeak-ng não é seguro para chamadas simultâneas
+var espeakMu sync.Mutex // espeak-ng is not safe for concurrent calls
 
 func phonemize(text, voice string) [][]int32 {
 	espeakMu.Lock()

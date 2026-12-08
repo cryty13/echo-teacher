@@ -17,7 +17,7 @@ func TestMeasures(t *testing.T) {
 	r.Mark(FirstChunk)
 	advance(300)
 	r.Mark(FirstSentence)
-	r.Mark(FirstChunk) // repetida: ignora
+	r.Mark(FirstChunk) // repeated: ignored
 	advance(400)
 	r.Mark(FirstVoice)
 	advance(500)
@@ -42,5 +42,5 @@ func TestTypedTextMeasuresThinkingFromStart(t *testing.T) {
 		t.Fatalf("%+v", m)
 	}
 	var none *Round
-	none.Mark(Transcribed) // rodada nil não quebra
+	none.Mark(Transcribed) // a nil round does not break
 }

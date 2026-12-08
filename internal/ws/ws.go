@@ -1,7 +1,7 @@
-// Package ws é a conexão WebSocket do professor: uma camada fina sobre
-// github.com/coder/websocket com o que o servidor usa (mensagens de texto e
-// binárias, várias escritas em sequência sem outra no meio) e um ping
-// periódico, para perceber quando a aba do aluno sumiu sem fechar a conexão.
+// Package ws is the teacher's WebSocket connection: a thin layer over
+// github.com/coder/websocket with what the server uses (text and binary
+// messages, several writes in a row with no other in between) and a periodic
+// ping, to notice when the student's tab vanished without closing the connection.
 package ws
 
 import (
@@ -14,13 +14,13 @@ import (
 	"github.com/coder/websocket"
 )
 
-// Tipos de mensagem.
+// Message types.
 const (
 	Text   = int(websocket.MessageText)
 	Binary = int(websocket.MessageBinary)
 )
 
-// MaxMessage é o maior tamanho aceito para uma mensagem do cliente.
+// MaxMessage is the largest size accepted for a client message.
 const MaxMessage = 32 << 20
 
 const (
@@ -29,39 +29,39 @@ const (
 	pongTimeout  = 10 * time.Second
 )
 
-// ErrClosed é devolvido quando a conexão foi fechada.
+// ErrClosed is returned when the connection has been closed.
 var ErrClosed = errors.New("ws: conexão fechada")
 
-// Conn é uma conexão WebSocket do lado do servidor.
-// Read deve ser chamado por uma goroutine só; as escritas podem vir de várias.
+// Conn is a server-side WebSocket connection.
+// Read must be called by a single goroutine; writes may come from several.
 type Conn struct {
 	c      *websocket.Conn
 	ctx    context.Context
 	cancel context.CancelFunc
 
-	wmu sync.Mutex // uma escrita (ou um WriteMany inteiro) por vez
+	wmu sync.Mutex // one write (or a whole WriteMany) at a time
 }
 
-// Upgrade transforma a requisição HTTP numa conexão WebSocket. Se a requisição
-// não servir, responde o erro HTTP e devolve o motivo. Só aceita páginas da
-// mesma origem (o Origin precisa bater com o Host).
+// Upgrade turns the HTTP request into a WebSocket connection. If the request
+// is not suitable, it answers the HTTP error and returns the reason. It only accepts pages of
+// the same origin (Origin must match Host).
 func Upgrade(w http.ResponseWriter, r *http.Request) (*Conn, error) {
 	c, err := websocket.Accept(w, r, nil)
 	if err != nil {
 		return nil, err
 	}
 	c.SetReadLimit(MaxMessage)
-	// O contexto não vem da requisição: a conexão vive além do handler HTTP
-	// só se quem chamou quiser; quem encerra é o Close.
+	// The context does not come from the request: the connection outlives the HTTP handler
+	// only if the caller wants it to; Close is what ends it.
 	ctx, cancel := context.WithCancel(context.Background())
 	conn := &Conn{c: c, ctx: ctx, cancel: cancel}
 	go conn.keepAlive()
 	return conn, nil
 }
 
-// keepAlive manda um ping de tempos em tempos. Sem resposta, fecha a conexão,
-// e o Read de quem está lendo devolve erro. O pong só chega enquanto alguém
-// estiver chamando Read, que é o caso do servidor.
+// keepAlive sends a ping from time to time. With no answer, it closes the connection,
+// and the Read of whoever is reading returns an error. The pong only arrives while someone
+// is calling Read, which is the case for the server.
 func (c *Conn) keepAlive() {
 	t := time.NewTicker(pingInterval)
 	defer t.Stop()
@@ -81,8 +81,8 @@ func (c *Conn) keepAlive() {
 	}
 }
 
-// Read devolve a próxima mensagem de dados (Text ou Binary). Pings e
-// fechamentos são tratados pela biblioteca.
+// Read returns the next data message (Text or Binary). Pings and
+// closes are handled by the library.
 func (c *Conn) Read() (int, []byte, error) {
 	kind, data, err := c.c.Read(c.ctx)
 	if err != nil {
@@ -94,23 +94,23 @@ func (c *Conn) Read() (int, []byte, error) {
 	return int(kind), data, nil
 }
 
-// WriteText envia uma mensagem de texto.
+// WriteText sends a text message.
 func (c *Conn) WriteText(b []byte) error {
 	return c.WriteMany(Message{Type: Text, Data: b})
 }
 
-// WriteBinary envia uma mensagem binária.
+// WriteBinary sends a binary message.
 func (c *Conn) WriteBinary(b []byte) error {
 	return c.WriteMany(Message{Type: Binary, Data: b})
 }
 
-// Message é uma mensagem para WriteMany.
+// Message is a message for WriteMany.
 type Message struct {
 	Type int
 	Data []byte
 }
 
-// WriteMany envia várias mensagens em sequência, sem outra escrita no meio.
+// WriteMany sends several messages in sequence, with no other write in between.
 func (c *Conn) WriteMany(msgs ...Message) error {
 	c.wmu.Lock()
 	defer c.wmu.Unlock()
@@ -128,7 +128,7 @@ func (c *Conn) WriteMany(msgs ...Message) error {
 	return nil
 }
 
-// Close fecha a conexão na hora, sem esperar o outro lado.
+// Close closes the connection right away, without waiting for the other side.
 func (c *Conn) Close() error {
 	c.cancel()
 	return c.c.CloseNow()

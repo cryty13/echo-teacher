@@ -1,10 +1,10 @@
-// Package conhecimento é o RAG do professor: guarda o perfil do aluno e os
-// materiais que ele já estudou, quebrados em trechos com embeddings, e devolve
-// os trechos mais parecidos com o que está sendo conversado.
+// Package knowledge is the teacher's RAG: it keeps the student's profile and the
+// materials they have studied, split into chunks with embeddings, and returns
+// the chunks closest to what is being talked about.
 //
-// Onde tudo fica guardado é um Armazem: um arquivo JSON (padrão) ou o
-// Postgres com pgvector (Docker e servidor). Os números da busca (limiar e
-// margem) são calibrados com exemplos pelo comando "echo-teacher calibrate".
+// Where everything is kept is a Store: a JSON file (the default) or
+// Postgres with pgvector. The numbers of the search (threshold and
+// margin) are calibrated with examples by the "echo-teacher calibrate" command.
 package knowledge
 
 import (
@@ -27,30 +27,30 @@ import (
 	"github.com/cryty13/echo-teacher/internal/llm"
 )
 
-// Embedder gera vetores de significado.
+// Embedder produces meaning vectors.
 type Embedder interface {
 	Embed(ctx context.Context, texts []string) ([][]float32, error)
 	Model() string
 }
 
-// Summarizer lê um material e diz o que ele ensina (resposta em JSON).
+// Summarizer reads a material and says what it teaches (answer in JSON).
 type Summarizer interface {
 	ChatJSON(ctx context.Context, msgs []llm.Message) (string, error)
 }
 
-// Profile é o que o aluno conta sobre si.
+// Profile is what the student says about themselves.
 type Profile struct {
-	StudyTime string `json:"tempoEstudo"` // ex.: "2 anos"
-	Level     string `json:"nivel"`       // A1..C2 ou vazio
+	StudyTime string `json:"tempoEstudo"` // e.g. "2 anos"
+	Level     string `json:"nivel"`       // A1..C2 or empty
 	Goal      string `json:"objetivo"`
 	Notes     string `json:"observacoes"`
 }
 
-// Material é um arquivo estudado.
+// Material is a studied file.
 type Material struct {
 	ID        string    `json:"id"`
 	Name      string    `json:"nome"`
-	File      string    `json:"arquivo"` // nome dentro da pasta de materiais
+	File      string    `json:"arquivo"` // name inside the materials folder
 	Hash      string    `json:"hash"`
 	Summary   string    `json:"resumo"`
 	Words     []string  `json:"palavras"`
@@ -58,25 +58,25 @@ type Material struct {
 	CreatedAt time.Time `json:"criado"`
 }
 
-// Result é um trecho encontrado na busca.
+// Result is a chunk found by the search.
 type Result struct {
 	Material string  `json:"material"`
 	Text     string  `json:"texto"`
 	Score    float64 `json:"score"`
 }
 
-// Opções de divisão.
+// Splitting options.
 const (
 	ChunkSize = 900
 	Overlap   = 150
 	batch     = 16
 )
 
-// Base é o conhecimento do aluno. Perfil, ajustes e a lista de materiais
-// ficam em memória (são pequenos); os trechos ficam no armazém.
+// Base is the student's knowledge. Profile, tuning and the list of materials
+// stay in memory (they are small); the chunks stay in the store.
 type Base struct {
 	arm       Store
-	materials string // pasta onde ficam os arquivos dos materiais
+	materials string // folder where the material files are kept
 	emb       Embedder
 	llm       Summarizer
 
@@ -84,10 +84,10 @@ type Base struct {
 	profile   Profile
 	tuning    Tuning
 	list      []Material
-	threshold float64 // > 0: escolhido à mão (flag), vale mais que a calibração
+	threshold float64 // > 0: chosen by hand (flag), wins over the calibration
 }
 
-// Open usa o arquivo dados/conhecimento.json (sem banco).
+// Open uses the file dados/conhecimento.json (no database).
 func Open(data, materials string, emb Embedder, summarizer Summarizer) (*Base, error) {
 	arm, err := OpenJSONStore(data)
 	if err != nil {
@@ -96,7 +96,7 @@ func Open(data, materials string, emb Embedder, summarizer Summarizer) (*Base, e
 	return OpenWith(context.Background(), arm, materials, emb, summarizer)
 }
 
-// OpenWith usa um armazém qualquer (por exemplo, o Postgres).
+// OpenWith uses any store (for example, Postgres).
 func OpenWith(ctx context.Context, arm Store, materials string, emb Embedder, summarizer Summarizer) (*Base, error) {
 	if err := os.MkdirAll(materials, 0o755); err != nil {
 		return nil, err
@@ -106,8 +106,8 @@ func OpenWith(ctx context.Context, arm Store, materials string, emb Embedder, su
 		return nil, err
 	}
 	if e.Model != emb.Model() {
-		// Vetores de modelos diferentes não se comparam: começa do zero e a
-		// sincronização reindexa a pasta de materiais.
+		// Vectors of different models cannot be compared: start from zero and the
+		// sync reindexes the materials folder.
 		if err := arm.SwitchModel(ctx, emb.Model()); err != nil {
 			return nil, err
 		}
@@ -117,19 +117,19 @@ func OpenWith(ctx context.Context, arm Store, materials string, emb Embedder, su
 		profile: e.Profile, tuning: e.Tuning, list: e.Materials}, nil
 }
 
-// Close fecha o armazém.
+// Close closes the store.
 func (b *Base) Close() error { return b.arm.Close() }
 
-// Store devolve onde a base guarda os dados.
+// Store returns where the base keeps its data.
 func (b *Base) Store() Store { return b.arm }
 
-// Model é o modelo de embeddings.
+// Model is the embeddings model.
 func (b *Base) Model() string { return b.emb.Model() }
 
-// MaterialsDir devolve a pasta dos arquivos estudados.
+// MaterialsDir returns the folder of the studied files.
 func (b *Base) MaterialsDir() string { return b.materials }
 
-// WithThreshold fixa o limiar à mão (0 = usar o calibrado).
+// WithThreshold fixes the threshold by hand (0 = use the calibrated one).
 func (b *Base) WithThreshold(v float64) *Base {
 	b.mu.Lock()
 	b.threshold = v
@@ -137,7 +137,7 @@ func (b *Base) WithThreshold(v float64) *Base {
 	return b
 }
 
-// Tuning devolve os números da busca em uso e se vieram de uma calibração.
+// Tuning returns the search numbers in use and whether they came from a calibration.
 func (b *Base) Tuning() (Tuning, bool) {
 	b.mu.RLock()
 	defer b.mu.RUnlock()
@@ -155,7 +155,7 @@ func (b *Base) Tuning() (Tuning, bool) {
 	return a, calibrated
 }
 
-// SaveTuning guarda o resultado de uma calibração.
+// SaveTuning stores the result of a calibration.
 func (b *Base) SaveTuning(ctx context.Context, a Tuning) error {
 	a.Model = b.emb.Model()
 	if err := b.arm.SaveTuning(ctx, a); err != nil {
@@ -167,14 +167,14 @@ func (b *Base) SaveTuning(ctx context.Context, a Tuning) error {
 	return nil
 }
 
-// Profile devolve o perfil do aluno.
+// Profile returns the student's profile.
 func (b *Base) Profile() Profile {
 	b.mu.RLock()
 	defer b.mu.RUnlock()
 	return b.profile
 }
 
-// SaveProfile troca o perfil do aluno.
+// SaveProfile replaces the student's profile.
 func (b *Base) SaveProfile(p Profile) error {
 	p.StudyTime = truncate(strings.TrimSpace(p.StudyTime), 100)
 	p.Level = truncate(strings.TrimSpace(p.Level), 20)
@@ -191,7 +191,7 @@ func (b *Base) SaveProfile(p Profile) error {
 	return nil
 }
 
-// Materials lista os materiais, do mais novo para o mais antigo.
+// Materials lists the materials, newest first.
 func (b *Base) Materials() []Material {
 	b.mu.RLock()
 	out := append([]Material(nil), b.list...)
@@ -200,18 +200,18 @@ func (b *Base) Materials() []Material {
 	return out
 }
 
-// Add lê um material, gera os trechos com embeddings e o resumo, e grava
-// o arquivo na pasta de materiais. Se o mesmo arquivo já existir, não repete.
+// Add reads a material, builds the chunks with embeddings and the summary, and writes
+// the file to the materials folder. If the same file already exists, it is not repeated.
 func (b *Base) Add(ctx context.Context, name string, data []byte) (Material, error) {
 	return b.AddWith(ctx, name, data, nil)
 }
 
-// Progress conta em que etapa a leitura de um material está (para a página
-// e o terminal mostrarem que está andando).
+// Progress tells which step the reading of a material is at (so the page
+// and the terminal can show it is moving).
 type Progress func(step string)
 
-// AddWith é o Adicionar avisando cada etapa: ler o texto, dividir,
-// gerar os vetores (com a contagem), resumir e guardar.
+// AddWith is Add reporting each step: read the text, split it,
+// build the vectors (with the count), summarise and store.
 func (b *Base) AddWith(ctx context.Context, name string, data []byte, prog Progress) (Material, error) {
 	notify := func(format string, args ...any) {
 		if prog != nil {
@@ -248,7 +248,7 @@ func (b *Base) AddWith(ctx context.Context, name string, data []byte, prog Progr
 	}
 	notify("a IA está resumindo o que o material ensina")
 	summary, wordList := b.summarize(ctx, name, text)
-	if m, ok := b.byHash(hash); ok { // enviado duas vezes ao mesmo tempo: fica o primeiro
+	if m, ok := b.byHash(hash); ok { // sent twice at the same time: the first one stays
 		notify("este arquivo já estava nos seus estudos")
 		return m, nil
 	}
@@ -286,13 +286,13 @@ func (b *Base) byHash(hash string) (Material, bool) {
 	return Material{}, false
 }
 
-// writeFile guarda o material na pasta (se já não estiver lá).
+// writeFile keeps the material in the folder (if it is not there yet).
 func (b *Base) writeFile(name, hash string, data []byte) (string, error) {
 	dest := filepath.Join(b.materials, name)
 	if current, err := os.ReadFile(dest); err == nil {
 		s := sha256.Sum256(current)
 		if hex.EncodeToString(s[:]) == hash {
-			return name, nil // é o próprio arquivo da pasta
+			return name, nil // it is the folder's own file
 		}
 		ext := filepath.Ext(name)
 		name = strings.TrimSuffix(name, ext) + "-" + hash[:6] + ext
@@ -301,8 +301,8 @@ func (b *Base) writeFile(name, hash string, data []byte) (string, error) {
 	return name, os.WriteFile(dest, data, 0o644)
 }
 
-// Remove tira o material da base e move o arquivo para materiais/.lixeira
-// (nada é apagado de verdade: dá para recuperar).
+// Remove takes the material out of the base and moves the file to materiais/.lixeira
+// (nothing is really deleted: it can be recovered).
 func (b *Base) Remove(id string) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
@@ -343,8 +343,8 @@ func (b *Base) Remove(id string) error {
 	return nil
 }
 
-// Sync indexa os arquivos novos da pasta de materiais e tira da base os
-// que foram apagados de lá.
+// Sync indexes the new files in the materials folder and removes from the base
+// the ones deleted from it.
 func (b *Base) Sync(ctx context.Context, out io.Writer) error {
 	entries, err := os.ReadDir(b.materials)
 	if err != nil {
@@ -379,8 +379,8 @@ func (b *Base) Sync(ctx context.Context, out io.Writer) error {
 	return nil
 }
 
-// Search devolve até k trechos que valem para a consulta, já com o corte
-// calibrado. Monte a consulta com BuildQuery.
+// Search returns up to k chunks that are worth using for the query, already
+// cut by the calibration. Build the query with BuildQuery.
 func (b *Base) Search(ctx context.Context, query string, k int) ([]Result, error) {
 	cands, err := b.Candidates(ctx, query, max(k*4, minCandidates))
 	if err != nil || len(cands) == 0 {
@@ -396,7 +396,7 @@ func (b *Base) Search(ctx context.Context, query string, k int) ([]Result, error
 	return out, nil
 }
 
-// Candidates devolve os n trechos mais parecidos, sem corte (para calibrar).
+// Candidates returns the n closest chunks, with no cut (for calibration).
 func (b *Base) Candidates(ctx context.Context, query string, n int) ([]Candidate, error) {
 	query = strings.TrimSpace(query)
 	b.mu.RLock()
@@ -422,7 +422,7 @@ func (b *Base) names() map[string]string {
 	return out
 }
 
-// Context é o texto que vai no system prompt: perfil e o que cada material ensina.
+// Context is the text that goes into the system prompt: the profile and what each material teaches.
 func (b *Base) Context() string {
 	p := b.Profile()
 	materials := b.Materials()
@@ -461,7 +461,7 @@ func (b *Base) Context() string {
 	return sb.String()
 }
 
-// Vocabulary devolve até n palavras estudadas, sorteadas.
+// Vocabulary returns up to n studied words, picked at random.
 func (b *Base) Vocabulary(n int) []string {
 	var all []string
 	seen := map[string]bool{}
@@ -483,7 +483,7 @@ func (b *Base) vectors(ctx context.Context, texts []string, prefix string) ([][]
 
 func (b *Base) vectorsWith(ctx context.Context, texts []string, prefix string, done func(done, total int)) ([][]float32, error) {
 	if !strings.Contains(b.emb.Model(), "nomic") {
-		prefix = "" // só os modelos nomic usam prefixo
+		prefix = "" // only the nomic models use a prefix
 	}
 	out := make([][]float32, 0, len(texts))
 	for i := 0; i < len(texts); i += batch {

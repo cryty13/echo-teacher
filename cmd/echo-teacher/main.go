@@ -1,11 +1,11 @@
-// Teacher de inglês por voz — tudo em Go.
+// echo-teacher is a voice English teacher that runs on your own machine.
 //
-//	go run ./cmd/echo-teacher                 # modo web (navegador + WebSocket)
-//	go run ./cmd/echo-teacher -mode terminal  # modo terminal (sox + afplay)
-//	go run ./cmd/echo-teacher models         # só baixa os modelos de fala
-//	go run ./cmd/echo-teacher calibrate        # calibra a busca nos materiais (RAG)
+//	go run ./cmd/echo-teacher                 # web mode (browser + WebSocket)
+//	go run ./cmd/echo-teacher -mode terminal  # terminal mode (sox + the system player)
+//	go run ./cmd/echo-teacher models          # only downloads the speech models
+//	go run ./cmd/echo-teacher calibrate       # calibrates the search over the materials (RAG)
 //
-// Este é o único main: lê a configuração, monta as peças e chama o modo escolhido.
+// This is the only main: it reads the configuration, builds the parts and calls the chosen mode.
 package main
 
 import (
@@ -69,7 +69,7 @@ func run() error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	// 1. Modelos de fala: baixa na primeira vez.
+	// 1. Speech models: downloaded the first time.
 	whisperM, kokoroM, vadM := models.Whisper(cfg.Whisper), models.Kokoro(cfg.KokoroLight), models.VAD()
 	streamM := models.Streaming(stt.StreamingFiles())
 	toDownload := []models.Model{whisperM, kokoroM, vadM}
@@ -86,7 +86,7 @@ func run() error {
 		return nil
 	}
 
-	// 2. LLM (Ollama): janela de contexto maior e modelo mantido na memória.
+	// 2. Language model: a larger context window, kept loaded in memory.
 	if cfg.File != "" {
 		fmt.Println("Configuração:", cfg.File)
 	}
@@ -100,8 +100,8 @@ func run() error {
 		ollama = llm.New(cfg.OllamaURL, "")
 		fmt.Printf("⚠ A conversa roda em %s: o texto das falas sai desta máquina. O áudio continua aqui.\n", chat.Provider())
 	}
-	// Model só para a análise das correções (opcional). Sendo outro modelo,
-	// o Ollama roda a análise de verdade em paralelo com a conversa.
+	// A model only for the analysis of corrections (optional). Being a different
+	// model, Ollama really runs the analysis in parallel with the conversation.
 	var analyzer *llm.Client
 	if cfg.AnalysisModel != "" && cfg.AnalysisModel != cfg.Model {
 		analyzer = newChat(cfg, cfg.AnalysisModel).WithMemory(8192, cfg.KeepAliveFor)
@@ -110,7 +110,7 @@ func run() error {
 		}
 	}
 
-	// Carrega os modelos em paralelo com o Whisper e o Kokoro.
+	// Load the models in parallel with Whisper and Kokoro.
 	warmed := make(chan error, 2)
 	go func() { warmed <- chat.Warm(ctx) }()
 	if analyzer != nil {
@@ -129,7 +129,7 @@ func run() error {
 		}()
 	}
 
-	// 3. Ouvido (Whisper) e voz (Kokoro), dentro do programa.
+	// 3. Ear (Whisper) and voice (Kokoro), inside the program.
 	start := time.Now()
 	ear, err := stt.New(stt.Options{
 		Dir: whisperM.Dir(cfg.ModelsDir), Size: cfg.Whisper, Threads: cfg.Threads, Provider: cfg.Provider,
@@ -178,14 +178,14 @@ func run() error {
 		voices = append(voices, k)
 	}
 	if say, err := tts.NewSay(cfg.MacVoice, cfg.MacVoicePT, cfg.MacRate, dir); err == nil {
-		voices = append(voices, say) // reserva (só existe no macOS)
+		voices = append(voices, say) // fallback (macOS only)
 	}
 	var synth tts.Synthesizer
 	if len(voices) > 0 {
 		synth = voices
 	}
 
-	// 4. O que você já estudou (RAG): perfil + materiais.
+	// 4. What the student has studied (RAG): profile and materials.
 	studies, reason := openStudies(ctx, cfg, chat, ollama)
 	if studies != nil {
 		defer studies.Close()
@@ -197,7 +197,7 @@ func run() error {
 		defer mem.Close()
 	}
 
-	// 5. O cérebro.
+	// 5. The brain.
 	opts := tutor.Options{
 		Threshold:   cfg.Threshold,
 		MaxHistory:  cfg.HistorySize,
@@ -226,7 +226,7 @@ func run() error {
 	fmt.Printf("Modelo: %s (contexto %d tokens, fica na memória por %s) · Whisper: %s · Voz: %s (tudo carregado em %.1fs)\n",
 		chat.Model(), cfg.NumCtx, cfg.KeepAliveFor, cfg.Whisper, voices.Name(), time.Since(start).Seconds())
 
-	// 6. O modo escolhido.
+	// 6. The chosen mode.
 	switch cfg.Mode {
 	case "terminal":
 		return terminal.Run(ctx, teacher, synth, dir)
@@ -247,8 +247,8 @@ func run() error {
 	}
 }
 
-// openStudies liga o RAG se o modelo de embeddings estiver no Ollama e lê os
-// materiais novos da pasta. Sem ele, o professor funciona igual, só não usa os materiais.
+// openStudies turns the RAG on when the embeddings model is in Ollama and reads
+// the new materials in the folder. Without it the teacher works the same, it just does not use the materials.
 func openStudies(ctx context.Context, cfg config.Config, chat, ollama *llm.Client) (*knowledge.Base, string) {
 	if cfg.Embed == "" {
 		return nil, "desligado pela flag -embed"
@@ -278,13 +278,13 @@ func openStudies(ctx context.Context, cfg config.Config, chat, ollama *llm.Clien
 	return base, ""
 }
 
-// usageError marca um erro de flags ou configuração: o programa sai com o
-// código 2, como é o costume em linha de comando.
+// usageError marks an error in the flags or configuration: the program exits
+// with code 2, as command-line tools do.
 type usageError struct{ error }
 
 func (e usageError) Unwrap() error { return e.error }
 
-// usageErr embrulha o erro da configuração; a ajuda (-h) passa direto.
+// usageErr wraps a configuration error; the help (-h) passes through.
 func usageErr(err error) error {
 	if errors.Is(err, flag.ErrHelp) {
 		return err

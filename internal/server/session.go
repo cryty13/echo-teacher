@@ -17,31 +17,31 @@ import (
 	"github.com/cryty13/echo-teacher/internal/ws"
 )
 
-// Protocolo (veja docs/protocol.md para a lista completa).
+// Protocol (see docs/protocol.md for the full list).
 //
-// Cliente → servidor (texto JSON):
-//   {"type":"audio_start","sampleRate":16000}  começa a fala (interrompe o professor)
-//   (binário)                                  pedaços de áudio PCM 16 bits mono
-//   {"type":"audio_end"}                       terminou de falar
-//   {"type":"text","text":"..."}               mensagem digitada
-//   {"type":"drill"} / {"type":"drill_stop"}   entra / sai do treino de pronúncia
-//   {"type":"cancel"}                          interrompe a resposta atual
-//   {"type":"settings","speed":0.85}           velocidade da voz (0.5 a 1.5; 1 = normal)
-//   {"type":"repeat","speed":0.7}              repete a última fala mais devagar
-//   {"type":"speak","text":"...","speed":1}    fala de novo um texto (frase que não entendeu)
-//   {"type":"mode","mode":"restaurante"}       muda o tipo de aula (zera a conversa)
-//   {"type":"suggest","text":"...","id":"x"}   sugestões de como responder a essa fala
+// Client → server (JSON text):
+//   {"type":"audio_start","sampleRate":16000}  starts an utterance (interrupts the teacher)
+//   (binary)                                   chunks of 16-bit mono PCM audio
+//   {"type":"audio_end"}                       finished speaking
+//   {"type":"text","text":"..."}               typed message
+//   {"type":"drill"} / {"type":"drill_stop"}   enters / leaves the pronunciation drill
+//   {"type":"cancel"}                          interrupts the current answer
+//   {"type":"settings","speed":0.85}           voice speed (0.5 to 1.5; 1 = normal)
+//   {"type":"repeat","speed":0.7}              repeats the last line more slowly
+//   {"type":"speak","text":"...","speed":1}    says a text again (a sentence not understood)
+//   {"type":"mode","mode":"restaurante"}       changes the kind of lesson (resets the conversation)
+//   {"type":"suggest","text":"...","id":"x"}   suggestions for how to answer this line
 //   {"type":"settings","speed":1,"corrections":false,"aiFilter":false,"prefetch":false}
-//                                              velocidade e chaves (ausente = não mexe)
+//                                              speed and toggles (absent = unchanged)
 //
-// Com o preparo ligado (ready.prefetch), depois de cada resposta escrita o
-// servidor manda sozinho: preparing (turn), translation (turn, text|message),
-// suggestion (turn, index, uma sugestão assim que fica pronta) e suggestions
-// (turn, todas|message), com "ms" desde o começo do preparo. O pedido "suggest"
-// também recebe suggestion (id, index) a cada sugestão e suggestions no fim.
-//   {"type":"listen_start"} / {"type":"listen_stop"}  liga / desliga o mãos livres
+// With prefetch on (ready.prefetch), after each written answer the
+// server sends on its own: preparing (turn), translation (turn, text|message),
+// suggestion (turn, index, one suggestion as soon as it is ready) and suggestions
+// (turn, all|message), with "ms" since the prefetch began. The "suggest" request
+// also gets suggestion (id, index) for each suggestion and suggestions at the end.
+//   {"type":"listen_start"} / {"type":"listen_stop"}  turns hands-free on / off
 //
-// Servidor → cliente: ready, turn_start, status, transcript, delta, audio (+ binário WAV),
+// Server → client: ready, turn_start, status, transcript, delta, audio (+ binary WAV),
 // speak_text, drill_sentence, drill_result, done, error.
 
 type inMsg struct {
@@ -52,7 +52,7 @@ type inMsg struct {
 	Mode       string  `json:"mode"`
 	ID         string  `json:"id"`
 
-	// "settings": chaves da página (ausente = não mexe)
+	// "settings": page toggles (absent = unchanged)
 	Corrections *bool `json:"corrections,omitempty"`
 	FilterAI    *bool `json:"aiFilter,omitempty"`
 	Prepare     *bool `json:"prefetch,omitempty"`
@@ -60,7 +60,7 @@ type inMsg struct {
 	Level *string `json:"level,omitempty"`
 }
 
-// pageToggles são as chaves que a página mostra.
+// pageToggles are the toggles the page shows.
 type pageToggles struct {
 	Corrections bool `json:"corrections"`
 	AIFilter    bool `json:"aiFilter"`
@@ -100,11 +100,11 @@ type outMsg struct {
 }
 
 const (
-	maxAudioBytes = 2 * audio.SampleRate * 120 // 2 minutos de fala
+	maxAudioBytes = 2 * audio.SampleRate * 120 // 2 minutes of speech
 	minAudioSecs  = 0.3
 )
 
-// session liga uma conexão WebSocket a uma conversa do tutor.
+// session ties a WebSocket connection to a tutor conversation.
 type session struct {
 	srv  *Server
 	conn *ws.Conn
@@ -118,14 +118,14 @@ type session struct {
 	turnCancel context.CancelFunc
 	turnDone   chan struct{}
 
-	listener *listener // mãos livres (nil = desligado)
+	listener *listener // hands-free (nil = off)
 
-	lastVoice atomic.Int64 // última rodada que já mandou áudio (o professor começou a falar)
+	lastVoice atomic.Int64 // last turn that has already sent audio (the teacher started speaking)
 
 	speedMu sync.Mutex
-	speed   float64 // velocidade da voz escolhida pelo aluno (1 = normal)
+	speed   float64 // voice speed chosen by the student (1 = normal)
 
-	noPrefetch atomic.Bool // o aluno desligou o adiantamento de tradução e sugestões
+	noPrefetch atomic.Bool // the student turned off the prefetch of translation and suggestions
 }
 
 func (c *session) options() *pageToggles {
@@ -163,7 +163,7 @@ type speakJob struct {
 	text  string
 	lang  tts.Lang
 	speed float64
-	done  bool // marcador de fim da rodada (vai na ordem, depois do áudio)
+	done  bool // end-of-turn marker (goes in order, after the audio)
 
 	round *timing.Round
 }
@@ -224,7 +224,7 @@ func (c *session) run(parent context.Context) {
 		}
 		switch in.Type {
 		case "audio_start":
-			c.cancelTurn("você apertou para falar") // falar por cima interrompe o professor
+			c.cancelTurn("você apertou para falar") // talking over the teacher interrupts it
 			recording, rec = true, rec[:0]
 			rate = audio.SampleRate
 			if in.SampleRate > 0 {
@@ -298,7 +298,7 @@ func (c *session) run(parent context.Context) {
 			})
 
 		case "suggest":
-			// Não é uma rodada: não interrompe o professor nem a fila de voz.
+			// Not a turn: it interrupts neither the teacher nor the voice queue.
 			phrase, id := in.Text, in.ID
 			go func() {
 				ctx, cancel := context.WithTimeout(c.ctx, c.srv.timeout)
@@ -348,8 +348,8 @@ func (c *session) run(parent context.Context) {
 	c.endLesson("página fechada", false, false)
 }
 
-// startTurn interrompe a rodada atual e começa outra numa goroutine.
-// Pode ser chamado pela leitura do WebSocket e pela escuta (mãos livres).
+// startTurn interrupts the current turn and starts another in a goroutine.
+// It may be called by the WebSocket reader and by the listener (hands-free).
 func (c *session) startTurn(fn func(context.Context, tutor.Events) error) {
 	c.turnMu.Lock()
 	defer c.turnMu.Unlock()
@@ -357,7 +357,7 @@ func (c *session) startTurn(fn func(context.Context, tutor.Events) error) {
 	c.turnID++
 	id := c.turnID
 
-	turnCtx, cancel := context.WithCancel(c.ctx) // vale até a próxima rodada (inclui o áudio na fila)
+	turnCtx, cancel := context.WithCancel(c.ctx) // valid until the next turn (includes the queued audio)
 	done := make(chan struct{})
 	c.turnCancel, c.turnDone = cancel, done
 	c.send(outMsg{Type: "turn_start", Turn: id})
@@ -375,7 +375,7 @@ func (c *session) startTurn(fn func(context.Context, tutor.Events) error) {
 		}
 		switch {
 		case turnCtx.Err() != nil:
-			return // interrompida pelo aluno: nada a dizer
+			return // interrupted by the student: nothing to say
 		case errors.Is(err, context.DeadlineExceeded):
 			c.send(outMsg{Type: "error", Turn: id, Message: "a resposta demorou demais"})
 		case err != nil:
@@ -427,9 +427,9 @@ func (c *session) currentTurn() int {
 	return c.turnID
 }
 
-// cancelTurnLocked para a rodada atual. Se ela ainda estava trabalhando
-// (escrevendo a resposta), avisa no terminal o motivo: ajuda a entender uma
-// resposta que "sumiu".
+// cancelTurnLocked stops the current turn. If it was still working
+// (writing the answer), it logs the reason to the terminal: this helps explain an
+// answer that "vanished".
 func (c *session) cancelTurnLocked(reason string) {
 	if c.turnCancel == nil {
 		return
@@ -451,7 +451,7 @@ func (c *session) enqueue(ctx context.Context, j speakJob) {
 	}
 }
 
-// speaker gera o áudio das frases em ordem, enquanto o LLM ainda escreve as próximas.
+// speaker generates the audio of the sentences in order, while the LLM is still writing the next ones.
 func (c *session) speaker() {
 	for {
 		var j speakJob
@@ -461,7 +461,7 @@ func (c *session) speaker() {
 		case j = <-c.speakQ:
 		}
 		if j.ctx.Err() != nil {
-			continue // rodada interrompida: descarta
+			continue // interrupted turn: discard
 		}
 		if j.done {
 			if j.round.HasMeasures() {
@@ -504,9 +504,9 @@ func (c *session) send(m outMsg) {
 	_ = c.conn.WriteText(b)
 }
 
-// preparar adianta a tradução e as sugestões da resposta que acabou de ser
-// escrita, as duas ao mesmo tempo. Vale até a próxima rodada: se o aluno
-// falar antes, o que faltar é cancelado (para não atrasar o professor).
+// prefetch prefetches the translation and the suggestions for the answer that was just
+// written, both at the same time. Valid until the next turn: if the student
+// speaks first, whatever is missing is cancelled (so the teacher is not delayed).
 func (c *session) prefetch(turnCtx context.Context, turn int, phrase string) {
 	phrase = strings.TrimSpace(phrase)
 	if !c.srv.prefetch || c.noPrefetch.Load() || phrase == "" || c.sess.InDrill() {
@@ -551,7 +551,7 @@ func reason(ctx context.Context, err error) string {
 	return err.Error()
 }
 
-// events implementa tutor.Events para uma rodada.
+// events implements tutor.Events for one turn.
 type events struct {
 	c     *session
 	ctx   context.Context
@@ -559,7 +559,7 @@ type events struct {
 	round *timing.Round
 
 	mu      sync.Mutex
-	written strings.Builder // tudo o que foi para a bolha (os "delta")
+	written strings.Builder // everything that went into the bubble (the "delta" messages)
 }
 
 func (e *events) writtenText() string {

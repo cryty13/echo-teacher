@@ -1,8 +1,8 @@
-// Package vad separa fala de silêncio e ruído com o Silero VAD (sherpa-onnx).
+// Package vad separates speech from silence and noise with Silero VAD (sherpa-onnx).
 //
-// O Whisper "inventa" frases ("Thank you.", "Bye.") quando recebe áudio sem
-// fala. Passando antes pelo VAD, o áudio sem fala nem chega ao Whisper, e o
-// silêncio do começo e do fim é cortado (o que ainda deixa a transcrição mais rápida).
+// Whisper "makes up" sentences ("Thank you.", "Bye.") when it gets audio with no
+// speech. Going through the VAD first, audio without speech never reaches Whisper, and the
+// silence at the start and end is trimmed (which also makes transcription faster).
 package vad
 
 import (
@@ -14,27 +14,27 @@ import (
 	sherpa "github.com/k2-fsa/sherpa-onnx-go/v2/sherpa_onnx"
 )
 
-// SampleRate é a taxa de amostragem que o Silero VAD usa.
+// SampleRate is the sample rate Silero VAD uses.
 const SampleRate = 16000
 
-// Options ajusta a sensibilidade.
+// Options adjusts the sensitivity.
 type Options struct {
-	Model      string  // caminho do silero_vad.onnx
-	Threshold  float32 // 0..1: acima disso é fala (padrão 0.5)
-	MinSpeech  float32 // segundos: fala mais curta que isso é ignorada (clique, tosse)
-	MinSilence float32 // segundos de silêncio para separar duas falas
-	Margin     float32 // segundos de áudio mantidos antes e depois de cada fala
+	Model      string  // path to silero_vad.onnx
+	Threshold  float32 // 0..1: above this is speech (default 0.5)
+	MinSpeech  float32 // seconds: speech shorter than this is ignored (click, cough)
+	MinSilence float32 // seconds of silence that separate two utterances
+	Margin     float32 // seconds of audio kept before and after each utterance
 	Threads    int
 }
 
-// Filter guarda o modelo carregado. Usa uma análise por vez.
+// Filter holds the loaded model. It runs one analysis at a time.
 type Filter struct {
 	mu  sync.Mutex
 	vad *sherpa.VoiceActivityDetector
 	o   Options
 }
 
-// New carrega o VAD.
+// New loads the VAD.
 func New(o Options) (*Filter, error) {
 	if _, err := os.Stat(o.Model); err != nil {
 		return nil, fmt.Errorf("modelo do VAD não encontrado (%s): rode 'make models'", o.Model)
@@ -63,14 +63,14 @@ func New(o Options) (*Filter, error) {
 		SampleRate: SampleRate,
 		NumThreads: max(1, o.Threads),
 	}
-	v := sherpa.NewVoiceActivityDetector(&c, 130) // buffer: até ~2 min de áudio
+	v := sherpa.NewVoiceActivityDetector(&c, 130) // buffer: up to ~2 min of audio
 	if v == nil {
 		return nil, errors.New("não consegui carregar o VAD")
 	}
 	return &Filter{vad: v, o: o}, nil
 }
 
-// Close libera o modelo.
+// Close releases the model.
 func (f *Filter) Close() {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -80,18 +80,18 @@ func (f *Filter) Close() {
 	}
 }
 
-// Result diz o que o VAD achou.
+// Result says what the VAD found.
 type Result struct {
-	Samples       []float32 // só os trechos com fala (com margem), a 16 kHz
-	Utterances    int       // quantos trechos de fala
-	SpeechSeconds float64   // segundos de fala
-	TotalSeconds  float64   // segundos do áudio original
+	Samples       []float32 // only the stretches with speech (with margin), at 16 kHz
+	Utterances    int       // how many stretches of speech
+	SpeechSeconds float64   // seconds of speech
+	TotalSeconds  float64   // seconds of the original audio
 }
 
-// HasSpeech diz se o áudio tinha alguma fala.
+// HasSpeech reports whether the audio had any speech.
 func (r Result) HasSpeech() bool { return r.Utterances > 0 }
 
-// Filter recebe áudio a 16 kHz e devolve só as partes com fala.
+// Filter takes audio at 16 kHz and returns only the parts with speech.
 func (f *Filter) Filter(samples []float32) (Result, error) {
 	res := Result{TotalSeconds: float64(len(samples)) / SampleRate}
 	if len(samples) == 0 {
@@ -109,7 +109,7 @@ func (f *Filter) Filter(samples []float32) (Result, error) {
 		f.vad.AcceptWaveform(samples[i : i+window])
 	}
 	if rest := len(samples) % window; rest > 0 {
-		last := make([]float32, window) // completa a última janela com silêncio
+		last := make([]float32, window) // pads the last window with silence
 		copy(last, samples[len(samples)-rest:])
 		f.vad.AcceptWaveform(last)
 	}
@@ -134,8 +134,8 @@ func (f *Filter) Filter(samples []float32) (Result, error) {
 	return res, nil
 }
 
-// juntar recorta os trechos com margem, junta os que se encostam e separa os
-// outros com um silêncio curto (o Whisper entende melhor com uma pausa entre frases).
+// join cuts the stretches with margin, merges the ones that touch and separates the
+// others with a short silence (Whisper understands better with a pause between sentences).
 func join(samples []float32, chunks [][2]int, margin int) []float32 {
 	var spans [][2]int
 	for _, t := range chunks {
@@ -146,7 +146,7 @@ func join(samples []float32, chunks [][2]int, margin int) []float32 {
 		}
 		spans = append(spans, [2]int{start, end})
 	}
-	pause := make([]float32, SampleRate/5) // 0,2 s
+	pause := make([]float32, SampleRate/5) // 0.2 s
 	var out []float32
 	for i, f := range spans {
 		if i > 0 {

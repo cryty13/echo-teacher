@@ -10,9 +10,9 @@ import (
 	"testing"
 )
 
-// Teste com o modelo de verdade:
+// Test with the real model:
 //
-//	PROFESSOR_MODELOS=/caminho/modelos PROFESSOR_WHISPER=tiny PROFESSOR_WAV_EN=fala.wav go test ./internal/stt/
+//	PROFESSOR_MODELOS=/path/to/models PROFESSOR_WHISPER=tiny PROFESSOR_WAV_EN=speech.wav go test ./internal/stt/
 func TestWhisperTranscribes(t *testing.T) {
 	root, wavPath := os.Getenv("PROFESSOR_MODELOS"), os.Getenv("PROFESSOR_WAV_EN")
 	if root == "" || wavPath == "" {
@@ -50,7 +50,7 @@ func TestDedupe(t *testing.T) {
 	cases := map[string]string{
 		"Yesterday, I go to the beach. Yesterday, I go to the beach. Yesterday, I go": "Yesterday, I go to the beach.",
 		"I think so. I think so.":               "I think so.",
-		"I go, I go.":                           "I go, I go.", // curto demais para mexer
+		"I go, I go.":                           "I go, I go.", // too short to touch
 		"Hello there, how are you?":             "Hello there, how are you?",
 		"The cat sat. The dog ran. The cat sat": "The cat sat. The dog ran. The cat sat",
 	}
@@ -70,7 +70,7 @@ func TestTidy(t *testing.T) {
 	}
 }
 
-// PROFESSOR_STREAMING=/pasta/do/modelo PROFESSOR_WAV_EN=fala.wav go test ./internal/stt/
+// PROFESSOR_STREAMING=/model/folder PROFESSOR_WAV_EN=speech.wav go test ./internal/stt/
 func TestRealStreaming(t *testing.T) {
 	dir, wavPath := os.Getenv("PROFESSOR_STREAMING"), os.Getenv("PROFESSOR_WAV_EN")
 	if dir == "" || wavPath == "" {
@@ -90,7 +90,7 @@ func TestRealStreaming(t *testing.T) {
 	f := s.NewUtterance()
 	defer f.Close()
 	var partials []string
-	for i := 0; i < len(samples); i += 1600 { // pedaços de 100 ms, como o microfone
+	for i := 0; i < len(samples); i += 1600 { // 100 ms chunks, like the microphone
 		if txt, changed := f.Accept(samples[i:min(i+1600, len(samples))]); changed {
 			partials = append(partials, txt)
 		}

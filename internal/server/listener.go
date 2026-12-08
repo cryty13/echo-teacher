@@ -13,9 +13,9 @@ import (
 	"github.com/cryty13/echo-teacher/internal/vad"
 )
 
-// escuta é o modo "mãos livres": o microfone fica aberto, o VAD percebe quando
-// o aluno começa e para de falar, e a fala é enviada sozinha. Enquanto ele fala,
-// a transcrição ao vivo manda legendas parciais.
+// listener is the "hands-free" mode: the microphone stays open, the VAD notices when
+// the student starts and stops speaking, and the speech is sent on its own. While they speak,
+// the live transcription sends partial captions.
 type listener struct {
 	c      *session
 	stream *vad.Stream
@@ -40,7 +40,7 @@ func newListener(c *session, rate int) (*listener, error) {
 	return e, nil
 }
 
-// receber recebe PCM 16 bits do microfone. Nunca bloqueia a leitura do WebSocket.
+// receive takes 16-bit PCM from the microphone. It never blocks the WebSocket reader.
 func (e *listener) receive(pcm []byte) {
 	samples := make([]float32, len(pcm)/2)
 	for i := range samples {
@@ -49,7 +49,7 @@ func (e *listener) receive(pcm []byte) {
 	samples = audio.Resample(samples, e.rate, vad.SampleRate)
 	select {
 	case e.input <- samples:
-	default: // atrasado demais: descarta (melhor perder 100 ms do que travar)
+	default: // too far behind: drop it (better to lose 100 ms than to stall)
 	}
 }
 
@@ -65,8 +65,8 @@ func (e *listener) loop() {
 	listenOpts := e.c.srv.ear
 	var utterance *stt.Utterance
 	var lastPartial time.Time
-	// Se o aluno faz uma pausa e continua falando antes de o professor começar a
-	// responder, é a mesma fala: junta com a anterior em vez de perder o começo.
+	// If the student pauses and goes on speaking before the teacher starts to
+	// answer, it is the same utterance: join it with the previous one instead of losing the start.
 	var (
 		previous     []float32
 		previousText string
@@ -81,8 +81,8 @@ func (e *listener) loop() {
 	for samples := range e.input {
 		evts := e.stream.Accept(samples)
 
-		// Legendas ao vivo enquanto o aluno fala (o pedaço em que a fala começou
-		// já entra pelo evento SpeechStarted).
+		// Live captions while the student speaks (the piece where the speech started
+		// already comes in through the SpeechStarted event).
 		if utterance != nil && !justStarted(evts) {
 			if txt, changed := utterance.Accept(samples); changed && time.Since(lastPartial) > 150*time.Millisecond {
 				lastPartial = time.Now()
@@ -97,7 +97,7 @@ func (e *listener) loop() {
 				if !continuing {
 					previous, previousText = nil, ""
 				}
-				e.c.cancelTurn("mãos livres: o microfone ouviu fala") // falar por cima interrompe o professor
+				e.c.cancelTurn("mãos livres: o microfone ouviu fala") // talking over interrupts the teacher
 				e.c.send(outMsg{Type: "vad", State: "speech"})
 				if listenOpts.streaming != nil {
 					utterance = listenOpts.streaming.NewUtterance()
@@ -121,7 +121,7 @@ func (e *listener) loop() {
 				wav := audio.EncodeWAV(audio.FloatToPCM16(samples), vad.SampleRate, 1)
 				sess := e.c.sess
 				if listenOpts.finalStreaming && text != "" && !sess.InDrill() {
-					// Transcrição final do modelo ao vivo: sem esperar o Whisper.
+					// Final transcription from the live model: no waiting for Whisper.
 					e.c.startTurn(func(ctx context.Context, evs tutor.Events) error {
 						return sess.HandleTranscript(ctx, text, "en", evs)
 					})

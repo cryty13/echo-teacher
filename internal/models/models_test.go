@@ -22,7 +22,7 @@ func TestExtractsOnlyWhatIsNeeded(t *testing.T) {
 	tw.Close()
 
 	dir := t.TempDir()
-	// extrair espera bzip2; aqui testamos a parte do tar chamando direto o leitor interno
+	// extract expects bzip2; here we test the tar part by calling the inner reader directly
 	if err := extractTar(tar.NewReader(&buf), dir, []string{"model.onnx", "tokens.txt"}); err != nil {
 		t.Fatal(err)
 	}

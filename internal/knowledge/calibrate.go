@@ -13,56 +13,56 @@ import (
 	"github.com/cryty13/echo-teacher/internal/llm"
 )
 
-// Calibrate o RAG é achar os números da busca (limiar e margem) que trazem o
-// material certo quando a conversa é sobre ele e nada quando não é. Cada
-// modelo de embeddings tem a sua escala de similaridade, então o número certo
-// só sai medindo com exemplos.
+// Calibrating the RAG means finding the search numbers (threshold and margin) that bring the
+// right material when the conversation is about it and nothing when it is not. Each
+// embeddings model has its own similarity scale, so the right number
+// only comes from measuring with examples.
 //
-// Um exemplo é uma fala do aluno (e, se quiser, a fala do professor antes
-// dela), com o material que deveria aparecer ou vazio se nada deveria.
+// An example is something the student says (and, optionally, what the teacher said before
+// it), with the material that should show up, or empty when nothing should.
 
-// Example de calibração.
+// Example is one calibration example.
 type Example struct {
-	Teacher   string `json:"professor,omitempty"` // a fala do professor antes (opcional)
+	Teacher   string `json:"professor,omitempty"` // what the teacher said before (optional)
 	Utterance string `json:"fala"`
-	Material  string `json:"material"` // nome do material esperado; "" = nenhum material deveria aparecer
+	Material  string `json:"material"` // name of the expected material; "" = no material should show up
 }
 
-// Report é o resultado de uma calibração.
+// Report is the result of a calibration.
 type Report struct {
-	Before         Tuning // números em uso antes
+	Before         Tuning // numbers in use before
 	AccuracyBefore float64
 	Chosen         Tuning
-	Positives      int // exemplos que esperam um material
-	Negatives      int // exemplos que não esperam nada
+	Positives      int // examples that expect a material
+	Negatives      int // examples that expect nothing
 	Table          []Row
-	// Similaridade do material certo nos positivos e do melhor trecho nos
-	// negativos: se as duas faixas se sobrepõem muito, o modelo de embeddings
-	// não separa bem os seus materiais.
+	// Similarity of the right material in the positives and of the best chunk in the
+	// negatives: if the two ranges overlap a lot, the embeddings model
+	// does not separate your materials well.
 	PositiveScores []float64
 	NegativeScores []float64
-	StillWrong     []Wrong // exemplos que continuam errados com os números escolhidos
+	StillWrong     []Wrong // examples still wrong with the chosen numbers
 }
 
-// Row é o resultado de um par (limiar, margem).
+// Row is the result of one pair (threshold, margin).
 type Row struct {
 	Threshold, Margin float64
-	Accuracy          float64 // F0,5: precisão pesa o dobro da cobertura
-	Precision         float64 // dos trechos que vieram, quantos eram do material certo
-	Coverage          float64 // dos positivos, em quantos o material certo veio
-	FalsePositives    int     // negativos que trouxeram algo
+	Accuracy          float64 // F0.5: precision weighs twice as much as coverage
+	Precision         float64 // of the chunks that came, how many were from the right material
+	Coverage          float64 // of the positives, in how many the right material came
+	FalsePositives    int     // negatives that brought something
 }
 
-// Wrong é um exemplo que a busca ainda erra.
+// Wrong is an example the search still gets wrong.
 type Wrong struct {
 	Example
-	Got []string // materiais que vieram
+	Got []string // materials that came
 }
 
-const chunksPerSearch = 3 // quantos trechos o tutor pede
+const chunksPerSearch = 3 // how many chunks the tutor asks for
 
-// Calibrate mede a busca com os exemplos e escolhe o limiar e a margem.
-// Não salva nada: use SaveTuning com rel.Escolhido.
+// Calibrate measures the search with the examples and chooses the threshold and the margin.
+// It stores nothing: use SaveTuning with the Chosen field of the report.
 func (b *Base) Calibrate(ctx context.Context, examples []Example) (Report, error) {
 	var rel Report
 	if len(b.Materials()) == 0 {
@@ -126,13 +126,13 @@ func (b *Base) Calibrate(ctx context.Context, examples []Example) (Report, error
 				fp++
 				l.FalsePositives++
 			case m.ex.Material == "":
-				// certo: nada veio
+				// right: nothing came
 			case right:
 				vp++
 			default:
 				fn++
 				if len(sel) > 0 {
-					fp++ // veio material, mas o errado
+					fp++ // a material came, but the wrong one
 				}
 			}
 			if (m.ex.Material == "" && len(sel) > 0) || (m.ex.Material != "" && !right) {
@@ -145,7 +145,7 @@ func (b *Base) Calibrate(ctx context.Context, examples []Example) (Report, error
 		if vp+fn > 0 {
 			l.Coverage = float64(vp) / float64(vp+fn)
 		}
-		const beta2 = 0.25 // β = 0,5
+		const beta2 = 0.25 // β = 0.5
 		if d := beta2*l.Precision + l.Coverage; d > 0 {
 			l.Accuracy = (1 + beta2) * l.Precision * l.Coverage / d
 		}
@@ -163,7 +163,7 @@ func (b *Base) Calibrate(ctx context.Context, examples []Example) (Report, error
 			threshold := math.Round(l*100) / 100
 			line, _ := evaluate(threshold, margin)
 			rel.Table = append(rel.Table, line)
-			// Empate: fica o limiar mais alto (traz menos lixo) e a margem menor.
+			// Tie: keep the higher threshold (brings less junk) and the smaller margin.
 			if line.Accuracy > best.Accuracy+1e-9 ||
 				(math.Abs(line.Accuracy-best.Accuracy) <= 1e-9 && (threshold > best.Threshold || (threshold == best.Threshold && margin < best.Margin))) {
 				best = line
@@ -178,7 +178,7 @@ func (b *Base) Calibrate(ctx context.Context, examples []Example) (Report, error
 	return rel, nil
 }
 
-// Best devolve as n melhores linhas da tabela (para mostrar).
+// Best returns the n best rows of the table (for display).
 func (r Report) Best(n int) []Row {
 	t := append([]Row(nil), r.Table...)
 	sort.SliceStable(t, func(i, j int) bool {
@@ -205,7 +205,7 @@ func unique(s []string) []string {
 	return out
 }
 
-// ---------------------------------------------------------------- exemplos automáticos
+// ---------------------------------------------------------------- automatic examples
 
 const promptExamplesMaterial = `You create test data for the search system of an English tutor app.
 A Brazilian student learning English has studied this material:
@@ -226,12 +226,12 @@ A Brazilian student has studied ONLY these topics:
 Write 8 different things the student might say in a spoken English lesson that have NOTHING to do with any of these topics (other subjects of daily life, work, hobbies, weather, plans...), 6 to 20 words each.
 Reply ONLY with JSON: {"falas": ["...", "..."]}`
 
-// Utterances vazias de assunto, que nunca deveriam trazer material sozinhas.
+// Utterances with no subject, which should never bring a material on their own.
 var emptyUtterances = []string{"Yes.", "I don't know.", "Okay, thanks!", "Can you repeat that, please?", "Hmm, let me think."}
 
-// GenerateExamples usa o LLM para escrever exemplos a partir dos materiais:
-// falas que deveriam achar cada material e falas que não deveriam achar
-// nada. É um ponto de partida: edite o arquivo e acrescente falas reais suas.
+// GenerateExamples uses the LLM to write examples from the materials:
+// utterances that should find each material and utterances that should find
+// nothing. It is a starting point: edit the file and add real utterances of yours.
 func (b *Base) GenerateExamples(ctx context.Context, perMaterial int, progress func(string)) ([]Example, error) {
 	materials := b.Materials()
 	if len(materials) == 0 {
@@ -255,7 +255,7 @@ func (b *Base) GenerateExamples(ctx context.Context, perMaterial int, progress f
 	var topics []string
 	for i, m := range materials {
 		if i >= 15 {
-			break // o suficiente para calibrar
+			break // enough to calibrate
 		}
 		if progress != nil {
 			progress(fmt.Sprintf("escrevendo exemplos para %s", m.Name))

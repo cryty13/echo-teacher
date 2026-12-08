@@ -13,14 +13,14 @@ import (
 	"github.com/cryty13/echo-teacher/internal/knowledge"
 )
 
-const maxMaterial = 70 << 20 // 70 MB por arquivo
+const maxMaterial = 70 << 20 // 70 MB per file
 
-// routesStudies expõe o perfil e os materiais (RAG) para a página.
+// routesStudies exposes the profile and the materials (RAG) to the page.
 //
-//	GET    /api/studies            perfil + materiais
-//	PUT    /api/profile            salva o perfil
-//	POST   /api/materials         envia um arquivo (multipart, campo "file")
-//	DELETE /api/materials/{id}     remove um material
+//	GET    /api/studies            profile + materials
+//	PUT    /api/profile            saves the profile
+//	POST   /api/materials         uploads a file (multipart, field "file")
+//	DELETE /api/materials/{id}     removes a material
 func (s *Server) routesStudies(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/studies", func(w http.ResponseWriter, _ *http.Request) {
 		if s.studies == nil {
@@ -68,8 +68,8 @@ func (s *Server) routesStudies(mux *http.ServeMux) {
 		s.log.Info("lendo material", "arquivo", h.Filename, "bytes", len(data))
 		start := time.Now()
 
-		// Com "Accept: application/x-ndjson", a página recebe cada etapa ao
-		// vivo (uma linha JSON por etapa) e, no fim, o material ou o erro.
+		// With "Accept: application/x-ndjson", the page gets each step
+		// live (one JSON line per step) and, at the end, the material or the error.
 		if !strings.Contains(r.Header.Get("Accept"), "application/x-ndjson") {
 			m, err := s.studies.Add(r.Context(), h.Filename, data)
 			if err != nil {
@@ -118,7 +118,7 @@ func (s *Server) routesStudies(mux *http.ServeMux) {
 	}))
 }
 
-// routeTranslation traduz uma palavra ou expressão selecionada na página.
+// routeTranslation translates a word or expression selected on the page.
 //
 //	POST /api/translate  {"text":"bill","context":"Could we have the bill?"}
 func (s *Server) routeTranslation(mux *http.ServeMux) {
@@ -147,7 +147,7 @@ func (s *Server) routeTranslation(mux *http.ServeMux) {
 	})
 }
 
-// routeTranslateSpeech traduz uma resposta inteira do professor.
+// routeTranslateSpeech translates a whole answer from the teacher.
 //
 //	POST /api/translate-speech  {"text":"Where did you go yesterday?"}  →  {"translation":"Onde você foi ontem?"}
 func (s *Server) routeTranslateSpeech(mux *http.ServeMux) {
@@ -172,8 +172,8 @@ func (s *Server) routeTranslateSpeech(mux *http.ServeMux) {
 	})
 }
 
-// sameOriginOnly só deixa mudar dados quem vem da própria página (outro site aberto
-// no navegador não pode mexer nos seus estudos) e quando o RAG está ligado.
+// sameOriginOnly only lets its own page change data (another site open
+// in the browser cannot touch your studies), and only when RAG is on.
 func (s *Server) sameOriginOnly(h http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if !sameOrigin(r) {

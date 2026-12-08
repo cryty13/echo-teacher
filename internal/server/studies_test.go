@@ -194,13 +194,13 @@ func TestUploadShowsSteps(t *testing.T) {
 		t.Fatalf("fim: %v", end)
 	}
 
-	// O mesmo arquivo de novo: avisa e não duplica.
+	// The same file again: warns and does not duplicate.
 	lines = uploadWithSteps(t, ts, "unit3.txt", text)
 	if !strings.Contains(lines[0]["step"].(string), "já estava") || lines[len(lines)-1]["done"] == nil || len(base.Materials()) != 1 {
 		t.Fatalf("repetido: %v", lines)
 	}
 
-	// File sem texto: o erro vem na última linha.
+	// File with no text: the error comes on the last line.
 	lines = uploadWithSteps(t, ts, "vazio.txt", "   \n  ")
 	if e, _ := lines[len(lines)-1]["error"].(string); !strings.Contains(e, "texto no arquivo") {
 		t.Fatalf("sem texto: %v", lines)

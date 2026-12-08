@@ -1,9 +1,9 @@
-// Package dialogo escreve diálogos em inglês para o aluno só OUVIR e ler:
-// ele dá um tema ("entrevista de emprego de TI") e dois personagens encenam a
-// conversa, cada um com a sua voz.
+// Package dialogue writes English dialogues for the student to LISTEN to and read:
+// they give a topic ("IT job interview") and two characters act out the
+// conversation, each with its own voice.
 //
-// O roteiro vem do LLM em streaming, uma fala por linha, para a primeira voz
-// começar enquanto o resto ainda está sendo escrito:
+// The script comes from the LLM as a stream, one line of speech per line, so the first
+// voice starts while the rest is still being written:
 //
 //	CAST: Sarah (interviewer, woman) | Lucas (candidate, man)
 //	Sarah: Hi Lucas, thanks for coming in today.
@@ -21,29 +21,29 @@ import (
 	"github.com/cryty13/echo-teacher/internal/llm"
 )
 
-// Streamer é o que o diálogo precisa do LLM.
+// Streamer is what the dialogue needs from the LLM.
 type Streamer interface {
 	StreamFree(ctx context.Context, msgs []llm.Message, temperature float64, maxTokens int, onDelta func(string)) (string, error)
 }
 
-// Character é quem fala no diálogo.
+// Character is someone who speaks in the dialogue.
 type Character struct {
 	Name   string `json:"name"`
 	Role   string `json:"role"`
-	Gender string `json:"gender"` // "f", "m" ou ""
-	Voice  string `json:"voice"`  // voz do Kokoro
+	Gender string `json:"gender"` // "f", "m" or ""
+	Voice  string `json:"voice"`  // Kokoro voice
 }
 
-// Utterance é uma linha do diálogo.
+// Utterance is one line of the dialogue.
 type Utterance struct {
 	Index int    `json:"index"`
 	Who   string `json:"who"`
 	Text  string `json:"text"`
 }
 
-// Script é o diálogo inteiro até agora.
+// Script is the whole dialogue so far.
 type Script struct {
-	mu sync.Mutex // as falas chegam numa goroutine e a voz é gerada em outra
+	mu sync.Mutex // lines arrive in one goroutine and the voice is generated in another
 
 	Topic      string      `json:"topic"`
 	Level      string      `json:"level"`
@@ -53,11 +53,11 @@ type Script struct {
 	lines int
 }
 
-// Request é o que o aluno escolheu.
+// Request is what the student chose.
 type Request struct {
-	Topic string // pode ser em português
-	Level string // "iniciante", "intermediário", "avançado" ou o perfil do aluno
-	Lines int    // quantas falas (padrão 12)
+	Topic string // may be in Portuguese
+	Level string // "beginner", "intermediate", "advanced" or the student's profile
+	Lines int    // how many lines (default 12)
 }
 
 const promptNew = `You write realistic English dialogues for a Brazilian student to LISTEN to and learn from.
@@ -86,8 +86,8 @@ Same rules: real spoken English for the level, 1 to 3 sentences per line, at mos
 Output ONLY the new lines, in the format:
 FirstName: line`
 
-// Generate escreve um diálogo novo, chamando onCast quando souber quem fala e
-// onLine a cada fala completa.
+// Generate writes a new dialogue, calling onCast when it knows who speaks and
+// onLine for each complete line.
 func Generate(ctx context.Context, l Streamer, p Request, onCast func([]Character), onLine func(Utterance)) (*Script, error) {
 	r, err := New(p)
 	if err != nil {
@@ -96,7 +96,7 @@ func Generate(ctx context.Context, l Streamer, p Request, onCast func([]Characte
 	return r, r.Start(ctx, l, onCast, onLine)
 }
 
-// New prepara um roteiro vazio (para quem precisa dele antes das falas chegarem).
+// New prepares an empty script (for callers that need it before the lines arrive).
 func New(p Request) (*Script, error) {
 	p.Topic = strings.TrimSpace(p.Topic)
 	if p.Topic == "" {
@@ -108,7 +108,7 @@ func New(p Request) (*Script, error) {
 	return &Script{Topic: p.Topic, Level: levelOrDefault(p.Level), lines: min(p.Lines, 30)}, nil
 }
 
-// Start escreve as primeiras falas do roteiro criado por Novo.
+// Start writes the first lines of the script created by New.
 func (r *Script) Start(ctx context.Context, l Streamer, onCast func([]Character), onLine func(Utterance)) error {
 	msgs := []llm.Message{
 		{Role: "system", Content: fmt.Sprintf(promptNew, r.Topic, r.Level, r.lines)},
@@ -117,7 +117,7 @@ func (r *Script) Start(ctx context.Context, l Streamer, onCast func([]Character)
 	return r.write(ctx, l, msgs, r.lines, onCast, onLine)
 }
 
-// Continue acrescenta mais falas ao mesmo diálogo.
+// Continue appends more lines to the same dialogue.
 func (r *Script) Continue(ctx context.Context, l Streamer, lines int, onLine func(Utterance)) error {
 	msgs, err := r.continueMessages(lines)
 	if err != nil {
@@ -154,7 +154,7 @@ func (r *Script) continueMessages(lines int) ([]llm.Message, error) {
 	return msgs, nil
 }
 
-// escrever lê o streaming linha a linha e transforma em elenco e falas.
+// write reads the stream line by line and turns it into cast and lines.
 func (r *Script) write(ctx context.Context, l Streamer, msgs []llm.Message, lines int, onCast func([]Character), onLine func(Utterance)) error {
 	added := 0
 	r.mu.Lock()
@@ -193,13 +193,13 @@ func (r *Script) write(ctx context.Context, l Streamer, msgs []llm.Message, line
 		f := Utterance{Index: len(r.Utterances), Who: who, Text: utterance}
 		r.Utterances = append(r.Utterances, f)
 		r.mu.Unlock()
-		notify() // sem a linha CAST, o elenco nasce das próprias falas
+		notify() // without the CAST line, the cast comes from the lines themselves
 		added++
 		if onLine != nil {
 			onLine(f)
 		}
 	}
-	// ~60 tokens por fala, com folga
+	// ~60 tokens per line, with room to spare
 	_, err := l.StreamFree(ctx, msgs, 0.8, 80*lines+60, func(p string) {
 		for _, c := range p {
 			if c == '\n' {
@@ -211,7 +211,7 @@ func (r *Script) write(ctx context.Context, l Streamer, msgs []llm.Message, line
 	})
 	closeFn()
 	if added > 0 && ctx.Err() == nil {
-		return nil // o que veio já serve, mesmo se o fim deu erro
+		return nil // what arrived is still useful, even if the end failed
 	}
 	if err != nil {
 		return err
@@ -224,7 +224,7 @@ var (
 	reLine = regexp.MustCompile(`^\s*[*_]*([A-Za-zÀ-ÿ][A-Za-zÀ-ÿ.' -]{0,30}?)[*_]*\s*:\s*[*_]*\s*(.+)$`)
 )
 
-// parseCast entende "CAST: Sarah (interviewer, woman) | Lucas (candidate, man)".
+// parseCast understands "CAST: Sarah (interviewer, woman) | Lucas (candidate, man)".
 func parseCast(line string) ([]Character, bool) {
 	line = strings.Trim(strings.TrimSpace(line), "*_")
 	i := strings.Index(strings.ToUpper(line), "CAST")
@@ -261,7 +261,7 @@ func parseCast(line string) ([]Character, bool) {
 	return pickVoices(out[:2]), true
 }
 
-// parseLine entende "Sarah: Hi there." (e variações com markdown).
+// parseLine understands "Sarah: Hi there." (and variations with markdown).
 func (r *Script) parseLine(line string) (string, string, bool) {
 	m := reLine.FindStringSubmatch(strings.TrimSpace(line))
 	if m == nil {
@@ -277,9 +277,9 @@ func (r *Script) parseLine(line string) (string, string, bool) {
 		}
 	}
 	if len(r.Cast) >= 2 {
-		return "", "", false // alguém de fora do elenco: ignora
+		return "", "", false // someone outside the cast: ignore
 	}
-	// Sem a linha CAST: o elenco nasce das falas (mulher e homem, para as vozes variarem).
+	// Without the CAST line: the cast comes from the lines (a woman and a man, so the voices differ).
 	g := "f"
 	if len(r.Cast) == 1 && r.Cast[0].Gender == "f" {
 		g = "m"
@@ -288,7 +288,7 @@ func (r *Script) parseLine(line string) (string, string, bool) {
 	return who, utterance, true
 }
 
-// pickVoices dá uma voz do Kokoro diferente para cada personagem.
+// pickVoices gives each character a different Kokoro voice.
 func pickVoices(cast []Character) []Character {
 	female := []string{"af_heart", "bf_emma"}
 	male := []string{"am_michael", "bm_george"}
@@ -313,7 +313,7 @@ func levelOrDefault(n string) string {
 	return n
 }
 
-// Voice devolve a voz de quem fala.
+// Voice returns the voice of who is speaking.
 func (r *Script) Voice(who string) string {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -325,7 +325,7 @@ func (r *Script) Voice(who string) string {
 	return "af_heart"
 }
 
-// Utterance devolve a fala de número i.
+// Utterance returns line number i.
 func (r *Script) Utterance(i int) (Utterance, bool) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -335,7 +335,7 @@ func (r *Script) Utterance(i int) (Utterance, bool) {
 	return r.Utterances[i], true
 }
 
-// Total diz quantas falas já existem.
+// Total says how many lines exist so far.
 func (r *Script) Total() int {
 	r.mu.Lock()
 	defer r.mu.Unlock()

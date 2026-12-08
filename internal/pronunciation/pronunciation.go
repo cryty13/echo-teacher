@@ -1,5 +1,5 @@
-// Package pronuncia compara o que o aluno deveria dizer com o que o Whisper
-// ouviu e aponta as palavras com problema de pronúncia.
+// Package pronunciation compares what the student should say with what Whisper
+// heard and points out the words with a pronunciation problem.
 package pronunciation
 
 import (
@@ -9,21 +9,21 @@ import (
 	"github.com/cryty13/echo-teacher/internal/stt"
 )
 
-// Diff é uma palavra da frase-alvo que não saiu certa.
-// Ouvido == "" significa que a palavra não foi ouvida.
+// Diff is a word of the target sentence that did not come out right.
+// Heard == "" means the word was not heard.
 type Diff struct {
 	Expected string `json:"expected"`
 	Heard    string `json:"heard"`
 }
 
-// Assessment é o resultado de uma tentativa.
+// Assessment is the result of one attempt.
 type Assessment struct {
-	Mistakes []Diff   `json:"errors"`   // trocadas ou que faltaram
-	Suspects []string `json:"suspects"` // certas, mas com confiança baixa
-	Score    float64  `json:"score"`    // 0 a 1
+	Mistakes []Diff   `json:"errors"`   // swapped or missing
+	Suspects []string `json:"suspects"` // right, but with low confidence
+	Score    float64  `json:"score"`    // 0 to 1
 }
 
-// Normalize deixa a palavra em minúsculas e sem pontuação (mantém o apóstrofo).
+// Normalize lowercases the word and removes punctuation (keeps the apostrophe).
 func Normalize(p string) string {
 	p = strings.ToLower(strings.ReplaceAll(p, "’", "'"))
 	return strings.TrimFunc(p, func(r rune) bool {
@@ -41,8 +41,8 @@ func tokens(s string) []string {
 	return out
 }
 
-// Compare alinha a frase-alvo com o que foi ouvido (distância de edição por
-// palavra) e aponta trocas, palavras que faltaram e palavras inseguras.
+// Compare aligns the target sentence with what was heard (edit distance by
+// word) and points out swaps, missing words and unsure words.
 func Compare(target string, heard []stt.Word, threshold float64) Assessment {
 	expected := tokens(target)
 
@@ -94,7 +94,7 @@ func Compare(target string, heard []stt.Word, threshold float64) Assessment {
 		case i > 0 && d[i][j] == d[i-1][j]+1:
 			av.Mistakes = append(av.Mistakes, Diff{Expected: expected[i-1]})
 			i--
-		default: // palavra a mais: ignora
+		default: // an extra word: ignore
 			j--
 		}
 	}
@@ -105,7 +105,7 @@ func Compare(target string, heard []stt.Word, threshold float64) Assessment {
 	return av
 }
 
-// Suspects devolve as palavras ditas com confiança baixa (conversa livre).
+// Suspects returns the words said with low confidence (free talk).
 func Suspects(words []stt.Word, threshold float64) []string {
 	seen := map[string]bool{}
 	var out []string

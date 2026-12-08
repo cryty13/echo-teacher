@@ -14,8 +14,8 @@ import (
 	"github.com/cryty13/echo-teacher/internal/llm"
 )
 
-// fakeEmb gera vetores por "saco de palavras": textos com palavras em comum
-// ficam parecidos. Basta para testar a busca sem o Ollama.
+// fakeEmb builds "bag of words" vectors: texts with words in common
+// end up close. Enough to test the search without Ollama.
 type fakeEmb struct{ calls int }
 
 func (f *fakeEmb) Model() string { return "nomic-embed-text" }
@@ -86,7 +86,7 @@ func TestAddSearchRemove(t *testing.T) {
 		t.Fatal("o arquivo deveria ter ido para a pasta de materiais")
 	}
 
-	// O mesmo arquivo de novo não duplica.
+	// The same file again is not duplicated.
 	again, _ := b.Add(ctx, "copia.txt", []byte(pastMaterial))
 	if again.ID != m1.ID || len(b.Materials()) != 2 {
 		t.Fatalf("duplicou: %+v", b.Materials())
@@ -131,7 +131,7 @@ func TestProfileAndPersistence(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Reabre do disco.
+	// Reopen from disk.
 	b2, err := Open(filepath.Join(dir, "dados"), filepath.Join(dir, "materiais"), &fakeEmb{}, fakeSummary{})
 	if err != nil {
 		t.Fatal(err)
@@ -161,14 +161,14 @@ func TestSyncFolder(t *testing.T) {
 	if ms := b.Materials(); len(ms) != 1 || ms[0].File != "unit5.md" {
 		t.Fatalf("sincronização: %+v\n%s", ms, log.String())
 	}
-	// Rodar de novo não reindexa.
+	// Running again does not reindex.
 	emb := b.emb.(*fakeEmb)
 	before := emb.calls
 	_ = b.Sync(context.Background(), io.Discard)
 	if emb.calls != before {
 		t.Fatal("reindexou um arquivo que não mudou")
 	}
-	// Apagar da pasta tira da base.
+	// Deleting from the folder removes it from the base.
 	_ = os.Remove(filepath.Join(folder, "unit5.md"))
 	_ = b.Sync(context.Background(), io.Discard)
 	if len(b.Materials()) != 0 {
@@ -208,7 +208,7 @@ func TestExtractPDF(t *testing.T) {
 	}
 }
 
-// minimalPDF monta um PDF de uma página com uma linha de texto.
+// minimalPDF builds a one-page PDF with one line of text.
 func minimalPDF(line string) []byte {
 	content := fmt.Sprintf("BT /F1 12 Tf 72 720 Td (%s) Tj ET", line)
 	objs := []string{

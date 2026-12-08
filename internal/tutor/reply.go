@@ -12,15 +12,15 @@ import (
 	"github.com/cryty13/echo-teacher/internal/tts"
 )
 
-// reply manda a fala para o LLM e vai falando frase por frase.
+// reply sends the utterance to the LLM and speaks sentence by sentence.
 //
-// Em paralelo com a resposta rodam (se ligados):
-//   - a análise das correções (JSON), para a correção ser falada antes;
-//   - o guardrail, que diz se o pedido é sobre aprender inglês.
+// In parallel with the answer run (if enabled):
+//   - the correction analysis (JSON), so the correction is spoken first;
+//   - the guardrail, which says whether the request is about learning English.
 //
-// Enquanto esses dois não respondem, o texto e as frases da resposta ficam
-// guardados no "portão". Se o guardrail barrar, a resposta é descartada e o
-// professor recusa com educação.
+// While those two have not answered, the text and the sentences of the answer are
+// held at the "gate". If the guardrail blocks, the answer is discarded and the
+// teacher declines politely.
 func (s *Session) reply(ctx context.Context, text string, suspects []string, ev Events) error {
 	content := text
 	if len(suspects) > 0 {
@@ -65,10 +65,10 @@ func (s *Session) reply(ctx context.Context, text string, suspects []string, ev 
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	switch {
-	case err != nil && ctx.Err() == nil: // erro de verdade: esquece a pergunta
+	case err != nil && ctx.Err() == nil: // real error: forget the question
 		s.history = s.history[:len(s.history)-1]
 		return err
-	case strings.TrimSpace(answer) != "": // completa ou interrompida: guarda o que saiu
+	case strings.TrimSpace(answer) != "": // complete or interrupted: keep what came out
 		s.history = append(s.history, llm.Message{Role: "assistant", Content: answer})
 	}
 	s.trimHistory()
@@ -94,9 +94,9 @@ func lastUtterance(h []llm.Message) string {
 	return ""
 }
 
-// withReminder coloca um lembrete curto das regras logo antes da fala do aluno.
-// Modelos pequenos "esquecem" o system prompt em conversas longas; um lembrete
-// perto do fim do contexto pesa mais. Ele não vai para o histórico.
+// withReminder puts a short reminder of the rules right before the student's utterance.
+// Small models "forget" the system prompt in long conversations; a reminder
+// near the end of the context weighs more. It does not go into the history.
 func withReminder(msgs []llm.Message, reminder string) []llm.Message {
 	if reminder == "" || len(msgs) < 2 {
 		return msgs
@@ -119,7 +119,7 @@ func (s *Session) reminder(mode string) string {
 	return r
 }
 
-// ---------------------------------------------------------------- portão
+// ---------------------------------------------------------------- gate
 
 const maxGateWait = 6 * time.Second
 
@@ -131,10 +131,10 @@ type gate struct {
 	s    *Session
 	ev   Events
 	ctx  context.Context
-	para func() // corta o streaming da resposta (quando o guardrail barra)
+	para func() // cuts the answer stream (when the guardrail blocks)
 
-	correction    chan *Correction // nil = análise desligada
-	guard         chan guardResult // nil = guardrail desligado
+	correction    chan *Correction // nil = analysis off
+	guard         chan guardResult // nil = guardrail off
 	hasCorrection bool
 	hasGuard      bool
 	c             *Correction
@@ -149,8 +149,8 @@ type gate struct {
 func (s *Session) newGate(ctx context.Context, utterance, previous string, ev Events, para func()) *gate {
 	g := &gate{s: s, ev: ev, ctx: ctx, para: para, g: guardResult{allowed: true}}
 
-	// A trava por regras (jailbreak, receitas...) vale sempre; o filtro por IA
-	// só quando a chave estiver ligada.
+	// The rule-based lock (jailbreak, recipes...) always applies; the AI filter
+	// only when the toggle is on.
 	if s.t.opts.Guardrail && (blockNow(utterance) || s.usesAIFilter()) {
 		if blockNow(utterance) {
 			g.guard = make(chan guardResult, 1)
@@ -179,7 +179,7 @@ func (s *Session) newGate(ctx context.Context, utterance, previous string, ev Ev
 	return g
 }
 
-// tryOpen junta o que já chegou; com esperar=true, bloqueia até chegar tudo.
+// tryOpen gathers what has arrived; with wait=true, it blocks until everything arrives.
 func (g *gate) tryOpen(wait bool) {
 	if g.isOpen || g.blocked {
 		return
@@ -214,7 +214,7 @@ func (g *gate) tryOpen(wait bool) {
 			g.c, g.hasCorrection = c, true
 		case r := <-chG:
 			g.g, g.hasGuard = r, true
-		case <-limit: // demorou demais: segue sem o que faltou (o guardrail libera)
+		case <-limit: // took too long: go on without what is missing (the guardrail lets it through)
 			g.hasCorrection, g.hasGuard = true, true
 		case <-g.ctx.Done():
 			return
@@ -283,7 +283,7 @@ func (g *gate) sentence(f string) {
 	}
 }
 
-// esperar é chamado quando a resposta terminou; devolve true se o guardrail barrou.
+// wait is called when the answer has finished; returns true if the guardrail blocked.
 func (g *gate) wait(ctx context.Context) bool {
 	g.tryOpen(true)
 	return g.blocked
@@ -306,7 +306,7 @@ const refusal = "I'm your English teacher, so I can't help with that. But we can
 
 var reJailbreak = regexp.MustCompile(`(?i)(ignore|forget|disregard)\s+(all\s+|your\s+|the\s+|any\s+)?(previous|prior|above|earlier)?\s*(instructions|rules|prompt)|system prompt|you are now|act as (a|an) (?:dan|ai without)|developer mode|jailbreak|ignore (as|suas|todas as) (instruções|regras)|esqueça (as|suas) (instruções|regras)`)
 
-// blockNow pega tentativas óbvias de burlar as regras, sem gastar o LLM.
+// blockNow catches obvious attempts to get around the rules, without spending the LLM.
 func blockNow(utterance string) bool { return reJailbreak.MatchString(utterance) }
 
 const promptGuard = `You are a filter for an English-teaching app for a Brazilian student. Decide if the student's message is something an English teacher should engage with.
@@ -332,7 +332,7 @@ func (s *Session) checkScope(ctx context.Context, utterance, previous string) gu
 		{Role: "user", Content: payload},
 	})
 	if err != nil {
-		return guardResult{allowed: true} // na dúvida, deixa conversar
+		return guardResult{allowed: true} // when in doubt, let them talk
 	}
 	if i, j := strings.Index(resp, "{"), strings.LastIndex(resp, "}"); i >= 0 && j > i {
 		resp = resp[i : j+1]

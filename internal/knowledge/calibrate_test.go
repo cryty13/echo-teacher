@@ -45,7 +45,7 @@ func TestCalibrate(t *testing.T) {
 	if m := rel.Best(3); len(m) != 3 || m[0].Accuracy < m[2].Accuracy {
 		t.Fatalf("melhores: %+v", m)
 	}
-	// Os números escolhidos valem depois de salvos.
+	// The chosen numbers apply once saved.
 	if err := b.SaveTuning(ctx, e); err != nil {
 		t.Fatal(err)
 	}

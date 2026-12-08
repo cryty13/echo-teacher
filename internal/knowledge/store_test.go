@@ -13,13 +13,13 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// Os testes de armazém rodam no JSON sempre e no Postgres quando existe a
-// variável PROFESSOR_TEST_PG, por exemplo:
+// The store tests always run on JSON, and on Postgres when the variable
+// PROFESSOR_TEST_PG exists, for example:
 //
 //	PROFESSOR_TEST_PG=postgres://postgres@127.0.0.1:5432/postgres go test ./internal/knowledge
 //
-// Cada teste ganha um banco novo (criado e apagado no fim). O Postgres precisa
-// ter a extensão pgvector (a imagem pgvector/pgvector já tem).
+// Each test gets a new database (created and dropped at the end). Postgres needs
+// the pgvector extension (the pgvector/pgvector image has it).
 type factory struct {
 	name string
 	open func(t *testing.T) (open func() Store)
@@ -55,7 +55,7 @@ func factories(t *testing.T) []factory {
 	}})
 }
 
-// testDatabase cria um banco vazio e devolve o endereço dele.
+// testDatabase creates an empty database and returns its address.
 func testDatabase(t *testing.T, dsn string) string {
 	t.Helper()
 	ctx := context.Background()
@@ -133,7 +133,7 @@ func TestStores(t *testing.T) {
 				t.Fatalf("limite n: %+v", c)
 			}
 
-			// Reabre: tudo tem que ter ficado guardado.
+			// Reopen: everything must have been stored.
 			_ = a.Close()
 			a = open()
 			defer a.Close()
@@ -163,7 +163,7 @@ func TestStores(t *testing.T) {
 				t.Fatalf("os trechos do material removido deveriam ir junto: %+v", c)
 			}
 
-			// Trocar o modelo apaga materiais e trechos, mas não o perfil.
+			// Switching the model erases materials and chunks, but not the profile.
 			if err := a.SwitchModel(ctx, "outro-modelo"); err != nil {
 				t.Fatal(err)
 			}
@@ -178,7 +178,7 @@ func TestStores(t *testing.T) {
 	}
 }
 
-// A Base inteira (ler arquivo, dividir, embeddings, buscar, remover) em cada armazém.
+// The whole Base (read file, split, embeddings, search, remove) on each store.
 func TestBaseOnEachStore(t *testing.T) {
 	for _, f := range factories(t) {
 		t.Run(f.name, func(t *testing.T) {
@@ -202,7 +202,7 @@ func TestBaseOnEachStore(t *testing.T) {
 			}
 			_ = b.Close()
 
-			// Reabre com o mesmo modelo: continua lá.
+			// Reopen with the same model: still there.
 			b, err = OpenWith(ctx, open(), folder, &fakeEmb{}, fakeSummary{})
 			if err != nil {
 				t.Fatal(err)
@@ -218,7 +218,7 @@ func TestBaseOnEachStore(t *testing.T) {
 			}
 			_ = b.Close()
 
-			// Reabre com outro modelo de embeddings: começa do zero.
+			// Reopen with another embeddings model: starts from zero.
 			b, err = OpenWith(ctx, open(), folder, &otherEmb{}, fakeSummary{})
 			if err != nil {
 				t.Fatal(err)
@@ -270,11 +270,11 @@ func TestImportFromJSON(t *testing.T) {
 			if a, ok := b2.Tuning(); !ok || a.Threshold != 0.6 {
 				t.Fatalf("ajustes não vieram: %+v", a)
 			}
-			// (com o limiar 0,6 importado a busca pode cortar; os candidatos mostram os vetores)
+			// (with the imported 0.6 threshold the search may cut; the candidates show the vectors)
 			if c, _ := b2.Candidates(ctx, "yesterday I went to the beach", 5); len(c) == 0 || c[0].Score < 0.3 {
 				t.Fatalf("os vetores não vieram: %+v", c)
 			}
-			// De novo: o destino já tem dados, não mistura.
+			// Again: the destination already has data, do not mix.
 			if _, ok, _ := ImportFromJSON(ctx, js, para); ok {
 				t.Fatal("não deveria importar duas vezes")
 			}

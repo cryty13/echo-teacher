@@ -16,13 +16,13 @@ import (
 	"time"
 )
 
-// Message é uma mensagem do chat.
+// Message is one chat message.
 type Message struct {
 	Role    string `json:"role"` // system, user, assistant
 	Content string `json:"content"`
 }
 
-// Client conversa com o Ollama.
+// Client talks to the language model server.
 type Client struct {
 	baseURL   string
 	modelMu   sync.RWMutex
@@ -30,34 +30,34 @@ type Client struct {
 	apiKey    string // OpenAI-compatible servers only
 	openAI    bool   // speak the OpenAI chat API instead of Ollama's
 	http      *http.Client
-	numCtx    int    // janela de contexto (tokens); 0 = padrão do Ollama
-	keepAlive string // quanto tempo o modelo fica na memória depois do último uso
-	limit     int    // máximo de tokens por resposta da conversa (0 = sem limite)
+	numCtx    int    // context window (tokens); 0 = Ollama's default
+	keepAlive string // how long the model stays in memory after the last use
+	limit     int    // maximum tokens per conversation answer (0 = no limit)
 }
 
-// WithLimit corta respostas longas demais da conversa (num_predict). As
-// instruções pedem 3 frases curtas; o limite garante, mesmo se o modelo esquecer.
+// WithLimit cuts conversation answers that are too long (num_predict). The
+// instructions ask for 3 short sentences; the limit guarantees it, even if the model forgets.
 func (c *Client) WithLimit(tokens int) *Client {
 	c.limit = tokens
 	return c
 }
 
-// New cria o cliente.
+// New creates the client for a local Ollama.
 func New(baseURL, model string) *Client {
 	return &Client{baseURL: strings.TrimRight(baseURL, "/"), model: model, http: &http.Client{}}
 }
 
-// WithMemory define a janela de contexto (num_ctx) e por quanto tempo o Ollama
-// mantém o modelo carregado (keep_alive: "60m", "2h", "-1" = para sempre).
+// WithMemory sets the context window (num_ctx) and how long Ollama keeps
+// the model loaded (keep_alive: "60m", "2h", "-1" = forever).
 //
-// Todas as chamadas usam o mesmo num_ctx: se ele mudar de uma chamada para
-// outra, o Ollama recarrega o modelo (vários segundos).
+// Every call uses the same num_ctx: if it changes from one call to the
+// next, Ollama reloads the model (several seconds).
 func (c *Client) WithMemory(numCtx int, keepAlive string) *Client {
 	c.numCtx, c.keepAlive = numCtx, keepAlive
 	return c
 }
 
-// NumCtx devolve a janela de contexto configurada.
+// NumCtx returns the configured context window.
 func (c *Client) NumCtx() int { return c.numCtx }
 
 func (c *Client) options(extra map[string]any) map[string]any {
@@ -74,8 +74,8 @@ func (c *Client) options(extra map[string]any) map[string]any {
 	return o
 }
 
-// Warm carrega o modelo na memória (com a janela de contexto certa), para a
-// primeira resposta não esperar o carregamento.
+// Warm loads the model into memory (with the right context window), so the
+// first answer does not wait for the loading.
 func (c *Client) Warm(ctx context.Context) error {
 	if c.openAI {
 		return nil // nothing to load: the model lives on the other side
@@ -88,7 +88,7 @@ func (c *Client) Warm(ctx context.Context) error {
 	return nil
 }
 
-// Unload tira o modelo da memória na hora (keep_alive 0).
+// Unload takes the model out of memory right away (keep_alive 0).
 func (c *Client) Unload(ctx context.Context) error {
 	if c.openAI {
 		return nil
@@ -106,7 +106,7 @@ func (c *Client) Unload(ctx context.Context) error {
 	return nil
 }
 
-// Model devolve o nome do modelo em uso.
+// Model returns the name of the model in use.
 func (c *Client) Model() string {
 	c.modelMu.RLock()
 	defer c.modelMu.RUnlock()
@@ -162,7 +162,7 @@ func (c *Client) post(ctx context.Context, req chatRequest) (*http.Response, err
 	return resp, nil
 }
 
-// Chat devolve a resposta inteira de uma vez.
+// Chat returns the whole answer at once.
 func (c *Client) Chat(ctx context.Context, msgs []Message, temperature float64) (string, error) {
 	resp, err := c.post(ctx, chatRequest{
 		Model: c.Model(), Messages: msgs, Stream: false,
@@ -190,13 +190,13 @@ func (c *Client) whole(resp *http.Response) (string, error) {
 	return strings.TrimSpace(r.Message.Content), nil
 }
 
-// ChatJSON pede a resposta em JSON (o Ollama garante que a saída é um JSON válido).
+// ChatJSON asks for the answer in JSON (Ollama guarantees the output is valid JSON).
 func (c *Client) ChatJSON(ctx context.Context, msgs []Message) (string, error) {
 	resp, err := c.post(ctx, chatRequest{
 		Model: c.Model(), Messages: msgs, Stream: false, Format: "json",
-		// Teto de tamanho: no modo JSON o modelo às vezes fica gerando espaços
-		// em branco sem parar até encher o contexto (minutos ocupando uma vaga
-		// do Ollama, e a resposta do professor esperando na fila).
+		// A size ceiling: in JSON mode the model sometimes keeps generating blank
+		// space without stopping until the context is full (minutes holding an Ollama
+		// slot, with the teacher's answer waiting in the queue).
 		Options: map[string]any{"temperature": 0.2, "num_predict": MaxTokensJSON},
 	})
 	if err != nil {
@@ -205,12 +205,12 @@ func (c *Client) ChatJSON(ctx context.Context, msgs []Message) (string, error) {
 	return c.whole(resp)
 }
 
-// MaxTokensJSON é o tamanho máximo de uma resposta em JSON (correção,
-// guardrail, tradução, resumo). Sobra para todos; corta só o que desandou.
+// MaxTokensJSON is the maximum size of a JSON answer (correction,
+// guardrail, translation, summary). Plenty for all of them; it only cuts what went wrong.
 const MaxTokensJSON = 800
 
-// Stream chama onDelta a cada pedaço da resposta e devolve o texto completo.
-// Se o contexto for cancelado, devolve o que chegou até ali e o erro do contexto.
+// Stream calls onDelta for each piece of the answer and returns the full text.
+// If the context is cancelled, it returns what arrived so far and the context's error.
 func (c *Client) Stream(ctx context.Context, msgs []Message, onDelta func(string)) (string, error) {
 	var extra map[string]any
 	if c.limit > 0 {
@@ -219,9 +219,9 @@ func (c *Client) Stream(ctx context.Context, msgs []Message, onDelta func(string
 	return c.stream(ctx, msgs, extra, onDelta)
 }
 
-// StreamFree é o Stream sem o limite das respostas da conversa, com a
-// temperatura e o máximo de tokens escolhidos por quem chama (para textos
-// que não são a fala do professor, como as sugestões de resposta).
+// StreamFree is Stream without the limit of conversation answers, with the
+// temperature and maximum tokens chosen by the caller (for texts
+// that are not the teacher's speech, such as the reply suggestions).
 func (c *Client) StreamFree(ctx context.Context, msgs []Message, temperature float64, maxTokens int, onDelta func(string)) (string, error) {
 	extra := map[string]any{"temperature": temperature}
 	if maxTokens > 0 {
@@ -265,19 +265,19 @@ func (c *Client) stream(ctx context.Context, msgs []Message, extra map[string]an
 	return full.String(), sc.Err()
 }
 
-// Embedder gera embeddings (vetores de significado) com um modelo do Ollama.
+// Embedder produces embeddings (meaning vectors) with an Ollama model.
 type Embedder struct {
 	c     *Client
 	model string
 }
 
-// NewEmbedder usa o mesmo Ollama do chat, com outro modelo (ex.: nomic-embed-text).
+// NewEmbedder uses the same Ollama as the chat, with another model (e.g. nomic-embed-text).
 func (c *Client) NewEmbedder(model string) *Embedder { return &Embedder{c: c, model: model} }
 
-// Model devolve o modelo de embeddings.
+// Model returns the embeddings model.
 func (e *Embedder) Model() string { return e.model }
 
-// Embed devolve um vetor para cada texto.
+// Embed returns one vector per text.
 func (e *Embedder) Embed(ctx context.Context, texts []string) ([][]float32, error) {
 	payload := map[string]any{"model": e.model, "input": texts}
 	if e.c.keepAlive != "" {
@@ -310,7 +310,7 @@ func (e *Embedder) Embed(ctx context.Context, texts []string) ([][]float32, erro
 	return out.Embeddings, nil
 }
 
-// HasModel diz se um modelo já foi baixado no Ollama.
+// HasModel says whether a model is available on the server.
 func (c *Client) HasModel(ctx context.Context, model string) bool {
 	names, err := c.models(ctx)
 	if c.openAI && (err != nil || len(names) == 0) {
@@ -370,7 +370,7 @@ func (c *Client) models(ctx context.Context) ([]string, error) {
 	return names, nil
 }
 
-// Health confere se o Ollama está no ar e se o modelo foi baixado.
+// Health checks that the server is up and that the model exists.
 func (c *Client) Health(ctx context.Context) error {
 	if c.openAI {
 		return c.healthOpenAI(ctx)

@@ -9,7 +9,7 @@ import (
 	"github.com/cryty13/echo-teacher/internal/audio"
 )
 
-// Teste com o modelo de verdade: PROFESSOR_MODELOS=/caminho/modelos go test ./internal/tts/
+// Test with the real model: PROFESSOR_MODELOS=/path/to/models go test ./internal/tts/
 func realKokoro(t *testing.T) *Kokoro {
 	t.Helper()
 	root := os.Getenv("PROFESSOR_MODELOS")
@@ -32,7 +32,7 @@ func TestKokoroSpeaks(t *testing.T) {
 		speed float64
 	}{
 		{"Hi! I'm your English teacher.", EN, 1},
-		{"I have 2 cats and my friend Aulora has 3.", EN, 1}, // fora do dicionário: vai pelo espeak
+		{"I have 2 cats and my friend Aulora has 3.", EN, 1}, // outside the lexicon: goes through espeak
 		{"thought", EN, 0.6},
 		{"Coloque a língua entre os dentes.", PT, 1.05},
 	}
