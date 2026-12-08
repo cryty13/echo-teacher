@@ -9,18 +9,18 @@ function Bars({ weeks, value, unit, className }: { weeks: ProgressWeek[]; value:
   const top = Math.max(1, ...weeks.map(value));
   return (
     <>
-      <div className="barras">
+      <div className="bars">
         {weeks.map((w) => {
           const v = value(w);
           return (
-            <div className="coluna" key={w.start} title={`semana de ${weekLabel(w.start)}: ${v} ${unit}`}>
-              <span className="valor">{v || ""}</span>
-              <div className={"barra " + (v ? className ?? "" : "vazia")} style={{ height: `${Math.max(2, (v / top) * 100)}%` }} />
+            <div className="column" key={w.start} title={`semana de ${weekLabel(w.start)}: ${v} ${unit}`}>
+              <span className="value">{v || ""}</span>
+              <div className={"bar " + (v ? className ?? "" : "empty")} style={{ height: `${Math.max(2, (v / top) * 100)}%` }} />
             </div>
           );
         })}
       </div>
-      <div className="rotulos">{weeks.map((w) => <span key={w.start}>{weekLabel(w.start)}</span>)}</div>
+      <div className="labels">{weeks.map((w) => <span key={w.start}>{weekLabel(w.start)}</span>)}</div>
     </>
   );
 }
@@ -41,40 +41,40 @@ export function ProgressPanel({ onClose }: { onClose: () => void }) {
   const kinds = p ? Object.entries(p.kinds).sort((a, b) => b[1] - a[1]) : [];
 
   return (
-    <div className="revisao-fundo" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <div className="revisao progresso" role="dialog" aria-label="Progresso">
-        <div className="topo">
+    <div className="review-backdrop" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      <div className="review progress" role="dialog" aria-label="Progresso">
+        <div className="top">
           <span>📈 Progresso</span>
-          <button className="fechar" type="button" onClick={onClose}>Fechar</button>
+          <button className="close" type="button" onClick={onClose}>Fechar</button>
         </div>
         {error && <div className="error">{error}</div>}
         {!p && !error && <div className="hint">Carregando…</div>}
         {p && p.lessons === 0 && <div className="hint">Nada ainda: termine uma aula (botão "Encerrar aula") e os números aparecem aqui.</div>}
         {p && p.lessons > 0 && (
           <>
-            <div className="numeros">
-              <div className="numero"><b>{p.streak}</b><span>{p.streak === 1 ? "dia seguido" : "dias seguidos"}</span></div>
-              <div className="numero"><b>{p.lessons}</b><span>{p.lessons === 1 ? "aula" : "aulas"}</span></div>
-              <div className="numero"><b>{hours}</b><span>de conversa</span></div>
-              <div className="numero"><b>{p.turns}</b><span>falas suas</span></div>
+            <div className="numbers">
+              <div className="number"><b>{p.streak}</b><span>{p.streak === 1 ? "dia seguido" : "dias seguidos"}</span></div>
+              <div className="number"><b>{p.lessons}</b><span>{p.lessons === 1 ? "aula" : "aulas"}</span></div>
+              <div className="number"><b>{hours}</b><span>de conversa</span></div>
+              <div className="number"><b>{p.turns}</b><span>falas suas</span></div>
             </div>
 
             <h4>Minutos por semana</h4>
             <Bars weeks={p.weeks} value={(w) => w.minutes} unit="min" />
 
             <h4>Correções por semana</h4>
-            <Bars weeks={p.weeks} value={(w) => w.mistakes} unit="correções" className="erros" />
+            <Bars weeks={p.weeks} value={(w) => w.mistakes} unit="correções" className="mistakes" />
             <div className="hint">Mais correções não é ruim: quem fala mais erra mais. O que importa é o mesmo erro parar de voltar.</div>
 
             {!!kinds.length && (
               <>
                 <h4>Onde você mais erra (8 semanas)</h4>
-                <div className="tipos">{kinds.map(([k, n]) => <span key={k}>{KINDS[k] ?? k} · {n}</span>)}</div>
+                <div className="kinds">{kinds.map(([k, n]) => <span key={k}>{KINDS[k] ?? k} · {n}</span>)}</div>
               </>
             )}
 
             <h4>Revisão espaçada</h4>
-            <div className="tipos">
+            <div className="kinds">
               <span>{p.reviews.total} {p.reviews.total === 1 ? "cartão" : "cartões"}</span>
               <span>{p.reviews.due} para hoje</span>
               <span>{p.reviews.learned} já firmes</span>

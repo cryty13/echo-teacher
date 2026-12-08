@@ -7,7 +7,7 @@ const SUGGESTION_NAMES = ["Simples", "Natural", "Mais rica"];
 
 function ListenButtons({ session, text, turn, children }: { session: LessonSession; text: string; turn: number | null; children?: ReactNode }) {
   return (
-    <div className="acoes">
+    <div className="actions">
       <button type="button" onClick={() => session.listenAgain(text, turn)}>▶ Ouvir de novo</button>
       <button type="button" onClick={() => session.sayAgain(text, 0.7)}>🐢 Devagar</button>
       {children}
@@ -20,13 +20,13 @@ function Mine({ item, session }: { item: MeItem; session: LessonSession }) {
   return (
     <>
       {(item.text || item.partial) && (
-        <div className={"msg me" + (item.partial ? " parcial" : "")}>
+        <div className={"msg me" + (item.partial ? " partial" : "")}>
           {item.text.split(/(\s+)/).map((w, i) => {
             const clean = w.toLowerCase().replace(/[^\p{L}\p{N}']/gu, "");
             return marked.has(clean) ? <span key={i} className="suspect" title="pronúncia a conferir">{w}</span> : w;
           })}
           {item.language && item.language !== "en" && <span className="lang">idioma detectado: {item.language}</span>}
-          {item.noMistakes && <span className="semErro">✓ sem erros</span>}
+          {item.noMistakes && <span className="no-mistake">✓ sem erros</span>}
         </div>
       )}
       {item.correction && <CorrectionBox c={item.correction} session={session} />}
@@ -36,7 +36,7 @@ function Mine({ item, session }: { item: MeItem; session: LessonSession }) {
 
 function CorrectionBox({ c, session }: { c: Correction; session: LessonSession }) {
   return (
-    <div className="correcao">
+    <div className="correction">
       {(c.mistakes ?? []).map((e, i) => (
         <div className="item" key={i}>
           <del>{e.wrong}</del> → <ins>{e.right}</ins>
@@ -62,7 +62,7 @@ function Teacher({ item, session }: { item: TeacherItem; session: LessonSession 
             s.trim() ? (
               <span
                 key={i}
-                className="frase"
+                className="phrase"
                 title="Clique para ouvir esta frase de novo"
                 onClick={() => { if (!String(window.getSelection()).trim()) session.sayAgain(s.trim(), 1); }}
               >
@@ -77,14 +77,14 @@ function Teacher({ item, session }: { item: TeacherItem; session: LessonSession 
           </button>
           <button type="button" onClick={() => session.requestSuggestions(item)}>💡 Como responder?</button>
         </ListenButtons>
-        {tr && !tr.hidden && <div className="traducao">{tr.text}</div>}
-        {item.sources && <div className="fontes">📚 com base em: {item.sources.join(", ")}</div>}
+        {tr && !tr.hidden && <div className="translation">{tr.text}</div>}
+        {item.sources && <div className="sources">📚 com base em: {item.sources.join(", ")}</div>}
         {item.timing && (
-          <div className="tempos" title="ouvir = Whisper · pensar = Llama até o 1º pedaço · frase = até a 1ª frase completa · voz = Kokoro">
+          <div className="timings" title="ouvir = Whisper · pensar = Llama até o 1º pedaço · frase = até a 1ª frase completa · voz = Kokoro">
             {item.timing}
           </div>
         )}
-        {item.prefetch && <div className="tempos">{item.prefetch}</div>}
+        {item.prefetch && <div className="timings">{item.prefetch}</div>}
       </div>
       {item.card && !item.card.hidden && <Suggestions card={item.card} session={session} />}
     </>
@@ -93,13 +93,13 @@ function Teacher({ item, session }: { item: TeacherItem; session: LessonSession 
 
 function Suggestions({ card, session }: { card: SuggestionCard; session: LessonSession }) {
   return (
-    <div className="sugestoes">
+    <div className="suggestions">
       <div className="label">💡 Como responder</div>
       {card.items.map((sg, i) => (
-        <div className="opcao" key={i}>
+        <div className="option" key={i}>
           <div className="en">{sg.english}</div>
           <div className="pt">{SUGGESTION_NAMES[i] ? SUGGESTION_NAMES[i] + " · " : ""}{sg.portuguese ?? ""}</div>
-          <div className="acoes">
+          <div className="actions">
             <button type="button" onClick={() => session.sayAgain(sg.english, 1)}>▶ Ouvir</button>
             <button type="button" onClick={() => session.sayAgain(sg.english, 0.7)}>🐢 Devagar</button>
             <button type="button" onClick={() => session.useSuggestion(sg.english)}>✍️ Usar</button>
@@ -141,10 +141,10 @@ function ReportCard({ r, session }: { r: LessonReport; session: LessonSession })
     r.words.length ? `${r.words.length} ${r.words.length === 1 ? "palavra nova" : "palavras novas"}` : "",
   ].filter(Boolean);
   return (
-    <div className="card relatorio">
+    <div className="card report">
       <div className="label">Resumo da aula</div>
-      <div className="numeros">{numbers.join(" · ")}</div>
-      {r.summary && <p className="resumo">{r.summary}</p>}
+      <div className="numbers">{numbers.join(" · ")}</div>
+      {r.summary && <p className="summary">{r.summary}</p>}
       {!!r.mistakes.length && (
         <>
           <h4>O que corrigimos</h4>
@@ -165,9 +165,9 @@ function ReportCard({ r, session }: { r: LessonReport; session: LessonSession })
         <>
           <h4>Para repetir em voz alta</h4>
           {r.review.map((sentence, i) => (
-            <div className="rever" key={i}>
+            <div className="to-review" key={i}>
               <span>{sentence}</span>
-              <span className="acoes">
+              <span className="actions">
                 <button type="button" onClick={() => session.sayAgain(sentence, 1)}>▶ Ouvir</button>
                 <button type="button" onClick={() => session.sayAgain(sentence, 0.7)}>🐢 Devagar</button>
               </span>
@@ -205,8 +205,8 @@ export function Message({ item, session }: { item: Item; session: LessonSession 
     case "error":
       return <div className="error">{item.text}</div>;
     case "divider":
-      return <div className="divisor">{item.text}</div>;
+      return <div className="divider">{item.text}</div>;
     case "timing":
-      return <div className="tempos">{item.text}</div>;
+      return <div className="timings">{item.text}</div>;
   }
 }

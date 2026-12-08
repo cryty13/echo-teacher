@@ -81,15 +81,15 @@ export function LessonPage() {
   return (
     <div className="lesson">
       <header>
-        <h1><span className="marca" aria-hidden="true"><i /><i /><i /><i /><i /></span>Professor de inglês</h1>
-        <select id="modo" title="Tipo de aula" aria-label="Tipo de aula" value={s.mode} onChange={(e) => s.setMode(e.target.value)}>
+        <h1><span className="brand" aria-hidden="true"><i /><i /><i /><i /><i /></span>Professor de inglês</h1>
+        <select id="mode" title="Tipo de aula" aria-label="Tipo de aula" value={s.mode} onChange={(e) => s.setMode(e.target.value)}>
           {s.modes.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
         </select>
-        <span className="espaco" />
-        <span className="quebra" aria-hidden="true" />
-        <a className="topo-link" href="/dialogue" title="Escolha um tema e ouça duas pessoas conversando">🎧 Diálogos</a>
+        <span className="spacer" />
+        <span className="break" aria-hidden="true" />
+        <a className="top-link" href="/dialogue" title="Escolha um tema e ouça duas pessoas conversando">🎧 Diálogos</a>
         {s.dueReviews > 0 && (
-          <button className="sec revisar" type="button" title="Erros e palavras das aulas passadas que estão na hora de rever" onClick={() => setReviewOpen("due")}>
+          <button className="sec review-btn" type="button" title="Erros e palavras das aulas passadas que estão na hora de rever" onClick={() => setReviewOpen("due")}>
             🔁 Revisar ({s.dueReviews})
           </button>
         )}
@@ -106,12 +106,12 @@ export function LessonPage() {
       </main>
 
       <footer>
-        <div className="doca">
+        <div className="dock">
           <div id="status" role="status">{s.status}</div>
-          <div className="doca-linha">
+          <div className="dock-row">
             <form id="form" autoComplete="off" onSubmit={submit}>
               <input ref={input} placeholder="Escreva em inglês…" aria-label="Sua mensagem" value={s.draft} onChange={(e) => s.setDraft(e.target.value)} />
-              <button className="enviar" type="submit">Enviar</button>
+              <button className="send" type="submit">Enviar</button>
             </form>
             <button
               id="mic" ref={mic} type="button" disabled={s.micDisabled} className={s.recording ? "rec" : ""}
@@ -126,9 +126,9 @@ export function LessonPage() {
               <span className="sr">Segure e fale</span>
             </button>
           </div>
-          <div className="doca-acoes">
+          <div className="dock-actions">
             <button
-              id="maos" className={"sec" + (s.handsFree ? " active" : "")} type="button" disabled={!s.connected}
+              id="handsfree" className={"sec" + (s.handsFree ? " active" : "")} type="button" disabled={!s.connected}
               title="O microfone fica aberto: fale quando quiser e faça uma pausa para enviar"
               onClick={() => s.toggleHandsFree()}
             >
@@ -148,14 +148,14 @@ export function LessonPage() {
                 {s.ending ? "Fechando…" : "Encerrar aula"}
               </button>
             )}
-            <span className="espaco" />
-            <span className="atalho">segure <kbd>espaço</kbd> para falar</span>
-            <details id="ajustes" ref={settings}>
+            <span className="spacer" />
+            <span className="shortcut">segure <kbd>espaço</kbd> para falar</span>
+            <details id="settings" ref={settings}>
               <summary className="chip">Ajustes</summary>
-              <div className="ajustes-painel">
-                <div className="ajuste">
+              <div className="settings-panel">
+                <div className="setting">
                   <h4><label htmlFor="speed" style={{ display: "inline", padding: 0 }}>Velocidade da voz</label></h4>
-                  <div className="linha-vel">
+                  <div className="speed-row">
                     <input
                       id="speed" type="range" min="0.6" max="1.2" step="0.05" value={s.speed}
                       onChange={(e) => s.previewSpeed(parseFloat(e.target.value))}
@@ -165,7 +165,7 @@ export function LessonPage() {
                     <span id="speedVal">{speedLabel(s.speed)}</span>
                   </div>
                 </div>
-                <div className="ajuste">
+                <div className="setting">
                   <h4><label htmlFor="level" style={{ display: "inline", padding: 0 }}>Nível do inglês do professor</label></h4>
                   <select id="level" value={s.level} onChange={(e) => s.setLevel(e.target.value)}>
                     <option value="">Do meu perfil (Meus estudos)</option>
@@ -175,19 +175,19 @@ export function LessonPage() {
                   </select>
                 </div>
                 {s.models && (
-                  <div className="ajuste">
+                  <div className="setting">
                     <h4><label htmlFor="model" style={{ display: "inline", padding: 0 }}>Modelo da conversa · {s.models.provider}</label></h4>
                     <select id="model" value={s.models.current} onChange={(e) => void s.setModel(e.target.value)}>
                       {s.models.models.map((m) => <option key={m}>{m}</option>)}
                     </select>
-                    {s.models.remote && <p className="aviso">O texto das suas falas é enviado para {s.models.provider}. O áudio fica no seu computador.</p>}
+                    {s.models.remote && <p className="notice">O texto das suas falas é enviado para {s.models.provider}. O áudio fica no seu computador.</p>}
                   </div>
                 )}
-                <div className="ajuste">
+                <div className="setting">
                   <h4>Microfone</h4>
                   <label><input type="checkbox" checked={s.headphones} onChange={(e) => s.setHeadphones(e.target.checked)} /> Estou de fones (posso interromper o professor)</label>
                 </div>
-                <div className="ajuste" title="Cada coisa ligada é mais um pedido ao Ollama por fala">
+                <div className="setting" title="Cada coisa ligada é mais um pedido ao Ollama por fala">
                   <h4>⚡ O que roda em cada fala</h4>
                   <label title="Cartão de correção (uma análise a mais por fala)">
                     <input type="checkbox" checked={s.corrections} onChange={(e) => s.setToggles({ corrections: e.target.checked })} /> Correções
@@ -199,11 +199,11 @@ export function LessonPage() {
                     <input type="checkbox" checked={s.prefetch} disabled={!s.prefetchAvailable} onChange={(e) => s.setToggles({ prefetch: e.target.checked })} /> Adiantar tradução e sugestões
                   </label>
                   <p>Desligar deixa a resposta mais rápida: ela roda sozinha no Ollama.</p>
-                  <button className="chip" id="rapido" type="button" onClick={() => s.setToggles({ corrections: false, aiFilter: false, prefetch: false })}>
+                  <button className="chip" id="fast" type="button" onClick={() => s.setToggles({ corrections: false, aiFilter: false, prefetch: false })}>
                     Modo rápido: desligar as três
                   </button>
                 </div>
-                <div className="ajuste">
+                <div className="setting">
                   <h4>Voz do professor</h4>
                   <span id="voice">{s.voiceName}</span>
                 </div>
@@ -220,7 +220,7 @@ export function LessonPage() {
 
       {!s.started && (
         <div id="start">
-          <div className="onda" aria-hidden="true">
+          <div className="wave" aria-hidden="true">
             {[22, 44, 56, 36, 18].map((h, i) => <i key={i} style={{ height: h }} />)}
           </div>
           <h2>Pronto para conversar?</h2>

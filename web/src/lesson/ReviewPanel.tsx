@@ -48,11 +48,11 @@ export function ReviewPanel({ session, early, onClose }: { session: LessonSessio
   const listen = (text: string, speed: number) => session.sayAgain(text, speed);
 
   return (
-    <div className="revisao-fundo" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <div className="revisao" role="dialog" aria-label="Revisão">
-        <div className="topo">
+    <div className="review-backdrop" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      <div className="review" role="dialog" aria-label="Revisão">
+        <div className="top">
           <span>🔁 Revisão{items && !finished ? ` · ${index + 1} de ${items.length}` : ""}</span>
-          <button className="fechar" type="button" onClick={onClose}>Fechar</button>
+          <button className="close" type="button" onClick={onClose}>Fechar</button>
         </div>
         {error && <div className="error">{error}</div>}
         {!items && !error && <div className="hint">Carregando…</div>}
@@ -61,33 +61,33 @@ export function ReviewPanel({ session, early, onClose }: { session: LessonSessio
           <>
             {item.kind === "mistake" ? (
               <>
-                <div className="pergunta">Você disse assim. Como é o certo?</div>
-                <div className="frente errada">{item.front}</div>
+                <div className="question">Você disse assim. Como é o certo?</div>
+                <div className="front wrong">{item.front}</div>
               </>
             ) : (
               <>
-                <div className="pergunta">Como se diz em inglês?</div>
-                <div className="frente">{item.front}</div>
+                <div className="question">Como se diz em inglês?</div>
+                <div className="front">{item.front}</div>
               </>
             )}
 
             {!shown ? (
               <>
                 <div className="hint">Fale a resposta em voz alta e depois confira.</div>
-                <div className="botoes"><button className="pri" type="button" onClick={() => setShown(true)}>Mostrar resposta</button></div>
+                <div className="buttons"><button className="primary" type="button" onClick={() => setShown(true)}>Mostrar resposta</button></div>
               </>
             ) : (
               <>
-                <div className="verso">{item.back}</div>
-                {item.sentence && <div className="frase">{item.sentence}</div>}
+                <div className="back">{item.back}</div>
+                {item.sentence && <div className="phrase">{item.sentence}</div>}
                 {item.detail && <div className="expl">{item.detail}</div>}
-                <div className="acoes">
+                <div className="actions">
                   <button type="button" onClick={() => listen(item.sentence || item.back, 1)}>▶ Ouvir</button>
                   <button type="button" onClick={() => listen(item.sentence || item.back, 0.7)}>🐢 Devagar</button>
                 </div>
-                <div className="botoes">
-                  <button className="errei" type="button" onClick={() => void grade(false)}>Errei</button>
-                  <button className="lembrei" type="button" onClick={() => void grade(true)}>Lembrei</button>
+                <div className="buttons">
+                  <button className="missed" type="button" onClick={() => void grade(false)}>Errei</button>
+                  <button className="remembered" type="button" onClick={() => void grade(true)}>Lembrei</button>
                 </div>
               </>
             )}
@@ -97,9 +97,9 @@ export function ReviewPanel({ session, early, onClose }: { session: LessonSessio
 
         {finished && (
           <>
-            <div className="frente">{items.length ? "Revisão feita!" : "Nada para revisar agora."}</div>
+            <div className="front">{items.length ? "Revisão feita!" : "Nada para revisar agora."}</div>
             {items.length > 0 && <div className="hint">Você lembrou de {right} de {items.length}. O que errou volta amanhã; o resto, com intervalos cada vez maiores.</div>}
-            <div className="botoes"><button className="pri" type="button" onClick={onClose}>Voltar para a aula</button></div>
+            <div className="buttons"><button className="primary" type="button" onClick={onClose}>Voltar para a aula</button></div>
           </>
         )}
       </div>

@@ -17,7 +17,7 @@ export function SelectionTranslate() {
       setTimeout(() => {
         const s = window.getSelection();
         const text = String(s ?? "").trim();
-        const bubble = s?.anchorNode?.parentElement?.closest(".msg.prof, .correcao, .card");
+        const bubble = s?.anchorNode?.parentElement?.closest(".msg.prof, .correction, .card");
         if (!s || !text || text.length > 80 || !bubble || !s.rangeCount) { hide(); return; }
         const r = s.getRangeAt(0).getBoundingClientRect();
         setResult(null);
@@ -46,10 +46,10 @@ export function SelectionTranslate() {
   };
 
   if (!result) {
-    return <button id="traduzirBtn" type="button" style={pos} onClick={() => void translate()}>🇧🇷 Traduzir</button>;
+    return <button id="translateBtn" type="button" style={pos} onClick={() => void translate()}>🇧🇷 Traduzir</button>;
   }
   return (
-    <div id="traducao" style={pos}>
+    <div id="translation" style={pos}>
       {"loading" in result ? "Traduzindo…" : "error" in result ? "✗ " + result.error : (
         <>
           {result.text} → <b>{result.translation}</b>

@@ -14,21 +14,21 @@ import (
 	"github.com/cryty13/echo-teacher/internal/memory"
 )
 
-// Runs only when PROFESSOR_TEST_PG points at a Postgres, for example:
+// Runs only when ECHO_TEST_PG points at a Postgres, for example:
 //
-//	PROFESSOR_TEST_PG=postgres://postgres@127.0.0.1:5432/postgres go test ./internal/memory/postgres
+//	ECHO_TEST_PG=postgres://postgres@127.0.0.1:5432/postgres go test ./internal/memory/postgres
 //
 // Each test gets a fresh database, dropped at the end.
 func testStore(t *testing.T) *Store {
 	t.Helper()
-	dsn := os.Getenv("PROFESSOR_TEST_PG")
+	dsn := os.Getenv("ECHO_TEST_PG")
 	if dsn == "" {
-		t.Skip("PROFESSOR_TEST_PG is empty: skipping the Postgres tests")
+		t.Skip("ECHO_TEST_PG is empty: skipping the Postgres tests")
 	}
 	ctx := context.Background()
 	admin, err := pgx.Connect(ctx, dsn)
 	if err != nil {
-		t.Fatalf("PROFESSOR_TEST_PG: %v", err)
+		t.Fatalf("ECHO_TEST_PG: %v", err)
 	}
 	name := fmt.Sprintf("test_memory_%d_%d", time.Now().UnixNano(), rand.IntN(1000))
 	if _, err := admin.Exec(ctx, "CREATE DATABASE "+name); err != nil {

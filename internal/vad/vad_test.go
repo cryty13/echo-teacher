@@ -26,11 +26,11 @@ func TestJoin(t *testing.T) {
 
 // Test with the real model:
 //
-//	PROFESSOR_MODELOS=/path/to/models PROFESSOR_WAV_EN=speech.wav go test ./internal/vad/
+//	ECHO_MODELS=/path/to/models ECHO_WAV_EN=speech.wav go test ./internal/vad/
 func TestRealSilero(t *testing.T) {
-	root, wavPath := os.Getenv("PROFESSOR_MODELOS"), os.Getenv("PROFESSOR_WAV_EN")
+	root, wavPath := os.Getenv("ECHO_MODELS"), os.Getenv("ECHO_WAV_EN")
 	if root == "" || wavPath == "" {
-		t.Skip("defina PROFESSOR_MODELOS e PROFESSOR_WAV_EN para testar com o modelo de verdade")
+		t.Skip("defina ECHO_MODELS e ECHO_WAV_EN para testar com o modelo de verdade")
 	}
 	f, err := New(Options{Model: filepath.Join(root, "vad", "silero_vad.onnx")})
 	if err != nil {
@@ -70,9 +70,9 @@ func TestRealSilero(t *testing.T) {
 }
 
 func TestRealStream(t *testing.T) {
-	root, wavPath := os.Getenv("PROFESSOR_MODELOS"), os.Getenv("PROFESSOR_WAV_EN")
+	root, wavPath := os.Getenv("ECHO_MODELS"), os.Getenv("ECHO_WAV_EN")
 	if root == "" || wavPath == "" {
-		t.Skip("defina PROFESSOR_MODELOS e PROFESSOR_WAV_EN")
+		t.Skip("defina ECHO_MODELS e ECHO_WAV_EN")
 	}
 	f, err := New(Options{Model: filepath.Join(root, "vad", "silero_vad.onnx")})
 	if err != nil {

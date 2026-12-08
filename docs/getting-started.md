@@ -1,56 +1,64 @@
-# Como rodar
+# Getting started
 
-## Pré-requisitos
+## Requirements
 
-- Mac com Apple Silicon (M1/M2/M3/M4), de preferência com 16 GB de RAM
+**macOS**
+
+- Mac with Apple Silicon (M1 or newer), ideally with 16 GB of RAM
 - [Homebrew](https://brew.sh)
-- Ferramentas de linha de comando da Apple (`xcode-select --install`): o Go usa o compilador C para ligar as bibliotecas de voz
-- [Ollama](https://ollama.com/download) instalado e aberto (ícone da lhama na barra de menu)
+- Apple command line tools (`xcode-select --install`): Go uses the C compiler to link the voice libraries
+- [Ollama](https://ollama.com/download) installed and open (llama icon in the menu bar)
 
-## Instalar (uma vez)
+**Linux**
+
+- Go 1.25+, a C compiler (`build-essential`), [Ollama](https://ollama.com/download)
+- for terminal mode: `sox` and one of `paplay`, `aplay` or `play`
+- `make install` is macOS only. On Linux run `ollama pull llama3.1:8b`, `ollama pull nomic-embed-text` and `make models`, and set `OLLAMA_NUM_PARALLEL=3` on the Ollama service.
+
+## Install (once, macOS)
 
 ```bash
 cd echo-teacher
 make install
 ```
 
-O script instala o Go e o sox, baixa o `llama3.1:8b`, roda `go mod tidy` (que traz o sherpa-onnx e o espeak-ng já compilados para o Mac), baixa os modelos de fala para `modelos/` e roda os testes. Os modelos são baixados **pelo próprio programa em Go**, só na primeira vez:
+The script installs Go and sox, pulls `llama3.1:8b` and `nomic-embed-text`, downloads the Go dependencies (which bring sherpa-onnx and espeak-ng prebuilt), downloads the speech models into `modelos/` and runs the tests. The models are downloaded **by the Go program itself**, only the first time:
 
-| Modelo | Pasta | Tamanho |
+| Model | Folder | Size |
 |---|---|---|
-| Whisper small (int8) | `modelos/whisper-small/` | ~640 MB para baixar |
-| Kokoro 1.0 multilíngue | `modelos/kokoro/` | ~350 MB |
+| Whisper small (int8) | `modelos/whisper-small/` | ~640 MB to download |
+| Kokoro 1.0 multilingual | `modelos/kokoro/` | ~350 MB |
 
-Se faltar algum modelo, o `make run` também baixa sozinho.
+If a model is missing, `make run` downloads it too.
 
-## Iniciar
+## Run
 
 ```bash
-make run      # navegador (abre sozinho em http://localhost:8080)
-make terminal     # terminal (Enter para falar)
+make run
+make terminal
 ```
 
-É um programa só: `make run` é o mesmo que `go run ./cmd/echo-teacher`. Ele carrega o Whisper e o Kokoro na memória (alguns segundos) e abre o navegador. Para passar flags: `make run ARGS="-voice bf_emma"`.
+`make run` opens the browser at http://localhost:8080; `make terminal` is the same teacher in the terminal (Enter to speak). It is a single program: it loads Whisper and Kokoro into memory (a few seconds) and opens the browser. To pass flags: `make run ARGS="-voice bf_emma"`.
 
-Antes de abrir, o `make run` roda `scripts/ollama-paralelo.sh`, que deixa o Ollama atender **3 pedidos ao mesmo tempo** (`OLLAMA_NUM_PARALLEL=3`, com o contexto em `q8_0` para gastar metade da memória). Ele só reinicia o app do Ollama se a configuração mudou (por exemplo, depois de reiniciar o Mac, já que o `launchctl` esquece). Para voltar à fila de antes: `make run OLLAMA_PARALELO=1`. Só configurar: `make ollama`.
+Before starting, `make run` runs `scripts/ollama-parallel.sh`, which lets Ollama serve **3 requests at the same time** (`OLLAMA_NUM_PARALLEL=3`, with the context in `q8_0` to use half the memory). It only restarts the Ollama app if the setting changed (for example, after a reboot, since `launchctl` forgets). To go back to the queue: `make run OLLAMA_PARALLEL=1`. To only configure: `make ollama`.
 
-## O banco (Postgres + pgvector no Docker)
+## The database (Postgres + pgvector in Docker)
 
-Os seus estudos ficam num **Postgres com a extensão pgvector**: perfil, materiais, trechos, vetores e a calibração da busca. A busca por similaridade roda dentro do banco, com um índice HNSW. **Só o banco roda no Docker**; o professor e o Ollama rodam direto no Mac.
+Your studies live in a **Postgres with the pgvector extension**: profile, materials, passages, vectors, the search calibration and the memory between lessons. The similarity search runs inside the database, with an HNSW index. **Only the database runs in Docker**; the teacher and Ollama run directly on your machine.
 
-Precisa do [Docker Desktop](https://www.docker.com/products/docker-desktop/) aberto. O `make run` sobe o banco sozinho antes de abrir o professor.
+It needs [Docker Desktop](https://www.docker.com/products/docker-desktop/) open. `make run` starts the database before opening the teacher.
 
-| Peça | Onde | Por quê |
+| Part | Where | Why |
 |---|---|---|
-| Professor (Go: Whisper, Kokoro, VAD, servidor) | **direto no Mac** | dentro do Docker ficou bem mais lento: a máquina virtual do Docker tem menos CPU e não usa as instruções rápidas do chip M |
-| Ollama | **direto no Mac** | o Docker no Mac não enxerga a GPU (Metal) |
-| Postgres 17 + pgvector | contêiner `db` (imagem `pgvector/pgvector`) | perfil, materiais, trechos e vetores, com busca HNSW |
+| Teacher (Go: Whisper, Kokoro, VAD, server) | **directly on your machine** | inside Docker on a Mac it was much slower: Docker's virtual machine has less CPU and does not use the fast instructions of the M chips |
+| Ollama | **directly on your machine** | Docker on a Mac cannot see the GPU (Metal) |
+| Postgres 17 + pgvector | `db` container (image `pgvector/pgvector`) | profile, materials, passages, vectors and lessons |
 
-Detalhes:
+Details:
 
-- **Comandos:** `make db` sobe só o banco e `make db-stop` para. Os dados ficam no volume `banco` e não se perdem ao parar.
-- **Endereço:** `localhost:5433` (usuário, senha e banco: `professor`), para abrir no psql ou no DBeaver. Só o próprio Mac acessa. A porta é 5433 para não brigar com um Postgres que você já tenha na 5432.
-- **Senha:** para trocar, crie um `.env` com `POSTGRES_PASSWORD=...` antes da primeira subida e rode com `make run POSTGRES_PASSWORD=...`.
-- **Primeira vez com banco:** se existir `dados/conhecimento.json`, ele é **importado** para o Postgres (perfil, materiais, vetores e calibração) e vira `conhecimento.json.importado`.
-- **Sem banco:** `make run-nodb` roda o professor com o arquivo `dados/conhecimento.json`, sem Docker nenhum. A flag `-db` (ou a variável `DATABASE_URL`) é o que liga o Postgres.
-- **O `Dockerfile`** (o professor inteiro numa imagem) ficou guardado para quando o professor for para um **servidor Linux**, onde não há essa perda. Hoje ele não é usado.
+- **Commands:** `make db` only starts the database and `make db-stop` stops it. The data stays in the `banco` volume and is not lost when it stops.
+- **Address:** `localhost:5433` (user, password and database: `professor`), to open in psql or DBeaver. Only your own machine can reach it. The port is 5433 so it does not clash with a Postgres you already have on 5432.
+- **Password:** to change it, create a `.env` with `POSTGRES_PASSWORD=...` before the first start and run with `make run POSTGRES_PASSWORD=...`.
+- **First time with a database:** if `dados/conhecimento.json` exists, it is **imported** into Postgres (profile, materials, vectors and calibration) and renamed to `conhecimento.json.importado`.
+- **No database:** `make run-nodb` runs the teacher with the files `dados/conhecimento.json` and `dados/memory.json`, with no Docker at all. The `-db` flag (or the `DATABASE_URL` variable) is what turns Postgres on.
+- **The `Dockerfile`** (the whole teacher in one image) is kept for when the teacher goes to a **Linux server**, where that slowdown does not exist. It is not used today.

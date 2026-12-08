@@ -14,9 +14,9 @@ import (
 )
 
 // The store tests always run on JSON, and on Postgres when the variable
-// PROFESSOR_TEST_PG exists, for example:
+// ECHO_TEST_PG exists, for example:
 //
-//	PROFESSOR_TEST_PG=postgres://postgres@127.0.0.1:5432/postgres go test ./internal/knowledge
+//	ECHO_TEST_PG=postgres://postgres@127.0.0.1:5432/postgres go test ./internal/knowledge
 //
 // Each test gets a new database (created and dropped at the end). Postgres needs
 // the pgvector extension (the pgvector/pgvector image has it).
@@ -36,9 +36,9 @@ func factories(t *testing.T) []factory {
 			return a
 		}
 	}}}
-	dsn := os.Getenv("PROFESSOR_TEST_PG")
+	dsn := os.Getenv("ECHO_TEST_PG")
 	if dsn == "" {
-		t.Log("PROFESSOR_TEST_PG vazio: pulando os testes no Postgres")
+		t.Log("ECHO_TEST_PG vazio: pulando os testes no Postgres")
 		return out
 	}
 	return append(out, factory{"postgres", func(t *testing.T) func() Store {
@@ -61,7 +61,7 @@ func testDatabase(t *testing.T, dsn string) string {
 	ctx := context.Background()
 	admin, err := pgx.Connect(ctx, dsn)
 	if err != nil {
-		t.Fatalf("PROFESSOR_TEST_PG: %v", err)
+		t.Fatalf("ECHO_TEST_PG: %v", err)
 	}
 	name := fmt.Sprintf("teste_professor_%d_%d", time.Now().UnixNano(), rand.IntN(1000))
 	if _, err := admin.Exec(ctx, "CREATE DATABASE "+name); err != nil {

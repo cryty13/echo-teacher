@@ -12,13 +12,13 @@ import (
 
 // Test with the real model:
 //
-//	PROFESSOR_MODELOS=/path/to/models PROFESSOR_WHISPER=tiny PROFESSOR_WAV_EN=speech.wav go test ./internal/stt/
+//	ECHO_MODELS=/path/to/models ECHO_WHISPER=tiny ECHO_WAV_EN=speech.wav go test ./internal/stt/
 func TestWhisperTranscribes(t *testing.T) {
-	root, wavPath := os.Getenv("PROFESSOR_MODELOS"), os.Getenv("PROFESSOR_WAV_EN")
+	root, wavPath := os.Getenv("ECHO_MODELS"), os.Getenv("ECHO_WAV_EN")
 	if root == "" || wavPath == "" {
-		t.Skip("defina PROFESSOR_MODELOS e PROFESSOR_WAV_EN para testar com o modelo de verdade")
+		t.Skip("defina ECHO_MODELS e ECHO_WAV_EN para testar com o modelo de verdade")
 	}
-	size := os.Getenv("PROFESSOR_WHISPER")
+	size := os.Getenv("ECHO_WHISPER")
 	if size == "" {
 		size = "small"
 	}
@@ -70,11 +70,11 @@ func TestTidy(t *testing.T) {
 	}
 }
 
-// PROFESSOR_STREAMING=/model/folder PROFESSOR_WAV_EN=speech.wav go test ./internal/stt/
+// ECHO_STREAMING=/model/folder ECHO_WAV_EN=speech.wav go test ./internal/stt/
 func TestRealStreaming(t *testing.T) {
-	dir, wavPath := os.Getenv("PROFESSOR_STREAMING"), os.Getenv("PROFESSOR_WAV_EN")
+	dir, wavPath := os.Getenv("ECHO_STREAMING"), os.Getenv("ECHO_WAV_EN")
 	if dir == "" || wavPath == "" {
-		t.Skip("defina PROFESSOR_STREAMING e PROFESSOR_WAV_EN")
+		t.Skip("defina ECHO_STREAMING e ECHO_WAV_EN")
 	}
 	s, err := NewStreaming(dir, 2, "")
 	if err != nil {

@@ -41,7 +41,7 @@ de linguagem roda no Ollama.
 
 Requisitos: macOS com Apple Silicon (16 GB de RAM recomendados),
 [Homebrew](https://brew.sh), [Ollama](https://ollama.com/download) aberto e
-Docker para o banco. O suporte a Linux está em andamento.
+Docker para o banco. Também roda no Linux; veja [Como rodar](docs/getting-started.md).
 
 ```sh
 git clone https://github.com/cryty13/echo-teacher.git

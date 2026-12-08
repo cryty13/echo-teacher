@@ -1,19 +1,19 @@
-# Quanto tempo cada etapa leva
+# How long each stage takes
 
-Embaixo de cada resposta aparece uma linha assim:
+Under each answer there is a line like this (the page is in Portuguese):
 
 ```
 ⏱ ouvir 0,8 s · pensar 1,2 s · frase 0,3 s · voz 0,4 s · você ouviu em 2,9 s
 ```
 
-| Medida | O que é |
+| Measure | What it is |
 |---|---|
-| **ouvir** | do fim da sua fala até o Whisper devolver o texto |
-| **pensar** | do texto até o primeiro pedaço da resposta do Llama |
-| **frase** | do primeiro pedaço até a primeira frase completa (é quando a voz começa) |
-| **voz** | quanto o Kokoro levou para gerar o áudio da primeira frase |
-| **você ouviu em** | do momento em que você soltou o botão até o som começar (medido no navegador; é o que você sente) |
+| **ouvir** (listen) | from the end of your speech until Whisper returns the text |
+| **pensar** (think) | from the text until the first chunk of the LLM's answer |
+| **frase** (sentence) | from the first chunk until the first complete sentence (that is when the voice starts) |
+| **voz** (voice) | how long Kokoro took to generate the audio of the first sentence |
+| **você ouviu em** (you heard it in) | from the moment you released the button until the sound started (measured in the browser; it is what you feel) |
 
-O mesmo resumo aparece no terminal (`⏱ ...`) e no log do servidor. É com esses números que se decide o que otimizar: se o "ouvir" for alto, Whisper menor ou `-provider coreml`; se o "pensar" for alto, LLM menor; se a "frase" for alta, começar a falar na vírgula.
+The same summary shows up in the terminal (`⏱ ...`) and in the server log. These numbers decide what to optimise: if "ouvir" is high, a smaller Whisper or `-provider coreml`; if "pensar" is high, a smaller LLM; if "frase" is high, start speaking at the comma (`-early-voice`).
 
-Ao iniciar, o professor já **carrega o Llama na memória** (em paralelo com o Whisper e o Kokoro), para a primeira resposta não esperar.
+On start, the teacher already **loads the LLM into memory** (in parallel with Whisper and Kokoro), so the first answer does not wait.

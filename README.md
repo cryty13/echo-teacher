@@ -44,7 +44,8 @@ in Ollama.
 
 Requirements: macOS on Apple Silicon (16 GB RAM recommended),
 [Homebrew](https://brew.sh), [Ollama](https://ollama.com/download) running,
-and Docker for the database. Linux support is in progress.
+and Docker for the database. It also runs on Linux; see
+[Getting started](docs/getting-started.md) for the manual setup.
 
 ```sh
 git clone https://github.com/cryty13/echo-teacher.git

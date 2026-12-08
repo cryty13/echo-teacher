@@ -1,11 +1,11 @@
-# Só o banco roda no Docker: Postgres com a extensão pgvector.
-# O professor roda direto no Mac (make run), assim como o Ollama.
+# Only the database runs in Docker: Postgres with the pgvector extension.
+# The teacher runs directly on your machine (make run), and so does Ollama.
 #
-#   make db         sobe o banco (o make run já faz isso sozinho)
-#   make db-stop   para o banco (os dados ficam no volume "banco")
+#   make db        starts the database (make run already does it)
+#   make db-stop   stops the database (the data stays in the "banco" volume)
 #
-# Senha: crie um arquivo .env com POSTGRES_PASSWORD=... antes da primeira
-# subida (opcional para uso local; o banco só aceita conexões do próprio Mac).
+# Password: create a .env file with POSTGRES_PASSWORD=... before the first
+# start (optional for local use; the database only accepts connections from this machine).
 
 services:
   db:
@@ -18,7 +18,7 @@ services:
     volumes:
       - banco:/var/lib/postgresql/data
     ports:
-      # localhost:5433 (5433 para não brigar com um Postgres que você já tenha na 5432)
+      # localhost:5433 (5433 so it does not clash with a Postgres you already have on 5432)
       - "127.0.0.1:5433:5432"
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U professor -d professor"]

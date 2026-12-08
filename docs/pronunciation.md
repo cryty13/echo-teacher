@@ -1,13 +1,13 @@
-# Como a correção de pronúncia funciona
+# How pronunciation correction works
 
-O Whisper **não avalia som**; ele adivinha a palavra mais provável. Por isso usamos dois sinais (pacote `internal/pronunciation`):
+Whisper **does not grade sound**; it guesses the most likely word. So we use two signals (package `internal/pronunciation`):
 
-1. **Comparação com a frase-alvo** (treino). O Go alinha palavra por palavra o que você deveria dizer com o que o Whisper entendeu, usando distância de edição (Levenshtein) por palavra:
-   - **troca**: `thought` → ouviu `taught`;
-   - **faltou**: `yesterday` não foi ouvida;
-   - palavras a mais são ignoradas.
+1. **Comparison with the target sentence** (drill). Go aligns, word by word, what you should have said with what Whisper understood, using edit distance (Levenshtein) per word:
+   - **swap**: `thought` → heard `taught`;
+   - **missing**: `yesterday` was not heard;
+   - extra words are ignored.
 
-   No treino o idioma é forçado para inglês, porque queremos saber o que um "ouvido inglês" entendeu.
-2. **Confiança por palavra** (desligada por enquanto). O código está pronto para marcar como **suspeita** a palavra ouvida com confiança abaixo do `-threshold`, mas o Whisper do sherpa-onnx não informa essa confiança (o faster-whisper em Python informava). Hoje toda palavra vem com confiança 1, então as suspeitas não aparecem. Para voltar a ter, o caminho é o whisper.cpp, que expõe a probabilidade de cada token.
+   In the drill the language is forced to English, because we want to know what an "English ear" understood.
+2. **Per-word confidence** (off for now). The code is ready to flag as **suspicious** a word heard with confidence below `-threshold`, but the sherpa-onnx Whisper does not report that confidence. Today every word comes with confidence 1, so no suspicious words show up. The way to get it back is whisper.cpp, which exposes the probability of each token.
 
-**Limitação:** como o Whisper usa o contexto, às vezes ele acerta a palavra mesmo com a pronúncia torta. Para avaliar som por som, veja os [próximos passos](roadmap.md).
+**Limitation:** because Whisper uses context, it sometimes gets the word right even when the pronunciation is off. For sound-by-sound grading, see the [roadmap](roadmap.md).

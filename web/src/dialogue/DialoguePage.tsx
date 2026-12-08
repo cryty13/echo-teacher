@@ -56,10 +56,10 @@ export function DialoguePage() {
 
       <main>
         {s.stage === "setup" ? (
-          <section id="inicio">
+          <section id="intro">
             <h2>Escolha um tema e só escute</h2>
             <p>Duas pessoas encenam uma conversa em inglês sobre o tema, cada uma com a sua voz. Você acompanha o texto, ouve de novo o que quiser, mais devagar, e vê a tradução de qualquer fala.</p>
-            <label className="campo">Tema (pode ser em português)
+            <label className="field">Tema (pode ser em português)
               <input
                 ref={topicInput} type="text" autoComplete="off" value={topic}
                 placeholder="ex.: entrevista de emprego de TI para desenvolvedor backend"
@@ -72,13 +72,13 @@ export function DialoguePage() {
                 <button key={ex} type="button" onClick={() => { setTopic(ex); topicInput.current?.focus(); }}>{ex}</button>
               ))}
             </div>
-            <div className="linha">
-              <label className="campo">Nível
+            <div className="row">
+              <label className="field">Nível
                 <select value={level} onChange={(e) => setLevel(e.target.value)}>
                   {LEVELS.map((l) => <option key={l.label} value={l.value}>{l.label}</option>)}
                 </select>
               </label>
-              <label className="campo">Tamanho
+              <label className="field">Tamanho
                 <select value={size} onChange={(e) => setSize(parseInt(e.target.value, 10))}>
                   <option value={8}>curto (8 falas)</option>
                   <option value={12}>médio (12 falas)</option>
@@ -86,16 +86,16 @@ export function DialoguePage() {
                 </select>
               </label>
             </div>
-            <div><button className="pri" type="button" disabled={!s.connected} onClick={create}>Criar diálogo</button></div>
+            <div><button className="primary" type="button" disabled={!s.connected} onClick={create}>Criar diálogo</button></div>
           </section>
         ) : (
-          <section id="palco" className={s.hideText ? "escondido" : ""}>
-            <div className="elenco">
-              <span className="tema">{s.topic}</span>
+          <section id="stage" className={s.hideText ? "hidden-text" : ""}>
+            <div className="cast">
+              <span className="topic">{s.topic}</span>
               {s.cast.map((p, i) => (
                 <span key={p.name}>
                   {i > 0 && " · "}
-                  <span className={"pessoa " + (i % 2 ? "b" : "a")}>{p.name}</span>{p.role ? " " + p.role : ""}
+                  <span className={"person " + (i % 2 ? "b" : "a")}>{p.name}</span>{p.role ? " " + p.role : ""}
                 </span>
               ))}
             </div>
@@ -108,12 +108,12 @@ export function DialoguePage() {
                   <div
                     key={i}
                     ref={isPlaying ? playing : i === count - 1 ? last : undefined}
-                    className={`fala ${s.sideOf(item.line.who)}${isPlaying ? " tocando" : ""}${item.revealed ? " revelada" : ""}`}
+                    className={`line ${s.sideOf(item.line.who)}${isPlaying ? " playing" : ""}${item.revealed ? " revealed" : ""}`}
                   >
-                    <div className="quem">{item.line.who}</div>
-                    <div className="texto" onClick={() => s.reveal(i)}>{item.line.text}</div>
-                    {tr && !tr.hidden && <div className="traducao">{tr.text}</div>}
-                    <div className="acoes">
+                    <div className="who">{item.line.who}</div>
+                    <div className="text" onClick={() => s.reveal(i)}>{item.line.text}</div>
+                    {tr && !tr.hidden && <div className="translation">{tr.text}</div>}
+                    <div className="actions">
                       <button type="button" onClick={() => s.playOne(i, 1)}>▶ Ouvir</button>
                       <button type="button" onClick={() => s.playOne(i, 0.7)}>🐢 Devagar</button>
                       <button type="button" disabled={item.translating} onClick={() => void s.translate(i)}>
@@ -123,16 +123,16 @@ export function DialoguePage() {
                   </div>
                 );
               })}
-              {s.writing && <div className="escrevendo">{s.writing}</div>}
-              {s.errors.map((e) => <div key={e.id} className="erro">{e.text}</div>)}
+              {s.writing && <div className="typing">{s.writing}</div>}
+              {s.errors.map((e) => <div key={e.id} className="mistake">{e.text}</div>)}
             </div>
           </section>
         )}
       </main>
 
       {s.stage === "playing" && (
-        <div className="controles">
-          <button className="pri" type="button" onClick={() => s.togglePlay()}>{s.paused ? "▶ Continuar" : "⏸ Pausar"}</button>
+        <div className="controls">
+          <button className="primary" type="button" onClick={() => s.togglePlay()}>{s.paused ? "▶ Continuar" : "⏸ Pausar"}</button>
           <button className="sec" type="button" onClick={() => s.fromStart()}>⏮ Do começo</button>
           <label>Velocidade{" "}
             <input type="range" min="0.6" max="1.2" step="0.05" value={s.speed} onChange={(e) => s.setSpeed(parseFloat(e.target.value))} />

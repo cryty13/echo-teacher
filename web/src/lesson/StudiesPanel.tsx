@@ -113,8 +113,8 @@ export function StudiesPanel({ onClose, onReview }: { onClose: () => void; onRev
   const materials = studies?.materials ?? [];
 
   return (
-    <aside id="painel">
-      <div className="painel-topo">
+    <aside id="panel">
+      <div className="panel-top">
         <h2>Meus estudos</h2>
         <button className="sec" type="button" onClick={onClose}>Fechar</button>
       </div>
@@ -124,24 +124,24 @@ export function StudiesPanel({ onClose, onReview }: { onClose: () => void; onRev
         <div>
           <h3>Sobre você</h3>
           <form autoComplete="off" onSubmit={(e) => void saveProfile(e)}>
-            <label htmlFor="tempo">Há quanto tempo estuda inglês?</label>
-            <input id="tempo" placeholder="ex.: 2 anos, desde 2023, 6 meses" value={profile.studyTime ?? ""} onChange={set("studyTime")} />
-            <label htmlFor="nivel">Seu nível</label>
-            <select id="nivel" value={profile.level ?? ""} onChange={set("level")}>
+            <label htmlFor="study-time">Há quanto tempo estuda inglês?</label>
+            <input id="study-time" placeholder="ex.: 2 anos, desde 2023, 6 meses" value={profile.studyTime ?? ""} onChange={set("studyTime")} />
+            <label htmlFor="profile-level">Seu nível</label>
+            <select id="profile-level" value={profile.level ?? ""} onChange={set("level")}>
               <option value="">Não sei</option>
               {["A1", "A2", "B1", "B2", "C1", "C2"].map((n) => <option key={n}>{n}</option>)}
             </select>
-            <label htmlFor="objetivo">Objetivo</label>
-            <input id="objetivo" placeholder="ex.: viajar, entrevistas de emprego, conversar no trabalho" value={profile.goal ?? ""} onChange={set("goal")} />
-            <label htmlFor="obs">Observações</label>
-            <textarea id="obs" placeholder="ex.: tenho dificuldade com o som do th e com phrasal verbs" value={profile.notes ?? ""} onChange={set("notes")} />
-            <div className="acoes"><button type="submit">Salvar</button><span className="ok">{saved}</span></div>
+            <label htmlFor="goal">Objetivo</label>
+            <input id="goal" placeholder="ex.: viajar, entrevistas de emprego, conversar no trabalho" value={profile.goal ?? ""} onChange={set("goal")} />
+            <label htmlFor="notes">Observações</label>
+            <textarea id="notes" placeholder="ex.: tenho dificuldade com o som do th e com phrasal verbs" value={profile.notes ?? ""} onChange={set("notes")} />
+            <div className="actions"><button type="submit">Salvar</button><span className="ok">{saved}</span></div>
           </form>
 
           <h3>Materiais que já estudei</h3>
           <div
-            id="soltar"
-            className={over ? "sobre" : ""}
+            id="dropzone"
+            className={over ? "drag-over" : ""}
             onClick={() => fileInput.current?.click()}
             onDragOver={(e) => { e.preventDefault(); setOver(true); }}
             onDragLeave={() => setOver(false)}
@@ -156,8 +156,8 @@ export function StudiesPanel({ onClose, onReview }: { onClose: () => void; onRev
           />
           <div>
             {uploads.map((u) => (
-              <div key={u.id} className={"envio" + (u.state === "done" ? " feito" : u.state === "failed" ? " falhou" : "")}>
-                <b>{u.name}</b><span className="etapa">{u.step}</span><span className="seg">{u.seconds} s</span>
+              <div key={u.id} className={"upload" + (u.state === "done" ? " done" : u.state === "failed" ? " failed" : "")}>
+                <b>{u.name}</b><span className="step">{u.step}</span><span className="secondary">{u.seconds} s</span>
               </div>
             ))}
           </div>

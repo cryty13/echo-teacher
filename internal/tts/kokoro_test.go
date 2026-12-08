@@ -9,12 +9,12 @@ import (
 	"github.com/cryty13/echo-teacher/internal/audio"
 )
 
-// Test with the real model: PROFESSOR_MODELOS=/path/to/models go test ./internal/tts/
+// Test with the real model: ECHO_MODELS=/path/to/models go test ./internal/tts/
 func realKokoro(t *testing.T) *Kokoro {
 	t.Helper()
-	root := os.Getenv("PROFESSOR_MODELOS")
+	root := os.Getenv("ECHO_MODELS")
 	if root == "" {
-		t.Skip("defina PROFESSOR_MODELOS para testar com o modelo de verdade")
+		t.Skip("defina ECHO_MODELS para testar com o modelo de verdade")
 	}
 	k, err := NewKokoro(KokoroOptions{Dir: filepath.Join(root, "kokoro"), VoiceEN: "af_heart", VoicePT: "pf_dora", Speed: 1, Threads: 2})
 	if err != nil {
@@ -48,7 +48,7 @@ func TestKokoroSpeaks(t *testing.T) {
 		if seg := float64(len(samples)) / float64(rate); seg < 0.3 {
 			t.Fatalf("%q: áudio curto demais (%.2fs)", c.text, seg)
 		}
-		if os.Getenv("SALVAR_AUDIO") != "" {
+		if os.Getenv("SAVE_AUDIO") != "" {
 			_ = os.WriteFile(filepath.Join(os.TempDir(), "kokoro-"+string(c.lang)+"-"+c.text[:4]+".wav"), wav, 0o644)
 		}
 	}

@@ -62,7 +62,7 @@ export function MemorySection({ onReview }: { onReview: () => void }) {
         <>
           <h3>Sobre você</h3>
           {facts.map((f) => (
-            <div className="fato" key={f.id}>
+            <div className="fact" key={f.id}>
               <span>{f.text}</span>
               <button type="button" onClick={() => void forget(f.id)}>esquecer</button>
             </div>
@@ -74,7 +74,7 @@ export function MemorySection({ onReview }: { onReview: () => void }) {
         <>
           <h3>Erros que mais se repetem (30 dias)</h3>
           {mistakes.map((e, i) => (
-            <div className="erro-repetido" key={i}>
+            <div className="repeated-mistake" key={i}>
               <del>{e.wrong}</del> → <ins>{e.right}</ins>
               {(e.count ?? 1) > 1 && <span className="meta"> · {e.count} vezes</span>}
             </div>
@@ -86,7 +86,7 @@ export function MemorySection({ onReview }: { onReview: () => void }) {
         <>
           <h3>Últimas aulas</h3>
           {lessons.map((l) => (
-            <div className="aula-passada" key={l.id}>
+            <div className="last-lesson" key={l.id}>
               <div className="meta">{day(l.endedAt)} · {l.turns} falas{l.mode && l.mode !== "conversa" ? " · " + l.mode : ""}</div>
               <div>{l.summary || "(sem resumo)"}</div>
             </div>
@@ -101,11 +101,11 @@ export function MemorySection({ onReview }: { onReview: () => void }) {
             {data.reviews} {data.reviews === 1 ? "item agendado" : "itens agendados"}. Cada erro e cada palavra voltam em 1, 3, 7, 14, 30 e 60 dias;
             quando chega a hora aparece o botão 🔁 Revisar no topo.
           </div>
-          <button className="apagar" style={{ color: "var(--brand)" }} type="button" onClick={onReview}>Revisar agora, sem esperar</button>
+          <button className="erase" style={{ color: "var(--brand)" }} type="button" onClick={onReview}>Revisar agora, sem esperar</button>
         </>
       )}
 
-      {!empty && <button className="apagar" type="button" onClick={() => void eraseAll()}>Apagar tudo o que o professor lembra</button>}
+      {!empty && <button className="erase" type="button" onClick={() => void eraseAll()}>Apagar tudo o que o professor lembra</button>}
     </>
   );
 }
