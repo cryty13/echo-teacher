@@ -27,11 +27,16 @@ type Synthesizer interface {
 	Synthesize(ctx context.Context, text string, lang Lang, speed float64) ([]byte, error)
 }
 
-var reClean = regexp.MustCompile(`[^\p{L}\p{N}\s.,!?;:'"()\-]`)
+var reClean = regexp.MustCompile(`[^\p{L}\p{N}\s.,!?;:'()\-]`)
+
+// curlyApostrophes become straight ones, so "don’t" is not read as "dont".
+var curlyApostrophes = strings.NewReplacer("’", "'", "‘", "'")
 
 // Clean tira emojis, markdown e símbolos que não devem ser lidos em voz alta.
 func Clean(text string) string {
-	text = reClean.ReplaceAllString(text, "")
+	// Quotation marks go too: glued to a word ("My) they make the Kokoro
+	// lexicon miss it, and the word is skipped.
+	text = reClean.ReplaceAllString(curlyApostrophes.Replace(text), "")
 	return strings.TrimLeft(strings.TrimSpace(text), "-")
 }
 

@@ -23,6 +23,9 @@ func TestClean(t *testing.T) {
 	if got := Clean("✅ **Great** job! 🎉"); got != "Great job!" {
 		t.Fatalf("veio %q", got)
 	}
+	if got := Clean(`You can say "My favorite food is pizza" or “I don’t know”.`); got != "You can say My favorite food is pizza or I don't know." {
+		t.Fatalf("quotes: %q", got)
+	}
 }
 
 type fake struct {
