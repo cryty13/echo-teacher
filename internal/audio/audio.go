@@ -1,4 +1,5 @@
-// Package audio cuida de WAV, gravação (sox) e reprodução (afplay) no Mac.
+// Package audio cuida de WAV, gravação (sox) e reprodução: afplay no macOS;
+// no Linux, o primeiro que existir entre paplay, aplay e play (sox).
 package audio
 
 import (
@@ -10,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 )
 
 // SampleRate é a taxa usada na gravação (a mesma que o Whisper usa).
@@ -50,7 +52,7 @@ type Recorder struct {
 // NewRecorder confere se o sox está instalado.
 func NewRecorder(dir string) (*Recorder, error) {
 	if _, err := exec.LookPath("rec"); err != nil {
-		return nil, errors.New("comando 'rec' não encontrado: rode 'brew install sox'")
+		return nil, errors.New("comando 'rec' não encontrado: " + comoInstalarSox(runtime.GOOS))
 	}
 	return &Recorder{dir: dir}, nil
 }
@@ -78,23 +80,62 @@ func (r *Recorder) RecordUntilEnter(stdin *bufio.Reader) ([]byte, error) {
 	return wav, nil
 }
 
-// Player toca WAVs com o `afplay` do macOS.
-type Player struct {
-	dir string
+// comoInstalarSox diz o comando de instalação do sox em cada sistema.
+func comoInstalarSox(sistema string) string {
+	if sistema == "darwin" {
+		return "rode 'brew install sox'"
+	}
+	return "instale o sox (ex.: 'sudo apt install sox')"
 }
 
-// NewPlayer cria o player.
-func NewPlayer(dir string) *Player { return &Player{dir: dir} }
+// Player toca WAVs com o tocador do sistema.
+type Player struct {
+	dir string
+	cmd []string // comando e argumentos; o caminho do WAV vai no fim
+}
+
+// tocadores lista, por sistema, os comandos que tocam um WAV, em ordem de preferência.
+func tocadores(sistema string) [][]string {
+	if sistema == "darwin" {
+		return [][]string{{"afplay"}}
+	}
+	return [][]string{{"paplay"}, {"aplay", "-q"}, {"play", "-q"}}
+}
+
+// escolherTocador devolve o primeiro comando instalado (nil se não houver nenhum).
+func escolherTocador(sistema string, existe func(string) bool) []string {
+	for _, c := range tocadores(sistema) {
+		if existe(c[0]) {
+			return c
+		}
+	}
+	return nil
+}
+
+func instalado(nome string) bool {
+	_, err := exec.LookPath(nome)
+	return err == nil
+}
+
+// NewPlayer cria o player com o tocador do sistema. Sem nenhum instalado,
+// Play devolve um erro dizendo o que falta.
+func NewPlayer(dir string) *Player {
+	return &Player{dir: dir, cmd: escolherTocador(runtime.GOOS, instalado)}
+}
 
 // Play toca o áudio e espera terminar (ou o contexto ser cancelado).
 func (p *Player) Play(ctx context.Context, wav []byte) error {
+	if p.cmd == nil {
+		return errors.New("nenhum tocador de áudio encontrado: instale paplay, aplay ou sox")
+	}
 	path := filepath.Join(p.dir, "fala.wav")
 	if err := os.WriteFile(path, wav, 0o600); err != nil {
 		return err
 	}
-	out, err := exec.CommandContext(ctx, "afplay", path).CombinedOutput()
+	args := append(append([]string{}, p.cmd[1:]...), path)
+	out, err := exec.CommandContext(ctx, p.cmd[0], args...).CombinedOutput()
 	if err != nil && ctx.Err() == nil {
-		return fmt.Errorf("afplay: %v %s", err, out)
+		return fmt.Errorf("%s: %w %s", p.cmd[0], err, out)
 	}
 	return nil
 }

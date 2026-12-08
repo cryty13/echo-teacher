@@ -1,5 +1,5 @@
 // Package terminal é o modo de linha de comando: grava com o sox, toca com o
-// afplay e usa o mesmo tutor do modo web.
+// tocador do sistema e usa o mesmo tutor do modo web.
 package terminal
 
 import (
