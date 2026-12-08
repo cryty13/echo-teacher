@@ -54,6 +54,21 @@ var migrations = []string{
 		fact       text NOT NULL,
 		created_at timestamptz NOT NULL DEFAULT now()
 	);`,
+	// 2: spaced repetition
+	`CREATE TABLE review_items (
+		id         bigserial PRIMARY KEY,
+		kind       text NOT NULL,
+		front      text NOT NULL,
+		back       text NOT NULL,
+		detail     text NOT NULL DEFAULT '',
+		sentence   text NOT NULL DEFAULT '',
+		created_at timestamptz NOT NULL,
+		due_at     timestamptz NOT NULL,
+		stage      integer NOT NULL DEFAULT 0,
+		reviews    integer NOT NULL DEFAULT 0,
+		lapses     integer NOT NULL DEFAULT 0
+	);
+	CREATE INDEX review_items_due ON review_items (due_at);`,
 }
 
 // Open connects and applies the migrations that are missing.
@@ -204,9 +219,49 @@ func (s *Store) DeleteFact(ctx context.Context, id int64) error {
 	return err
 }
 
+// Reviews implements memory.Store.
+func (s *Store) Reviews(ctx context.Context) ([]memory.ReviewItem, error) {
+	rows, err := s.db.Query(ctx,
+		`SELECT id, kind, front, back, detail, sentence, created_at, due_at, stage, reviews, lapses FROM review_items ORDER BY id`)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (memory.ReviewItem, error) {
+		var it memory.ReviewItem
+		err := row.Scan(&it.ID, &it.Kind, &it.Front, &it.Back, &it.Detail, &it.Sentence, &it.CreatedAt, &it.DueAt, &it.Stage, &it.Reviews, &it.Lapses)
+		return it, err
+	})
+}
+
+// AddReviews implements memory.Store.
+func (s *Store) AddReviews(ctx context.Context, items []memory.ReviewItem) error {
+	for _, it := range items {
+		if _, err := s.db.Exec(ctx,
+			`INSERT INTO review_items (kind, front, back, detail, sentence, created_at, due_at, stage, reviews, lapses) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+			it.Kind, it.Front, it.Back, it.Detail, it.Sentence, it.CreatedAt, it.DueAt, it.Stage, it.Reviews, it.Lapses); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// UpdateReview implements memory.Store.
+func (s *Store) UpdateReview(ctx context.Context, it memory.ReviewItem) error {
+	tag, err := s.db.Exec(ctx,
+		`UPDATE review_items SET detail = $2, sentence = $3, due_at = $4, stage = $5, reviews = $6, lapses = $7 WHERE id = $1`,
+		it.ID, it.Detail, it.Sentence, it.DueAt, it.Stage, it.Reviews, it.Lapses)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return memory.ErrNoReview
+	}
+	return nil
+}
+
 // Clear implements memory.Store.
 func (s *Store) Clear(ctx context.Context) error {
-	_, err := s.db.Exec(ctx, `TRUNCATE lessons, lesson_mistakes, lesson_words, student_facts RESTART IDENTITY`)
+	_, err := s.db.Exec(ctx, `TRUNCATE lessons, lesson_mistakes, lesson_words, student_facts, review_items RESTART IDENTITY`)
 	return err
 }
 

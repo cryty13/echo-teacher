@@ -35,7 +35,7 @@ async function upload(file: File, onStep: (text: string) => void): Promise<Mater
   return done;
 }
 
-export function StudiesPanel({ onClose }: { onClose: () => void }) {
+export function StudiesPanel({ onClose, onReview }: { onClose: () => void; onReview: () => void }) {
   const [studies, setStudies] = useState<Studies | null>(null);
   const [loadError, setLoadError] = useState("");
   const [profile, setProfile] = useState<Profile>({});
@@ -175,7 +175,7 @@ export function StudiesPanel({ onClose }: { onClose: () => void }) {
           </div>
         </div>
       )}
-      <MemorySection />
+      <MemorySection onReview={onReview} />
     </aside>
   );
 }

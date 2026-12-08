@@ -97,7 +97,7 @@ func TestShortLessonIsNotKept(t *testing.T) {
 	model := &fakeLLM{reply: `{"resumo":"x","fatos":[]}`}
 	m, store := newMemory(t, model)
 	rec := lesson(time.Now())
-	rec.Messages = rec.Messages[:2] // the student spoke once
+	rec.Messages = rec.Messages[:1] // only the teacher's greeting
 	rep, err := m.End(context.Background(), rec)
 	if err != nil || rep.Saved {
 		t.Fatalf("saved=%v err=%v", rep.Saved, err)
@@ -196,5 +196,85 @@ func TestGroupOrdersByCountThenRecency(t *testing.T) {
 	}, 2)
 	if len(got) != 2 || got[0].Right != "went" || got[0].Count != 2 || got[1].Right != "information" {
 		t.Fatalf("group: %+v", got)
+	}
+}
+
+func TestSpacedRepetition(t *testing.T) {
+	model := &fakeLLM{reply: `{"resumo":"ok","fatos":[]}`}
+	m, _ := newMemory(t, model)
+	ctx := context.Background()
+	now := time.Date(2026, 12, 8, 9, 0, 0, 0, time.UTC)
+	m.now = func() time.Time { return now }
+
+	m.NoteWord("beach", "praia")
+	if _, err := m.End(ctx, lesson(now.Add(-10*time.Minute))); err != nil {
+		t.Fatal(err)
+	}
+	due, total, err := m.Due(ctx, false)
+	if err != nil || len(due) != 0 || total != 2 {
+		t.Fatalf("right after the lesson nothing is due: due=%d total=%d err=%v", len(due), total, err)
+	}
+
+	if early, _, _ := m.Due(ctx, true); len(early) != 2 {
+		t.Fatalf("practising ahead should offer both items: %+v", early)
+	}
+
+	now = now.Add(25 * time.Hour) // next day
+	due, _, _ = m.Due(ctx, false)
+	if len(due) != 2 {
+		t.Fatalf("next day both items are due, got %+v", due)
+	}
+	var mistake, word ReviewItem
+	for _, it := range due {
+		if it.Kind == ReviewMistake {
+			mistake = it
+		} else {
+			word = it
+		}
+	}
+	if mistake.Front != "go" || mistake.Back != "went" || word.Front != "praia" || word.Back != "beach" {
+		t.Fatalf("items: %+v %+v", mistake, word)
+	}
+
+	// Remembered: 3 days, then 7. Forgotten: back to tomorrow.
+	it, err := m.Grade(ctx, mistake.ID, true)
+	if err != nil || it.Stage != 1 || it.DueAt.Sub(now) != 3*24*time.Hour {
+		t.Fatalf("first success: %+v %v", it, err)
+	}
+	it, _ = m.Grade(ctx, mistake.ID, true)
+	if it.Stage != 2 || it.DueAt.Sub(now) != 7*24*time.Hour {
+		t.Fatalf("second success: %+v", it)
+	}
+	it, _ = m.Grade(ctx, word.ID, false)
+	if it.Stage != 0 || it.Lapses != 1 || it.DueAt.Sub(now) != 24*time.Hour {
+		t.Fatalf("forgotten: %+v", it)
+	}
+	if due, _, _ = m.Due(ctx, false); len(due) != 0 {
+		t.Fatalf("everything was graded, nothing should be due: %+v", due)
+	}
+	if _, err := m.Grade(ctx, 9999, true); !errors.Is(err, ErrNoReview) {
+		t.Fatalf("unknown item: %v", err)
+	}
+
+	// Making the same mistake again restarts its schedule instead of duplicating it.
+	if _, err := m.End(ctx, lesson(now.Add(-5*time.Minute))); err != nil {
+		t.Fatal(err)
+	}
+	_, total, _ = m.Due(ctx, false)
+	if total != 2 {
+		t.Fatalf("items should not be duplicated, total=%d", total)
+	}
+	now = now.Add(25 * time.Hour)
+	due, _, _ = m.Due(ctx, false)
+	if len(due) != 2 {
+		t.Fatalf("the repeated mistake should be due again tomorrow: %+v", due)
+	}
+
+	// The last gap is the ceiling.
+	for range 10 {
+		it, _ = m.Grade(ctx, mistake.ID, true)
+	}
+	if it.Stage != len(reviewGaps)-1 || it.DueAt.Sub(now) != reviewGaps[len(reviewGaps)-1] {
+		t.Fatalf("ceiling: %+v", it)
 	}
 }

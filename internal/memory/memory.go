@@ -65,6 +65,12 @@ type Store interface {
 	Facts(ctx context.Context) ([]Fact, error)
 	AddFacts(ctx context.Context, facts []string) error
 	DeleteFact(ctx context.Context, id int64) error
+	// Reviews returns every review item.
+	Reviews(ctx context.Context) ([]ReviewItem, error)
+	// AddReviews stores new review items (IDs are assigned by the store).
+	AddReviews(ctx context.Context, items []ReviewItem) error
+	// UpdateReview saves the schedule of one item (matched by ID).
+	UpdateReview(ctx context.Context, item ReviewItem) error
 	// Clear erases everything.
 	Clear(ctx context.Context) error
 	Close() error
@@ -102,12 +108,13 @@ type Overview struct {
 	Facts    []Fact    `json:"facts"`
 	Lessons  []Lesson  `json:"lessons"`
 	Mistakes []Mistake `json:"mistakes"` // most repeated, grouped
+	Reviews  int       `json:"reviews"`  // items scheduled for spaced repetition
 }
 
 const (
 	maxFacts        = 40
 	recurringWindow = 30 * 24 * time.Hour
-	minTurnsToSave  = 2
+	minTurnsToSave  = 1
 )
 
 // Memory ties the store to the language model and keeps the text that goes
@@ -167,8 +174,8 @@ func (m *Memory) takeWords() []Word {
 }
 
 // End closes a lesson: writes the summary, pulls out personal facts, stores
-// everything and returns the report. Lessons where the student spoke fewer
-// than two times are not kept.
+// everything and returns the report. Lessons where the student did not speak
+// are not kept.
 func (m *Memory) End(ctx context.Context, rec Record) (Report, error) {
 	now := m.now()
 	words := m.takeWords()
@@ -203,6 +210,9 @@ func (m *Memory) End(ctx context.Context, rec Record) (Report, error) {
 		return rep, fmt.Errorf("guardando a aula: %w", serr)
 	}
 	rep.Saved = true
+	if verr := m.scheduleReviews(ctx, rec.Mistakes, words); verr != nil && err == nil {
+		err = verr
+	}
 	if ferr := m.addFacts(ctx, facts); ferr != nil && err == nil {
 		err = ferr
 	}
@@ -227,6 +237,11 @@ func (m *Memory) Overview(ctx context.Context) (Overview, error) {
 		return o, err
 	}
 	o.Mistakes = group(raw, 10)
+	reviews, err := m.store.Reviews(ctx)
+	if err != nil {
+		return o, err
+	}
+	o.Reviews = len(reviews)
 	if o.Facts == nil {
 		o.Facts = []Fact{}
 	}

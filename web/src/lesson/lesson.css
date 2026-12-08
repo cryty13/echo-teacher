@@ -213,3 +213,24 @@
   .erro-repetido .meta { color: var(--muted); font-size: 12px; }
   .apagar { margin-top: 10px; padding: 0; }
 }
+
+/* Spaced repetition. */
+.lesson {
+  header button.sec.revisar { background: var(--brand-soft); color: var(--brand); font-weight: 600; }
+  .revisao-fundo { position: fixed; inset: 0; background: rgba(18,22,28,.45); z-index: 8; display: grid; place-items: center; padding: 16px; }
+  .revisao { background: var(--card); border-radius: 22px; box-shadow: 0 16px 60px rgba(0,0,0,.3); width: min(520px, 100%); padding: 22px 24px; display: grid; gap: 12px; }
+  .revisao .topo { display: flex; justify-content: space-between; align-items: center; font-family: var(--ui); font-size: 13px; color: var(--muted); }
+  .revisao .pergunta { font-size: 13px; color: var(--muted); font-family: var(--ui); }
+  .revisao .frente { font-size: 24px; font-weight: 650; font-family: var(--ui); line-height: 1.3; }
+  .revisao .frente.errada { color: var(--bad); text-decoration: line-through; text-decoration-thickness: 1.5px; }
+  .revisao .verso { font-size: 24px; font-weight: 650; font-family: var(--ui); color: var(--ok); line-height: 1.3; }
+  .revisao .frase { cursor: default; font-size: 15px; }
+  .revisao .frase:hover { background: none; }
+  .revisao .expl { color: var(--muted); font-size: 13px; }
+  .revisao .botoes { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 6px; }
+  .revisao .botoes button { border: none; border-radius: 999px; padding: 10px 18px; font-family: var(--ui); font-weight: 600; cursor: pointer; background: var(--soft); color: var(--ink); }
+  .revisao .botoes .pri { background: var(--brand); color: var(--brand-ink); }
+  .revisao .botoes .lembrei { background: var(--ok-bg); color: var(--ok); }
+  .revisao .botoes .errei { background: var(--warn-bg); color: var(--warn); }
+  .revisao .fechar { background: none; border: none; color: var(--muted); cursor: pointer; font-size: 13px; }
+}

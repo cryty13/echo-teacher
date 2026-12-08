@@ -1,6 +1,9 @@
 package server
 
 import (
+	"encoding/json"
+	"errors"
+	"io"
 	"net/http"
 	"strconv"
 
@@ -36,6 +39,41 @@ func (s *Server) routesMemory(mux *http.ServeMux) {
 			return
 		}
 		w.WriteHeader(http.StatusNoContent)
+	}))
+	mux.HandleFunc("GET /api/memory/reviews", func(w http.ResponseWriter, r *http.Request) {
+		if s.memory == nil {
+			writeJSON(w, http.StatusOK, map[string]any{"due": []memory.ReviewItem{}, "total": 0})
+			return
+		}
+		due, total, err := s.memory.Due(r.Context(), r.URL.Query().Get("early") == "1")
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, err.Error())
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"due": due, "total": total})
+	})
+	mux.HandleFunc("POST /api/memory/reviews/{id}", ownPageOnly(func(w http.ResponseWriter, r *http.Request) {
+		id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+		if err != nil || s.memory == nil {
+			writeError(w, http.StatusNotFound, "não encontrado")
+			return
+		}
+		var p struct {
+			Remembered bool `json:"remembered"`
+		}
+		if err := json.NewDecoder(io.LimitReader(r.Body, 1<<10)).Decode(&p); err != nil {
+			writeError(w, http.StatusBadRequest, "pedido inválido")
+			return
+		}
+		item, err := s.memory.Grade(r.Context(), id, p.Remembered)
+		switch {
+		case errors.Is(err, memory.ErrNoReview):
+			writeError(w, http.StatusNotFound, err.Error())
+		case err != nil:
+			writeError(w, http.StatusInternalServerError, err.Error())
+		default:
+			writeJSON(w, http.StatusOK, item)
+		}
 	}))
 	mux.HandleFunc("DELETE /api/memory", ownPageOnly(func(w http.ResponseWriter, r *http.Request) {
 		if s.memory == nil {

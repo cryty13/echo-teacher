@@ -5,7 +5,7 @@ import type { MemoryOverview } from "../protocol";
 const day = (iso: string) => new Date(iso).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" });
 
 /** What the teacher remembers between lessons, for the student to inspect and erase. */
-export function MemorySection() {
+export function MemorySection({ onReview }: { onReview: () => void }) {
   const [data, setData] = useState<MemoryOverview | null>(null);
   const [error, setError] = useState("");
 
@@ -91,6 +91,17 @@ export function MemorySection() {
               <div>{l.summary || "(sem resumo)"}</div>
             </div>
           ))}
+        </>
+      )}
+
+      {!!data.reviews && (
+        <>
+          <h3>Revisão espaçada</h3>
+          <div className="hint">
+            {data.reviews} {data.reviews === 1 ? "item agendado" : "itens agendados"}. Cada erro e cada palavra voltam em 1, 3, 7, 14, 30 e 60 dias;
+            quando chega a hora aparece o botão 🔁 Revisar no topo.
+          </div>
+          <button className="apagar" style={{ color: "var(--brand)" }} type="button" onClick={onReview}>Revisar agora, sem esperar</button>
         </>
       )}
 

@@ -18,6 +18,10 @@ const srv = http.createServer((req, res) => {
   const u = new URL(req.url, "http://x");
   const json = (o, c = 200) => { res.writeHead(c, { "Content-Type": "application/json" }); res.end(JSON.stringify(o)); };
   if (u.pathname === "/api/estudos") return json({ ativo: true, perfil: { nivel: "B1", objetivo: "viajar" }, materiais: [{ id: "a", nome: "Aula 1.pdf", resumo: "Past simple.", palavras: ["went", "saw"], trechos: 12, criado: "2026-12-07T10:00:00Z" }] });
+  if (u.pathname === "/api/memory/reviews") return json({ total: 5, due: [
+    { id: 1, kind: "mistake", front: "I go yesterday", back: "I went yesterday", detail: "passado", sentence: "I went to the beach yesterday.", dueAt: "2026-12-08T09:00:00Z", stage: 0, reviews: 0, lapses: 0 },
+    { id: 2, kind: "word", front: "praia", back: "beach", dueAt: "2026-12-08T09:00:00Z", stage: 0, reviews: 0, lapses: 0 }] });
+  if (u.pathname.startsWith("/api/memory/reviews/")) { log.push("grade:" + u.pathname.split("/").pop()); return json({ id: 1, kind: "mistake", front: "", back: "", stage: 1, reviews: 1, lapses: 0, dueAt: new Date(Date.now() + 3 * 864e5).toISOString() }); }
   if (u.pathname === "/api/memory") return json({ enabled: true, facts: [{ id: 1, text: "The student works as a nurse.", at: "2026-12-07T10:00:00Z" }],
     lessons: [{ id: 1, startedAt: "2026-12-07T10:00:00Z", endedAt: "2026-12-07T10:12:00Z", mode: "conversa", turns: 8, summary: "Você contou da praia." }],
     mistakes: [{ wrong: "go", right: "went", at: "2026-12-07T10:00:00Z", count: 3 }] });

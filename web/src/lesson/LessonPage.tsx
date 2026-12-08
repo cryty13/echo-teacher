@@ -3,6 +3,7 @@ import { errorMessage } from "../lib/api";
 import { Message } from "./Messages";
 import { SelectionTranslate } from "./SelectionTranslate";
 import { LessonSession } from "./session";
+import { ReviewPanel } from "./ReviewPanel";
 import { StudiesPanel } from "./StudiesPanel";
 import "./lesson.css";
 
@@ -17,6 +18,7 @@ export function LessonPage() {
   const [session] = useState(() => new LessonSession());
   const version = useSyncExternalStore(session.subscribe, session.snapshot);
   const [studiesOpen, setStudiesOpen] = useState(false);
+  const [reviewOpen, setReviewOpen] = useState<false | "due" | "early">(false);
   const [startError, setStartError] = useState("");
   const log = useRef<HTMLElement>(null);
   const mic = useRef<HTMLButtonElement>(null);
@@ -84,6 +86,11 @@ export function LessonPage() {
         <span className="espaco" />
         <span className="quebra" aria-hidden="true" />
         <a className="topo-link" href="/dialogo" title="Escolha um tema e ouça duas pessoas conversando">🎧 Diálogos</a>
+        {s.dueReviews > 0 && (
+          <button className="sec revisar" type="button" title="Erros e palavras das aulas passadas que estão na hora de rever" onClick={() => setReviewOpen("due")}>
+            🔁 Revisar ({s.dueReviews})
+          </button>
+        )}
         <button className="sec" type="button" onClick={() => setStudiesOpen((o) => !o)}>Meus estudos</button>
         <span className="pill" title="Conexão com o professor">
           <span className={"dot" + (s.connected ? " on" : "")} />
@@ -185,7 +192,8 @@ export function LessonPage() {
         </div>
       </footer>
 
-      {studiesOpen && <StudiesPanel onClose={() => setStudiesOpen(false)} />}
+      {studiesOpen && <StudiesPanel onClose={() => setStudiesOpen(false)} onReview={() => { setStudiesOpen(false); setReviewOpen("early"); }} />}
+      {reviewOpen && <ReviewPanel session={s} early={reviewOpen === "early"} onClose={() => { setReviewOpen(false); void s.refreshDue(); }} />}
       <SelectionTranslate />
 
       {!s.started && (

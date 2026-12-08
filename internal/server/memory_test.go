@@ -66,6 +66,28 @@ func TestEndLessonSendsReportAndRemembers(t *testing.T) {
 		t.Fatalf("the fact should be in the next lesson's prompt:\n%s", mem.Context())
 	}
 
+	// The corrected mistake is scheduled for review (due tomorrow, so nothing is due now).
+	resp0, err := http.Get(ts.URL + "/api/memory/reviews")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var rv struct {
+		Due   []memory.ReviewItem `json:"due"`
+		Total int                 `json:"total"`
+	}
+	if err := json.NewDecoder(resp0.Body).Decode(&rv); err != nil {
+		t.Fatal(err)
+	}
+	resp0.Body.Close()
+	if len(rv.Due) != 0 || rv.Total != len(rep.Mistakes) {
+		t.Fatalf("reviews: due=%d total=%d, mistakes in the report=%d", len(rv.Due), rv.Total, len(rep.Mistakes))
+	}
+	bad, err := http.Post(ts.URL+"/api/memory/reviews/9999", "application/json", strings.NewReader(`{"remembered":true}`))
+	if err != nil || bad.StatusCode != http.StatusNotFound {
+		t.Fatalf("grading a missing item: %v %v", bad, err)
+	}
+	bad.Body.Close()
+
 	// The student can see and erase what is kept.
 	resp, err := http.Get(ts.URL + "/api/memory")
 	if err != nil {

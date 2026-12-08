@@ -141,6 +141,12 @@ O professor lembra de você de uma aula para a outra. Quando uma aula termina, e
 
 Na aula seguinte isso entra no contexto dele: ele retoma o assunto e puxa para a conversa os erros que você mais repete.
 
-Uma aula termina quando você clica em **Encerrar aula** (aparece o resumo da aula, com o que rever), quando troca de modo ou quando fecha a página. Aulas com menos de duas falas suas não são guardadas.
+Uma aula termina quando você clica em **Encerrar aula** (aparece o resumo da aula, com o que rever), quando troca de modo ou quando fecha a página. Aulas em que você não falou nada não são guardadas.
 
 Tudo fica no seu computador: no Postgres (tabelas `lessons`, `lesson_mistakes`, `lesson_words`, `student_facts`) ou, sem banco, em `dados/memory.json`. Em **Meus estudos → O que o professor lembra** você vê o que está guardado, esquece um fato ou apaga tudo. Para desligar: `-memory=false`.
+
+### Revisão espaçada
+
+Cada erro corrigido e cada palavra traduzida viram um cartão de revisão. O cartão volta no dia seguinte; se você lembrar, volta em 3 dias, depois 7, 14, 30 e 60. Se errar (ou cometer o mesmo erro numa aula), recomeça do dia seguinte.
+
+Quando há cartões na hora, aparece **🔁 Revisar (N)** no topo. Você vê o que disse errado (ou a palavra em português), fala a resposta em voz alta, confere, ouve a frase certa e marca **Lembrei** ou **Errei**. Para praticar antes da hora: Meus estudos → Revisão espaçada → "Revisar agora, sem esperar".

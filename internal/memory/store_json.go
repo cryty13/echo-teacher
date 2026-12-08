@@ -20,10 +20,11 @@ type JSONStore struct {
 }
 
 type jsonFile struct {
-	Version int      `json:"version"`
-	NextID  int64    `json:"nextId"`
-	Lessons []Lesson `json:"lessons"`
-	Facts   []Fact   `json:"facts"`
+	Version int          `json:"version"`
+	NextID  int64        `json:"nextId"`
+	Lessons []Lesson     `json:"lessons"`
+	Facts   []Fact       `json:"facts"`
+	Reviews []ReviewItem `json:"reviews"`
 }
 
 // OpenJSONStore opens (or creates) memory.json inside dir.
@@ -139,11 +140,42 @@ func (s *JSONStore) DeleteFact(_ context.Context, id int64) error {
 	return s.save()
 }
 
+// Reviews implements Store.
+func (s *JSONStore) Reviews(_ context.Context) ([]ReviewItem, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return append([]ReviewItem(nil), s.data.Reviews...), nil
+}
+
+// AddReviews implements Store.
+func (s *JSONStore) AddReviews(_ context.Context, items []ReviewItem) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, it := range items {
+		it.ID = s.id()
+		s.data.Reviews = append(s.data.Reviews, it)
+	}
+	return s.save()
+}
+
+// UpdateReview implements Store.
+func (s *JSONStore) UpdateReview(_ context.Context, item ReviewItem) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for i := range s.data.Reviews {
+		if s.data.Reviews[i].ID == item.ID {
+			s.data.Reviews[i] = item
+			return s.save()
+		}
+	}
+	return ErrNoReview
+}
+
 // Clear implements Store.
 func (s *JSONStore) Clear(_ context.Context) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.data.Lessons, s.data.Facts = nil, nil
+	s.data.Lessons, s.data.Facts, s.data.Reviews = nil, nil, nil
 	return s.save()
 }
 

@@ -94,6 +94,26 @@ func TestMemoryStore(t *testing.T) {
 		t.Fatalf("after DeleteFact: %+v", facts)
 	}
 
+	// Spaced repetition items.
+	due := start.Add(24 * time.Hour)
+	if err := s.AddReviews(ctx, []memory.ReviewItem{{Kind: memory.ReviewMistake, Front: "go", Back: "went", CreatedAt: start, DueAt: due}}); err != nil {
+		t.Fatal(err)
+	}
+	items, err := s.Reviews(ctx)
+	if err != nil || len(items) != 1 || items[0].ID == 0 || !items[0].DueAt.Equal(due) {
+		t.Fatalf("Reviews: %+v %v", items, err)
+	}
+	items[0].Stage, items[0].Reviews, items[0].DueAt = 2, 1, due.Add(72*time.Hour)
+	if err := s.UpdateReview(ctx, items[0]); err != nil {
+		t.Fatal(err)
+	}
+	if items, _ = s.Reviews(ctx); items[0].Stage != 2 || !items[0].DueAt.Equal(due.Add(72*time.Hour)) {
+		t.Fatalf("after UpdateReview: %+v", items)
+	}
+	if err := s.UpdateReview(ctx, memory.ReviewItem{ID: 9999}); err == nil {
+		t.Fatal("updating a missing item should fail")
+	}
+
 	// Opening again must not run the migrations twice.
 	if err := s.migrate(ctx); err != nil {
 		t.Fatalf("second migrate: %v", err)

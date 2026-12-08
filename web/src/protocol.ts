@@ -68,4 +68,9 @@ export interface LessonReport {
   minutes: number; turns: number; summary: string; saved: boolean;
   mistakes: RememberedMistake[]; words: RememberedWord[]; review: string[];
 }
-export interface MemoryOverview { enabled: boolean; facts: Fact[] | null; lessons: PastLesson[] | null; mistakes: RememberedMistake[] | null }
+export interface MemoryOverview { enabled: boolean; facts: Fact[] | null; lessons: PastLesson[] | null; mistakes: RememberedMistake[] | null; reviews?: number }
+export interface ReviewItem {
+  id: number; kind: "mistake" | "word"; front: string; back: string; detail?: string; sentence?: string;
+  dueAt: string; stage: number; reviews: number; lapses: number;
+}
+export interface Reviews { due: ReviewItem[]; total: number }

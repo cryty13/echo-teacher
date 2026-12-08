@@ -178,7 +178,7 @@ function ReportCard({ r, session }: { r: LessonReport; session: LessonSession })
       <div className="hint">
         {r.saved
           ? "Guardei esta aula: na próxima eu lembro do que conversamos e do que você errou."
-          : "Aula curta demais para guardar (menos de duas falas suas)."}
+          : "Você ainda não falou nesta aula, então não há o que guardar."}
       </div>
     </div>
   );

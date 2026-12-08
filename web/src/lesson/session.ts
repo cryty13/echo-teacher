@@ -1,6 +1,7 @@
 import { api, errorMessage, wsURL } from "../lib/api";
 import { browserSpeak, level, openMicrophone, Resampler, TARGET_RATE, VoicePlayer } from "../lib/audio";
 import { savedSpeed, savedToggles, saveSpeed, saveToggles } from "../lib/storage";
+import type { Reviews } from "../protocol";
 import type { ClientMsg, Correction, DrillResult, LessonReport, Mode, ServerMsg, Suggestion, Timing, Toggles } from "../protocol";
 
 // ----------------------------------------------------------------- what is on screen
@@ -73,6 +74,8 @@ export class LessonSession {
   draft = "";
   /** The server remembers lessons: the "Encerrar aula" button is available. */
   memoryOn = false;
+  /** How many items are waiting to be reviewed today. */
+  dueReviews = 0;
   /** Waiting for the report of the lesson that was just ended. */
   ending = false;
   /** Bumped when the text box should take focus. */
@@ -299,6 +302,17 @@ export class LessonSession {
     this.changed();
   }
 
+  /** Asks the server how many review items are due. */
+  async refreshDue(): Promise<void> {
+    if (!this.memoryOn) return;
+    try {
+      this.dueReviews = (await api<Reviews>("GET", "/api/memory/reviews")).due.length;
+      this.changed();
+    } catch {
+      /* the count is a convenience; the review panel reports real errors */
+    }
+  }
+
   repeatSlowly(): void {
     this.interrupt();
     this.send({ type: "repeat", speed: 0.75 });
@@ -458,6 +472,7 @@ export class LessonSession {
       case "ready": {
         this.voiceName = m.voice || "a do navegador";
         this.memoryOn = !!m.memory;
+        void this.refreshDue();
         this.ending = false;
         this.prefetchAvailable = !!m.prepare;
         const saved = savedToggles();
@@ -575,6 +590,7 @@ export class LessonSession {
         this.ending = false;
         this.teacherBubble = null;
         if (m.report) this.add<ReportItem>({ kind: "report", report: m.report });
+        void this.refreshDue();
         this.setStatus("Aula encerrada. Fale ou escreva para começar outra.");
         break;
       case "error":
