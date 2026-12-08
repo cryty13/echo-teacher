@@ -1,8 +1,8 @@
-modelos/
-dados/
-materiais/
-bin/
-_antigo/
+/modelos/
+/dados/
+/materiais/
+/bin/
+/_antigo/
 .DS_Store
 .env
 *.tgz
