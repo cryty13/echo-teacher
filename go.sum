@@ -1,3 +1,5 @@
+github.com/coder/websocket v1.8.15 h1:6B2JPeOGlpff2Uz6vOEH1Vzpi0iUz20A+lPVhPHtNUA=
+github.com/coder/websocket v1.8.15/go.mod h1:NX3SzP+inril6yawo5CQXx8+fk145lPDC6pumgx0mVg=
 github.com/csukuangfj/piper-phonemize-go v1.5.2 h1:XYZYl1UD9jias3yVadq/OmtILzT3HvaTFly+Hg3sbUI=
 github.com/csukuangfj/piper-phonemize-go v1.5.2/go.mod h1:xz2nvZfldkIA9K/B80RoZwtXRhy9O0PDAEcGmI1m24c=
 github.com/csukuangfj/piper-phonemize-go-linux v1.5.2 h1:qIo3GlFTCPt52tDD3shNLlbc+Bu3LsRKtEwog1CjCN4=
