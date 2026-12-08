@@ -2,6 +2,7 @@
 package config
 
 import (
+	"errors"
 	"flag"
 	"fmt"
 	"os"
@@ -59,10 +60,11 @@ type Config struct {
 	Timeout time.Duration
 }
 
-// Load lê as flags. Termina o programa com uma mensagem clara se algo estiver errado.
-func Load(args []string) Config {
+// Load lê as flags e confere os valores. Devolve flag.ErrHelp quando o pedido
+// foi só a ajuda (-h), e um erro com mensagem clara se algo estiver errado.
+func Load(args []string) (Config, error) {
 	var c Config
-	fs := flag.NewFlagSet("professor", flag.ExitOnError)
+	fs := flag.NewFlagSet("professor", flag.ContinueOnError)
 
 	fs.StringVar(&c.Modo, "modo", "web", "web (navegador + WebSocket) ou terminal")
 	fs.StringVar(&c.Addr, "addr", "localhost:8080", "endereço do servidor web")
@@ -109,37 +111,40 @@ func Load(args []string) Config {
 	fs.IntVar(&c.Tentativas, "tentativas", 3, "tentativas por frase no treino de pronúncia")
 	fs.DurationVar(&c.Timeout, "timeout", 3*time.Minute, "tempo máximo de uma resposta")
 
-	_ = fs.Parse(args)
+	if err := fs.Parse(args); err != nil {
+		return Config{}, err // flag.ErrHelp quando o pedido foi -h
+	}
+	if err := c.validar(); err != nil {
+		return Config{}, err
+	}
+	return c, nil
+}
 
+// validar confere as combinações que as flags sozinhas não garantem.
+func (c Config) validar() error {
 	if c.Modo != "web" && c.Modo != "terminal" {
-		fmt.Fprintf(os.Stderr, "modo inválido %q: use web ou terminal\n", c.Modo)
-		os.Exit(2)
+		return fmt.Errorf("modo inválido %q: use web ou terminal", c.Modo)
 	}
 	if c.Contexto != 0 && (c.Contexto < 2048 || c.Contexto > 131072) {
-		fmt.Fprintln(os.Stderr, "contexto inválido: use de 2048 a 131072 tokens")
-		os.Exit(2)
+		return errors.New("contexto inválido: use de 2048 a 131072 tokens")
 	}
 	if c.Manter != "-1" && c.Manter != "0" {
 		if _, err := time.ParseDuration(c.Manter); err != nil {
-			fmt.Fprintf(os.Stderr, "manter inválido %q: use algo como 30m, 2h ou -1\n", c.Manter)
-			os.Exit(2)
+			return fmt.Errorf("manter inválido %q: use algo como 30m, 2h ou -1", c.Manter)
 		}
 	}
 	if c.Transcricao != "whisper" && c.Transcricao != "ao-vivo" {
-		fmt.Fprintln(os.Stderr, "transcricao inválida: use whisper ou ao-vivo")
-		os.Exit(2)
+		return errors.New("transcricao inválida: use whisper ou ao-vivo")
 	}
 	if c.Transcricao == "ao-vivo" && !c.AoVivo {
-		fmt.Fprintln(os.Stderr, "-transcricao ao-vivo precisa de -ao-vivo=true")
-		os.Exit(2)
+		return errors.New("-transcricao ao-vivo precisa de -ao-vivo=true")
 	}
 	switch c.Whisper {
 	case "tiny", "base", "small", "medium", "turbo":
 	default:
-		fmt.Fprintf(os.Stderr, "whisper inválido %q: use tiny, base, small, medium ou turbo\n", c.Whisper)
-		os.Exit(2)
+		return fmt.Errorf("whisper inválido %q: use tiny, base, small, medium ou turbo", c.Whisper)
 	}
-	return c
+	return nil
 }
 
 func envOu(nome, padrao string) string {

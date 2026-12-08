@@ -10,6 +10,8 @@ package main
 
 import (
 	"context"
+	"errors"
+	"flag"
 	"fmt"
 	"log/slog"
 	"os"
@@ -33,7 +35,13 @@ import (
 )
 
 func main() {
-	if err := run(); err != nil {
+	err := run()
+	switch {
+	case err == nil, errors.Is(err, flag.ErrHelp):
+	case errors.As(err, new(erroDeUso)):
+		fmt.Fprintln(os.Stderr, "✗", err)
+		os.Exit(2)
+	default:
 		fmt.Fprintln(os.Stderr, "✗", err)
 		os.Exit(1)
 	}
@@ -50,7 +58,10 @@ func run() error {
 	if soModelos {
 		args = args[1:]
 	}
-	cfg := config.Load(args)
+	cfg, err := config.Load(args)
+	if err != nil {
+		return usoErrado(err)
+	}
 	log := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelInfo}))
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -242,6 +253,20 @@ func abrirEstudos(ctx context.Context, cfg config.Config, chat *llm.Client) (*co
 	fmt.Printf("Seus estudos: %d materiais (pasta %s/) · guardados em %s\n", len(base.Materiais()), cfg.Materiais, onde)
 	fmt.Println("Busca nos materiais:", descreverBusca(base))
 	return base, ""
+}
+
+// erroDeUso marca um erro de flags ou configuração: o programa sai com o
+// código 2, como é o costume em linha de comando.
+type erroDeUso struct{ error }
+
+func (e erroDeUso) Unwrap() error { return e.error }
+
+// usoErrado embrulha o erro da configuração; a ajuda (-h) passa direto.
+func usoErrado(err error) error {
+	if errors.Is(err, flag.ErrHelp) {
+		return err
+	}
+	return erroDeUso{err}
 }
 
 func btoi(b bool) int {
