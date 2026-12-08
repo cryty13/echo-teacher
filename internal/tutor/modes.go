@@ -251,7 +251,13 @@ func (t *Tutor) Translate(ctx context.Context, text, ctxText string) (Translatio
 // ---------------------------------------------------------------- translation of a whole line
 
 const promptTranslateSpeech = `Translate the English teacher's message to natural Brazilian Portuguese (as a Brazilian would say it, not word by word).
+Translate the WHOLE message, every sentence, to the end: never shorten it and never end with "...".
+If the message quotes an English sentence, keep the quoted part in English, between single quotes.
 Reply ONLY with JSON: {"traducao": "..."}`
+
+const promptTranslateSpeechPlain = `Translate the English teacher's message to natural Brazilian Portuguese (as a Brazilian would say it, not word by word).
+Translate the WHOLE message, every sentence, to the end. Keep quoted English sentences in English.
+Reply ONLY with the translation: no notes, no title, no quotes around it.`
 
 // TranslateSpeech translates a whole answer from the teacher into Portuguese.
 func (t *Tutor) TranslateSpeech(ctx context.Context, text string) (string, error) {
@@ -280,13 +286,58 @@ func (t *Tutor) TranslateSpeech(ctx context.Context, text string) (string, error
 	var r struct {
 		Translation string `json:"traducao"`
 	}
-	if err := jsonUnmarshal(onlyJSON(resp), &r); err != nil || strings.TrimSpace(r.Translation) == "" {
+	_ = jsonUnmarshal(onlyJSON(resp), &r)
+	out := strings.TrimSpace(r.Translation)
+	if out == "" || cutShort(text, out) {
+		// Small models sometimes stop in the middle ("Lembrei que você gosta
+		// de...") or break the JSON when the message has quotes: ask again
+		// in plain text and keep the longer one.
+		if plain := t.translatePlain(ctx, text); len(plain) > len(out) {
+			out = plain
+		}
+	}
+	if out == "" {
 		return "", errors.New("não consegui traduzir agora")
 	}
-	t.cacheMu.Lock()
-	t.translationCache[key] = Translation{Text: text, Translation: strings.TrimSpace(r.Translation)}
-	t.cacheMu.Unlock()
-	return strings.TrimSpace(r.Translation), nil
+	if !cutShort(text, out) {
+		t.cacheMu.Lock()
+		t.translationCache[key] = Translation{Text: text, Translation: out}
+		t.cacheMu.Unlock()
+	}
+	return out, nil
+}
+
+// translatePlain asks for the translation as plain text ("" if it fails).
+func (t *Tutor) translatePlain(ctx context.Context, text string) string {
+	msgs := []llm.Message{
+		{Role: "system", Content: promptTranslateSpeechPlain},
+		{Role: "user", Content: text},
+	}
+	var resp string
+	var err error
+	if l, ok := t.analyzer().(freeStreamer); ok {
+		resp, err = l.StreamFree(ctx, msgs, 0.2, 700, func(string) {})
+	} else {
+		resp, err = t.analyzer().Chat(ctx, msgs, 0.2)
+	}
+	if err != nil {
+		return ""
+	}
+	return strings.Trim(strings.TrimSpace(resp), "\"“”")
+}
+
+// cutShort reports whether a translation looks like it stopped before the end
+// of the original: it trails off in "..." when the original does not, or it is
+// much shorter.
+func cutShort(original, translation string) bool {
+	trails := func(s string) bool {
+		s = strings.TrimRight(strings.TrimSpace(s), "\"'”’ ")
+		return strings.HasSuffix(s, "...") || strings.HasSuffix(s, "…")
+	}
+	if trails(translation) && !trails(original) {
+		return true
+	}
+	return len([]rune(translation))*2 < len([]rune(original))
 }
 
 // ---------------------------------------------------------------- answer suggestions

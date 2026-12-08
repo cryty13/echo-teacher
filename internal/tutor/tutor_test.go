@@ -594,6 +594,37 @@ func TestSuggestionsAreAlwaysEnglish(t *testing.T) {
 	}
 }
 
+// cutTranslator translates in JSON like a model that gives up halfway, and
+// completely when asked in plain text.
+type cutTranslator struct {
+	fakeLLM
+	plain int
+}
+
+func (f *cutTranslator) ChatJSON(context.Context, []llm.Message) (string, error) {
+	return `{"traducao":"Ah, obrigado! Lembrei que você gosta de..."}`, nil
+}
+
+func (f *cutTranslator) Chat(context.Context, []llm.Message, float64) (string, error) {
+	f.plain++
+	return "Ah, obrigado! Lembrei que você gosta de dizer 'My favorite food is pizza'. O que mais você gosta de comer?", nil
+}
+
+func TestCutTranslationIsAskedAgain(t *testing.T) {
+	l := &cutTranslator{}
+	tu := New(l, fakeSTT{}, Options{})
+	tr, err := tu.TranslateSpeech(context.Background(), `Ah, thank you! I remembered that you like to say "My favorite food is pizza". What else do you like to eat?`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasSuffix(tr, "gosta de comer?") || l.plain != 1 {
+		t.Fatalf("a tradução cortada deveria ser pedida de novo: %q (pedidos em texto: %d)", tr, l.plain)
+	}
+	if !cutShort("I like pizza. Do you?", "Eu gosto de...") || cutShort("Well...", "Bom...") || cutShort("Where did you go yesterday?", "Onde você foi ontem?") {
+		t.Fatal("cutShort")
+	}
+}
+
 func TestLooksPortuguese(t *testing.T) {
 	for _, in := range []string{
 		`Eu gosto de dizer "My favorite food is pizza" porque estudei em minha última aula de inglês.`,
