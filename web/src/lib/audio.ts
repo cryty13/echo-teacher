@@ -43,17 +43,53 @@ export async function openMicrophone(onChunk: (samples: Float32Array) => void): 
   const Ctor = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
   const ctx = new Ctor();
   await ctx.resume();
-  const stream = await navigator.mediaDevices.getUserMedia({
+  const constraints: MediaStreamConstraints = {
     audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true },
-  });
+  };
+  let stream = await navigator.mediaDevices.getUserMedia(constraints);
   const url = URL.createObjectURL(new Blob([WORKLET], { type: "application/javascript" }));
   await ctx.audioWorklet.addModule(url);
   const node = new AudioWorkletNode(ctx, "captura");
   const mute = ctx.createGain();
   mute.gain.value = 0;
-  ctx.createMediaStreamSource(stream).connect(node);
   node.connect(mute).connect(ctx.destination);
   node.port.onmessage = (ev: MessageEvent<Float32Array>) => onChunk(ev.data);
+
+  let source = ctx.createMediaStreamSource(stream);
+  source.connect(node);
+
+  // Plugging headphones in or out changes the microphone: the old stream goes
+  // silent (or ends) and the page would keep "hearing" nothing. Open the
+  // current default microphone again and swap it in.
+  let reopening = false;
+  let timer: number | undefined;
+  const reopen = async (): Promise<void> => {
+    if (reopening || ctx.state === "closed") return;
+    reopening = true;
+    try {
+      const next = await navigator.mediaDevices.getUserMedia(constraints);
+      source.disconnect();
+      for (const t of stream.getTracks()) t.stop();
+      stream = next;
+      source = ctx.createMediaStreamSource(stream);
+      source.connect(node);
+      watch();
+      if (ctx.state !== "running") await ctx.resume();
+    } catch {
+      /* no microphone right now: the next device change tries again */
+    } finally {
+      reopening = false;
+    }
+  };
+  const soon = (): void => {
+    window.clearTimeout(timer);
+    timer = window.setTimeout(() => void reopen(), 400); // devices settle in a moment
+  };
+  function watch(): void {
+    for (const t of stream.getAudioTracks()) t.addEventListener("ended", soon);
+  }
+  watch();
+  navigator.mediaDevices.addEventListener("devicechange", soon);
   return ctx;
 }
 
