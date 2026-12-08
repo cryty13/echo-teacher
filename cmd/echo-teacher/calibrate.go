@@ -16,10 +16,10 @@ import (
 	"github.com/cryty13/echo-teacher/internal/llm"
 )
 
-// abrirArmazem escolhe onde o conhecimento fica: o Postgres (se -db ou
+// openStore escolhe onde o conhecimento fica: o Postgres (se -db ou
 // DATABASE_URL estiver definido) ou o arquivo dados/conhecimento.json.
 // Na primeira vez no Postgres, traz o que já estava no arquivo.
-func abrirArmazem(ctx context.Context, cfg config.Config) (knowledge.Store, string, error) {
+func openStore(ctx context.Context, cfg config.Config) (knowledge.Store, string, error) {
 	if cfg.DatabaseURL == "" {
 		a, err := knowledge.OpenJSONStore(cfg.DataDir)
 		if err != nil {
@@ -31,22 +31,22 @@ func abrirArmazem(ctx context.Context, cfg config.Config) (knowledge.Store, stri
 	if err != nil {
 		return nil, "", err
 	}
-	onde := "Postgres " + semSenha(cfg.DatabaseURL)
+	where := "Postgres " + withoutPassword(cfg.DatabaseURL)
 	if js, err := knowledge.OpenJSONStore(cfg.DataDir); err == nil {
-		n, importou, err := knowledge.ImportFromJSON(ctx, js, pg)
+		n, imported, err := knowledge.ImportFromJSON(ctx, js, pg)
 		switch {
 		case err != nil:
 			fmt.Println("⚠ Não consegui importar", js.File(), "para o banco:", err)
-		case importou:
+		case imported:
 			_ = os.Rename(js.File(), js.File()+".importado")
 			fmt.Printf("→ Importei o seu perfil e %d materiais de %s para o Postgres (o arquivo virou %s.importado).\n",
 				n, js.File(), filepath.Base(js.File()))
 		}
 	}
-	return pg, onde, nil
+	return pg, where, nil
 }
 
-func semSenha(dsn string) string {
+func withoutPassword(dsn string) string {
 	u, err := url.Parse(dsn)
 	if err != nil {
 		return "(endereço inválido)"
@@ -54,10 +54,10 @@ func semSenha(dsn string) string {
 	return u.Redacted()
 }
 
-// descreverBusca diz quais números a busca está usando.
-func descreverBusca(b *knowledge.Base) string {
-	a, calibrado := b.Tuning()
-	if !calibrado {
+// describeSearch diz quais números a busca está usando.
+func describeSearch(b *knowledge.Base) string {
+	a, calibrated := b.Tuning()
+	if !calibrated {
 		return fmt.Sprintf("limiar %.2f (padrão; rode 'make calibrate' para medir com os seus materiais)", a.Threshold)
 	}
 	return fmt.Sprintf("limiar %.2f, margem %.2f (calibrado em %s com %d exemplos)",
@@ -70,22 +70,22 @@ func descreverBusca(b *knowledge.Base) string {
 //	echo-teacher calibrate                     # usa dados/calibracao.json (cria se não existir)
 //	echo-teacher calibrate -regenerate   # escreve os exemplos de novo com o LLM
 //	echo-teacher calibrate -dry-run               # só mostra, não guarda
-func calibrar(ctx context.Context, args []string) error {
-	var refazer, seco bool
-	var resto []string
+func calibrate(ctx context.Context, args []string) error {
+	var redo, dryRun bool
+	var rest []string
 	for _, a := range args {
 		switch a {
 		case "-regenerate", "--regenerate":
-			refazer = true
+			redo = true
 		case "-dry-run", "--dry-run":
-			seco = true
+			dryRun = true
 		default:
-			resto = append(resto, a)
+			rest = append(rest, a)
 		}
 	}
-	cfg, err := config.Load(resto)
+	cfg, err := config.Load(rest)
 	if err != nil {
-		return usoErrado(err)
+		return usageErr(err)
 	}
 	if cfg.Embed == "" {
 		return errors.New("o RAG está desligado (-embed vazio): não há o que calibrar")
@@ -97,7 +97,7 @@ func calibrar(ctx context.Context, args []string) error {
 	if !chat.HasModel(ctx, cfg.Embed) {
 		return fmt.Errorf("rode 'ollama pull %s' antes de calibrar", cfg.Embed)
 	}
-	arm, onde, err := abrirArmazem(ctx, cfg)
+	arm, where, err := openStore(ctx, cfg)
 	if err != nil {
 		return err
 	}
@@ -109,37 +109,37 @@ func calibrar(ctx context.Context, args []string) error {
 	if err := base.Sync(ctx, os.Stdout); err != nil {
 		return err
 	}
-	fmt.Printf("Base: %s · %d materiais · modelo %s\n", onde, len(base.Materials()), cfg.Embed)
+	fmt.Printf("Base: %s · %d materiais · modelo %s\n", where, len(base.Materials()), cfg.Embed)
 	if len(base.Materials()) == 0 {
 		return fmt.Errorf("não há materiais: coloque arquivos (.txt, .md, .pdf) em %s/ ou envie pela página e rode de novo", cfg.MaterialsDir)
 	}
 
-	arquivo := filepath.Join(cfg.DataDir, "calibracao.json")
-	exemplos, err := lerExemplos(arquivo)
-	if refazer || errors.Is(err, os.ErrNotExist) {
+	file := filepath.Join(cfg.DataDir, "calibracao.json")
+	examples, err := readExamples(file)
+	if redo || errors.Is(err, os.ErrNotExist) {
 		fmt.Println("→ Escrevendo exemplos a partir dos seus materiais (leva um minuto)...")
-		exemplos, err = base.GenerateExamples(ctx, 6, func(s string) { fmt.Println("  ·", s) })
+		examples, err = base.GenerateExamples(ctx, 6, func(s string) { fmt.Println("  ·", s) })
 		if err != nil {
 			return err
 		}
-		if err := gravarExemplos(arquivo, exemplos); err != nil {
+		if err := writeExamples(file, examples); err != nil {
 			return err
 		}
-		fmt.Printf("→ %d exemplos em %s. Edite à vontade: acrescente falas reais suas e o material que deveria aparecer (\"material\": \"\" = nenhum).\n", len(exemplos), arquivo)
+		fmt.Printf("→ %d exemplos em %s. Edite à vontade: acrescente falas reais suas e o material que deveria aparecer (\"material\": \"\" = nenhum).\n", len(examples), file)
 	} else if err != nil {
 		return err
 	} else {
-		fmt.Printf("→ Usando os %d exemplos de %s\n", len(exemplos), arquivo)
+		fmt.Printf("→ Usando os %d exemplos de %s\n", len(examples), file)
 	}
 
 	fmt.Println("→ Medindo a busca...")
-	rel, err := base.Calibrate(ctx, exemplos)
+	rel, err := base.Calibrate(ctx, examples)
 	if err != nil {
 		return err
 	}
-	mostrarRelatorio(rel)
+	printReport(rel)
 
-	if seco {
+	if dryRun {
 		fmt.Println("\n(-dry-run: nada foi guardado)")
 		return nil
 	}
@@ -150,23 +150,23 @@ func calibrar(ctx context.Context, args []string) error {
 	return nil
 }
 
-func mostrarRelatorio(r knowledge.Report) {
+func printReport(r knowledge.Report) {
 	pct := func(x float64) string { return fmt.Sprintf("%3.0f%%", x*100) }
 	fmt.Printf("\nExemplos: %d com material, %d sem material\n", r.Positives, r.Negatives)
-	fmt.Printf("Similaridade do material certo (com material): %s\n", faixa(r.PositiveScores))
-	fmt.Printf("Similaridade do melhor trecho (sem material):  %s\n", faixa(r.NegativeScores))
-	if menor(r.PositiveScores) < maior(r.NegativeScores) {
+	fmt.Printf("Similaridade do material certo (com material): %s\n", span(r.PositiveScores))
+	fmt.Printf("Similaridade do melhor trecho (sem material):  %s\n", span(r.NegativeScores))
+	if minOf(r.PositiveScores) < maxOf(r.NegativeScores) {
 		fmt.Println("  (as faixas se cruzam: nenhum corte acerta tudo; os exemplos errados estão abaixo)")
 	}
 
 	fmt.Println("\nMelhores combinações:")
 	fmt.Println("  limiar  margem  acerto  precisão  cobertura  falsos")
 	for _, l := range r.Best(5) {
-		margem := fmt.Sprintf("%.2f", l.Margin)
+		margin := fmt.Sprintf("%.2f", l.Margin)
 		if l.Margin >= 1 {
-			margem = "  —  "
+			margin = "  —  "
 		}
-		fmt.Printf("  %.2f    %s    %s    %s      %s       %d\n", l.Threshold, margem, pct(l.Accuracy), pct(l.Precision), pct(l.Coverage), l.FalsePositives)
+		fmt.Printf("  %.2f    %s    %s    %s      %s       %d\n", l.Threshold, margin, pct(l.Accuracy), pct(l.Precision), pct(l.Coverage), l.FalsePositives)
 	}
 	fmt.Printf("\nAntes:     limiar %.2f, margem %.2f → acerto %s\n", r.Before.Threshold, r.Before.Margin, pct(r.AccuracyBefore))
 	fmt.Printf("Escolhido: limiar %.2f, margem %.2f → acerto %s\n", r.Chosen.Threshold, r.Chosen.Margin, pct(r.Chosen.Accuracy))
@@ -179,24 +179,24 @@ func mostrarRelatorio(r knowledge.Report) {
 				fmt.Printf("  … e mais %d\n", len(r.StillWrong)-8)
 				break
 			}
-			esperado := e.Material
-			if esperado == "" {
-				esperado = "nenhum"
+			expected := e.Material
+			if expected == "" {
+				expected = "nenhum"
 			}
-			veio := strings.Join(e.Got, ", ")
-			if veio == "" {
-				veio = "nada"
+			got := strings.Join(e.Got, ", ")
+			if got == "" {
+				got = "nada"
 			}
-			fala := e.Utterance
+			utterance := e.Utterance
 			if e.Teacher != "" {
-				fala = "[prof: " + corta(e.Teacher, 50) + "] " + fala
+				utterance = "[prof: " + truncate(e.Teacher, 50) + "] " + utterance
 			}
-			fmt.Printf("  · %q → esperava %s, veio %s\n", corta(fala, 90), esperado, veio)
+			fmt.Printf("  · %q → esperava %s, veio %s\n", truncate(utterance, 90), expected, got)
 		}
 	}
 }
 
-func faixa(xs []float64) string {
+func span(xs []float64) string {
 	if len(xs) == 0 {
 		return "—"
 	}
@@ -205,7 +205,7 @@ func faixa(xs []float64) string {
 	return fmt.Sprintf("mín %.2f · mediana %.2f · máx %.2f", s[0], s[len(s)/2], s[len(s)-1])
 }
 
-func menor(xs []float64) float64 {
+func minOf(xs []float64) float64 {
 	m := 1.0
 	for _, x := range xs {
 		m = min(m, x)
@@ -213,7 +213,7 @@ func menor(xs []float64) float64 {
 	return m
 }
 
-func maior(xs []float64) float64 {
+func maxOf(xs []float64) float64 {
 	m := 0.0
 	for _, x := range xs {
 		m = max(m, x)
@@ -221,39 +221,39 @@ func maior(xs []float64) float64 {
 	return m
 }
 
-func corta(s string, n int) string {
+func truncate(s string, n int) string {
 	if r := []rune(s); len(r) > n {
 		return string(r[:n]) + "…"
 	}
 	return s
 }
 
-type arquivoExemplos struct {
+type examplesFile struct {
 	HowTo    string              `json:"_como_usar"`
 	Examples []knowledge.Example `json:"exemplos"`
 }
 
-const comoUsar = `Cada exemplo é uma fala do aluno ("fala"), opcionalmente com a fala do professor antes ("professor"), e o nome do material que deveria aparecer ("material"; vazio = nenhum material deveria aparecer). Acrescente falas reais suas e rode "make calibrate" de novo.`
+const howToUse = `Cada exemplo é uma fala do aluno ("fala"), opcionalmente com a fala do professor antes ("professor"), e o nome do material que deveria aparecer ("material"; vazio = nenhum material deveria aparecer). Acrescente falas reais suas e rode "make calibrate" de novo.`
 
-func lerExemplos(arquivo string) ([]knowledge.Example, error) {
-	b, err := os.ReadFile(arquivo)
+func readExamples(file string) ([]knowledge.Example, error) {
+	b, err := os.ReadFile(file)
 	if err != nil {
 		return nil, err
 	}
-	var a arquivoExemplos
+	var a examplesFile
 	if err := json.Unmarshal(b, &a); err != nil {
-		return nil, fmt.Errorf("%s: %w", arquivo, err)
+		return nil, fmt.Errorf("%s: %w", file, err)
 	}
 	return a.Examples, nil
 }
 
-func gravarExemplos(arquivo string, ex []knowledge.Example) error {
-	if err := os.MkdirAll(filepath.Dir(arquivo), 0o755); err != nil {
+func writeExamples(file string, ex []knowledge.Example) error {
+	if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
 		return err
 	}
-	b, err := json.MarshalIndent(arquivoExemplos{HowTo: comoUsar, Examples: ex}, "", "  ")
+	b, err := json.MarshalIndent(examplesFile{HowTo: howToUse, Examples: ex}, "", "  ")
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(arquivo, append(b, '\n'), 0o644)
+	return os.WriteFile(file, append(b, '\n'), 0o644)
 }

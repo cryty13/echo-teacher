@@ -29,7 +29,7 @@ import (
 //
 //	ready (vozes: dá para ter uma voz por personagem), cast (elenco, tema),
 //	line (fala), audio (index, gen, replay) + WAV binário, done (gen), error
-type dialogoIn struct {
+type dialogueIn struct {
 	Type  string  `json:"type"`
 	Topic string  `json:"tema"`
 	Level string  `json:"nivel"`
@@ -39,7 +39,7 @@ type dialogoIn struct {
 	Gen   int     `json:"gen"` // número escolhido pela página, volta nas mensagens dessa geração
 }
 
-type dialogoOut struct {
+type dialogueOut struct {
 	Type      string               `json:"type"`
 	Gen       int                  `json:"gen,omitempty"`
 	Topic     string               `json:"tema,omitempty"`
@@ -57,20 +57,20 @@ type dialogoOut struct {
 
 // WithDialogue liga o módulo de diálogos.
 func (s *Server) WithDialogue(l dialogue.Streamer) *Server {
-	s.dialogo = l
+	s.dialogueLLM = l
 	return s
 }
 
-func (s *Server) rotasDialogo(mux *http.ServeMux, pagina fs.FS) {
+func (s *Server) routesDialogue(mux *http.ServeMux, page fs.FS) {
 	mux.HandleFunc("GET /dialogo", func(w http.ResponseWriter, r *http.Request) {
-		http.ServeFileFS(w, r, pagina, "dialogo.html")
+		http.ServeFileFS(w, r, page, "dialogo.html")
 	})
 	mux.HandleFunc("GET /dialogo/ws", func(w http.ResponseWriter, r *http.Request) {
-		if r.Header.Get("Origin") != "" && !mesmaOrigem(r) {
+		if r.Header.Get("Origin") != "" && !sameOrigin(r) {
 			http.Error(w, "origem não permitida", http.StatusForbidden)
 			return
 		}
-		if s.dialogo == nil {
+		if s.dialogueLLM == nil {
 			http.Error(w, "diálogos desligados", http.StatusServiceUnavailable)
 			return
 		}
@@ -79,42 +79,42 @@ func (s *Server) rotasDialogo(mux *http.ServeMux, pagina fs.FS) {
 			s.log.Warn("websocket do diálogo recusado", "erro", err)
 			return
 		}
-		s.handleDialogo(conn, r.Context())
+		s.handleDialogue(conn, r.Context())
 	})
 }
 
-type sessaoDialogo struct {
+type dialogueSession struct {
 	srv  *Server
 	conn *ws.Conn
 	ctx  context.Context
 
-	mu      sync.Mutex
-	roteiro *dialogue.Script
-	cancel  context.CancelFunc
-	fim     chan struct{}
+	mu     sync.Mutex
+	script *dialogue.Script
+	cancel context.CancelFunc
+	end    chan struct{}
 
 	speedMu sync.Mutex
 	speed   float64
 }
 
-func (s *Server) handleDialogo(conn *ws.Conn, parent context.Context) {
+func (s *Server) handleDialogue(conn *ws.Conn, parent context.Context) {
 	ctx, cancel := context.WithCancel(parent)
 	defer cancel()
 	defer conn.Close()
-	d := &sessaoDialogo{srv: s, conn: conn, ctx: ctx, speed: 1}
+	d := &dialogueSession{srv: s, conn: conn, ctx: ctx, speed: 1}
 
-	nivel := ""
-	if s.estudos != nil {
-		nivel = s.estudos.Context()
+	level := ""
+	if s.studies != nil {
+		level = s.studies.Context()
 	}
-	vozes := false
+	voices := false
 	switch v := s.synth.(type) {
 	case tts.Chain:
-		vozes = v.HasVoices()
+		voices = v.HasVoices()
 	case tts.MultiVoice:
-		vozes = true
+		voices = true
 	}
-	d.send(dialogoOut{Type: "ready", Voices: vozes, Audio: s.synth != nil, Level: nivel})
+	d.send(dialogueOut{Type: "ready", Voices: voices, Audio: s.synth != nil, Level: level})
 
 	for {
 		op, data, err := conn.Read()
@@ -124,7 +124,7 @@ func (s *Server) handleDialogo(conn *ws.Conn, parent context.Context) {
 		if op != ws.Text {
 			continue
 		}
-		var in dialogoIn
+		var in dialogueIn
 		if json.Unmarshal(data, &in) != nil {
 			continue
 		}
@@ -133,44 +133,44 @@ func (s *Server) handleDialogo(conn *ws.Conn, parent context.Context) {
 			if in.Speed > 0 {
 				d.setSpeed(in.Speed)
 			}
-			r, err := dialogue.New(dialogue.Request{Topic: in.Topic, Level: d.nivel(in.Level), Lines: in.Lines})
+			r, err := dialogue.New(dialogue.Request{Topic: in.Topic, Level: d.level(in.Level), Lines: in.Lines})
 			if err != nil {
-				d.send(dialogoOut{Type: "error", Message: err.Error()})
+				d.send(dialogueOut{Type: "error", Message: err.Error()})
 				continue
 			}
-			d.rodar(in.Gen, r, func(ctx context.Context, falar func(dialogue.Utterance)) error {
-				return r.Start(ctx, s.dialogo, func(e []dialogue.Character) {
-					d.send(dialogoOut{Type: "cast", Gen: in.Gen, Cast: e, Topic: r.Topic})
-				}, falar)
+			d.runScript(in.Gen, r, func(ctx context.Context, speakLine func(dialogue.Utterance)) error {
+				return r.Start(ctx, s.dialogueLLM, func(e []dialogue.Character) {
+					d.send(dialogueOut{Type: "cast", Gen: in.Gen, Cast: e, Topic: r.Topic})
+				}, speakLine)
 			})
 		case "continue":
 			d.mu.Lock()
-			r := d.roteiro
+			r := d.script
 			d.mu.Unlock()
 			if r == nil {
-				d.send(dialogoOut{Type: "error", Message: "comece um diálogo primeiro"})
+				d.send(dialogueOut{Type: "error", Message: "comece um diálogo primeiro"})
 				continue
 			}
-			d.rodar(in.Gen, r, func(ctx context.Context, falar func(dialogue.Utterance)) error {
-				return r.Continue(ctx, s.dialogo, in.Lines, falar)
+			d.runScript(in.Gen, r, func(ctx context.Context, speakLine func(dialogue.Utterance)) error {
+				return r.Continue(ctx, s.dialogueLLM, in.Lines, speakLine)
 			})
 		case "stop":
-			d.parar()
+			d.stop()
 		case "settings":
 			d.setSpeed(in.Speed)
 		case "speak":
-			go d.falarDeNovo(in.Index, in.Speed)
+			go d.speakAgain(in.Index, in.Speed)
 		}
 	}
-	d.parar()
+	d.stop()
 }
 
-func (d *sessaoDialogo) nivel(escolhido string) string {
-	if strings.TrimSpace(escolhido) != "" {
-		return escolhido
+func (d *dialogueSession) level(chosen string) string {
+	if strings.TrimSpace(chosen) != "" {
+		return chosen
 	}
-	if d.srv.estudos != nil {
-		return d.srv.estudos.Context()
+	if d.srv.studies != nil {
+		return d.srv.studies.Context()
 	}
 	return ""
 }
@@ -178,67 +178,67 @@ func (d *sessaoDialogo) nivel(escolhido string) string {
 // rodar para o que estiver acontecendo e começa uma geração nova: o LLM
 // escreve as falas e, ao mesmo tempo, outra goroutine gera a voz de cada uma,
 // em ordem.
-func (d *sessaoDialogo) rodar(gen int, r *dialogue.Script, escrever func(ctx context.Context, falar func(dialogue.Utterance)) error) {
-	d.parar()
+func (d *dialogueSession) runScript(gen int, r *dialogue.Script, write func(ctx context.Context, speakLine func(dialogue.Utterance)) error) {
+	d.stop()
 	d.mu.Lock()
-	d.roteiro = r
+	d.script = r
 	ctx, cancel := context.WithTimeout(d.ctx, 5*time.Minute)
-	fim := make(chan struct{})
-	d.cancel, d.fim = cancel, fim
+	end := make(chan struct{})
+	d.cancel, d.end = cancel, end
 	d.mu.Unlock()
 
-	fila := make(chan dialogue.Utterance, 64)
+	queue := make(chan dialogue.Utterance, 64)
 	go func() { // voz, em ordem
-		defer close(fim)
-		for f := range fila {
+		defer close(end)
+		for f := range queue {
 			if ctx.Err() != nil {
 				continue
 			}
-			d.mandarVoz(ctx, gen, r, f, d.getSpeed(), false)
+			d.sendVoice(ctx, gen, r, f, d.getSpeed(), false)
 		}
 		if ctx.Err() == nil {
-			d.send(dialogoOut{Type: "done", Gen: gen})
+			d.send(dialogueOut{Type: "done", Gen: gen})
 		}
 	}()
 	go func() { // texto
-		defer close(fila)
-		inicio := time.Now()
-		err := escrever(ctx, func(f dialogue.Utterance) {
-			d.send(dialogoOut{Type: "line", Gen: gen, Utterance: &f, Voice: r.Voice(f.Who), Index: f.Index, Ms: time.Since(inicio).Milliseconds()})
+		defer close(queue)
+		start := time.Now()
+		err := write(ctx, func(f dialogue.Utterance) {
+			d.send(dialogueOut{Type: "line", Gen: gen, Utterance: &f, Voice: r.Voice(f.Who), Index: f.Index, Ms: time.Since(start).Milliseconds()})
 			select {
-			case fila <- f:
+			case queue <- f:
 			case <-ctx.Done():
 			}
 		})
 		if err != nil && ctx.Err() == nil {
 			d.srv.log.Warn("diálogo falhou", "erro", err)
-			d.send(dialogoOut{Type: "error", Gen: gen, Message: err.Error()})
+			d.send(dialogueOut{Type: "error", Gen: gen, Message: err.Error()})
 		}
 	}()
 }
 
-func (d *sessaoDialogo) parar() {
+func (d *dialogueSession) stop() {
 	d.mu.Lock()
-	cancel, fim := d.cancel, d.fim
-	d.cancel, d.fim = nil, nil
+	cancel, end := d.cancel, d.end
+	d.cancel, d.end = nil, nil
 	d.mu.Unlock()
 	if cancel != nil {
 		cancel()
-		<-fim
+		<-end
 	}
 }
 
-// mandarVoz gera o áudio de uma fala com a voz do personagem.
-func (d *sessaoDialogo) mandarVoz(ctx context.Context, gen int, r *dialogue.Script, f dialogue.Utterance, speed float64, replay bool) {
+// sendVoice gera o áudio de uma fala com a voz do personagem.
+func (d *dialogueSession) sendVoice(ctx context.Context, gen int, r *dialogue.Script, f dialogue.Utterance, speed float64, replay bool) {
 	if d.srv.synth == nil {
 		return // sem voz no servidor: a página fala com a voz do navegador
 	}
-	voz := r.Voice(f.Who)
+	voice := r.Voice(f.Who)
 
 	var wav []byte
 	var err error
 	if v, ok := d.srv.synth.(tts.MultiVoice); ok {
-		wav, err = v.SynthesizeVoice(ctx, f.Text, voz, speed)
+		wav, err = v.SynthesizeVoice(ctx, f.Text, voice, speed)
 	} else {
 		wav, err = d.srv.synth.Synthesize(ctx, f.Text, tts.EN, speed)
 	}
@@ -248,13 +248,13 @@ func (d *sessaoDialogo) mandarVoz(ctx context.Context, gen int, r *dialogue.Scri
 		}
 		return
 	}
-	meta, _ := json.Marshal(dialogoOut{Type: "audio", Gen: gen, Index: f.Index, Replay: replay})
+	meta, _ := json.Marshal(dialogueOut{Type: "audio", Gen: gen, Index: f.Index, Replay: replay})
 	_ = d.conn.WriteMany(ws.Message{Type: ws.Text, Data: meta}, ws.Message{Type: ws.Binary, Data: wav})
 }
 
-func (d *sessaoDialogo) falarDeNovo(index int, speed float64) {
+func (d *dialogueSession) speakAgain(index int, speed float64) {
 	d.mu.Lock()
-	r := d.roteiro
+	r := d.script
 	d.mu.Unlock()
 	if r == nil {
 		return
@@ -268,22 +268,22 @@ func (d *sessaoDialogo) falarDeNovo(index int, speed float64) {
 	}
 	ctx, cancel := context.WithTimeout(d.ctx, time.Minute)
 	defer cancel()
-	d.mandarVoz(ctx, 0, r, f, clampSpeed(speed), true)
+	d.sendVoice(ctx, 0, r, f, clampSpeed(speed), true)
 }
 
-func (d *sessaoDialogo) setSpeed(v float64) {
+func (d *dialogueSession) setSpeed(v float64) {
 	d.speedMu.Lock()
 	d.speed = clampSpeed(v)
 	d.speedMu.Unlock()
 }
 
-func (d *sessaoDialogo) getSpeed() float64 {
+func (d *dialogueSession) getSpeed() float64 {
 	d.speedMu.Lock()
 	defer d.speedMu.Unlock()
 	return d.speed
 }
 
-func (d *sessaoDialogo) send(m dialogoOut) {
+func (d *dialogueSession) send(m dialogueOut) {
 	b, _ := json.Marshal(m)
 	_ = d.conn.WriteText(b)
 }

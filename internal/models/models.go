@@ -29,11 +29,11 @@ type Model struct {
 
 // Streaming devolve o modelo de transcrição ao vivo (zipformer online, só
 // inglês, int8: ~75 MB extraídos de um pacote de ~310 MB).
-func Streaming(arquivos []string) Model {
+func Streaming(files []string) Model {
 	return Model{
 		Name:  "streaming-en",
 		URL:   base + "asr-models/sherpa-onnx-streaming-zipformer-en-2023-06-26.tar.bz2",
-		Files: arquivos,
+		Files: files,
 	}
 }
 
@@ -48,14 +48,14 @@ func VAD() Model {
 }
 
 // Whisper devolve o pacote do Whisper do tamanho pedido (tiny, base, small, medium, turbo).
-func Whisper(tamanho string) Model {
+func Whisper(size string) Model {
 	return Model{
-		Name: "whisper-" + tamanho,
-		URL:  base + "asr-models/sherpa-onnx-whisper-" + tamanho + ".tar.bz2",
+		Name: "whisper-" + size,
+		URL:  base + "asr-models/sherpa-onnx-whisper-" + size + ".tar.bz2",
 		Files: []string{
-			tamanho + "-encoder.int8.onnx",
-			tamanho + "-decoder.int8.onnx",
-			tamanho + "-tokens.txt",
+			size + "-encoder.int8.onnx",
+			size + "-decoder.int8.onnx",
+			size + "-tokens.txt",
 		},
 	}
 }
@@ -63,8 +63,8 @@ func Whisper(tamanho string) Model {
 // Kokoro devolve o pacote da voz neural (multilíngue, versão 1.0).
 // leve=true usa a versão int8: ~130 MB em vez de ~330 MB e mais rápida, com
 // uma pequena perda de qualidade.
-func Kokoro(leve bool) Model {
-	if leve {
+func Kokoro(light bool) Model {
+	if light {
 		return Model{
 			Name:  "kokoro-int8",
 			URL:   base + "tts-models/kokoro-int8-multi-lang-v1_0.tar.bz2",
@@ -79,20 +79,20 @@ func Kokoro(leve bool) Model {
 }
 
 // KokoroFile é o nome do arquivo do modelo dentro da pasta.
-func KokoroFile(leve bool) string {
-	if leve {
+func KokoroFile(light bool) string {
+	if light {
 		return "model.int8.onnx"
 	}
 	return "model.onnx"
 }
 
 // Dir devolve onde o modelo fica.
-func (m Model) Dir(raiz string) string { return filepath.Join(raiz, m.Name) }
+func (m Model) Dir(root string) string { return filepath.Join(root, m.Name) }
 
 // Ready diz se todos os arquivos já estão no disco.
-func (m Model) Ready(raiz string) bool {
+func (m Model) Ready(root string) bool {
 	for _, a := range m.Files {
-		if _, err := os.Stat(filepath.Join(m.Dir(raiz), a)); err != nil {
+		if _, err := os.Stat(filepath.Join(m.Dir(root), a)); err != nil {
 			return false
 		}
 	}
@@ -100,11 +100,11 @@ func (m Model) Ready(raiz string) bool {
 }
 
 // Ensure baixa o modelo se ele ainda não estiver no disco.
-func Ensure(ctx context.Context, raiz string, m Model, saida io.Writer) error {
-	if m.Ready(raiz) {
+func Ensure(ctx context.Context, root string, m Model, out io.Writer) error {
+	if m.Ready(root) {
 		return nil
 	}
-	fmt.Fprintf(saida, "→ Baixando %s (só na primeira vez)...\n", m.Name)
+	fmt.Fprintf(out, "→ Baixando %s (só na primeira vez)...\n", m.Name)
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, m.URL, nil)
 	if err != nil {
@@ -119,49 +119,49 @@ func Ensure(ctx context.Context, raiz string, m Model, saida io.Writer) error {
 		return fmt.Errorf("download de %s falhou: %s", m.Name, resp.Status)
 	}
 
-	tmp := m.Dir(raiz) + ".baixando"
+	tmp := m.Dir(root) + ".baixando"
 	_ = os.RemoveAll(tmp)
 	if err := os.MkdirAll(tmp, 0o755); err != nil {
 		return err
 	}
 	defer os.RemoveAll(tmp)
 
-	prog := &progresso{total: resp.ContentLength, nome: m.Name, saida: saida}
-	corpo := io.TeeReader(resp.Body, prog)
+	prog := &progress{total: resp.ContentLength, name: m.Name, out: out}
+	body := io.TeeReader(resp.Body, prog)
 	if m.Direct {
 		f, err := os.Create(filepath.Join(tmp, m.Files[0]))
 		if err != nil {
 			return err
 		}
-		_, err = io.Copy(f, corpo)
+		_, err = io.Copy(f, body)
 		if cerr := f.Close(); err == nil {
 			err = cerr
 		}
 		if err != nil {
 			return fmt.Errorf("baixando %s: %w", m.Name, err)
 		}
-	} else if err := extrair(corpo, tmp, m.Files); err != nil {
+	} else if err := extract(body, tmp, m.Files); err != nil {
 		return fmt.Errorf("extraindo %s: %w", m.Name, err)
 	}
-	prog.fim()
+	prog.end()
 
 	for _, a := range m.Files {
 		if _, err := os.Stat(filepath.Join(tmp, a)); err != nil {
 			return fmt.Errorf("o pacote de %s veio sem %s", m.Name, a)
 		}
 	}
-	_ = os.RemoveAll(m.Dir(raiz))
-	return os.Rename(tmp, m.Dir(raiz))
+	_ = os.RemoveAll(m.Dir(root))
+	return os.Rename(tmp, m.Dir(root))
 }
 
-func extrair(r io.Reader, destino string, quero []string) error {
-	return extrairTar(tar.NewReader(bzip2.NewReader(r)), destino, quero)
+func extract(r io.Reader, dest string, wanted []string) error {
+	return extractTar(tar.NewReader(bzip2.NewReader(r)), dest, wanted)
 }
 
-func extrairTar(tr *tar.Reader, destino string, quero []string) error {
-	precisa := map[string]bool{}
-	for _, q := range quero {
-		precisa[q] = true
+func extractTar(tr *tar.Reader, dest string, wanted []string) error {
+	needed := map[string]bool{}
+	for _, q := range wanted {
+		needed[q] = true
 	}
 	for {
 		h, err := tr.Next()
@@ -171,11 +171,11 @@ func extrairTar(tr *tar.Reader, destino string, quero []string) error {
 		if err != nil {
 			return err
 		}
-		nome := path.Base(h.Name)
-		if h.Typeflag != tar.TypeReg || !precisa[nome] {
+		name := path.Base(h.Name)
+		if h.Typeflag != tar.TypeReg || !needed[name] {
 			continue
 		}
-		f, err := os.Create(filepath.Join(destino, nome))
+		f, err := os.Create(filepath.Join(dest, name))
 		if err != nil {
 			return err
 		}
@@ -189,28 +189,28 @@ func extrairTar(tr *tar.Reader, destino string, quero []string) error {
 	}
 }
 
-type progresso struct {
-	total, lido int64
-	nome        string
-	saida       io.Writer
-	ultimo      time.Time
+type progress struct {
+	total, read int64
+	name        string
+	out         io.Writer
+	last        time.Time
 }
 
-func (p *progresso) Write(b []byte) (int, error) {
-	p.lido += int64(len(b))
-	if time.Since(p.ultimo) > 500*time.Millisecond {
-		p.ultimo = time.Now()
+func (p *progress) Write(b []byte) (int, error) {
+	p.read += int64(len(b))
+	if time.Since(p.last) > 500*time.Millisecond {
+		p.last = time.Now()
 		if p.total > 0 {
-			fmt.Fprintf(p.saida, "\r  %s: %3.0f%% de %s", p.nome, 100*float64(p.lido)/float64(p.total), mb(p.total))
+			fmt.Fprintf(p.out, "\r  %s: %3.0f%% de %s", p.name, 100*float64(p.read)/float64(p.total), mb(p.total))
 		} else {
-			fmt.Fprintf(p.saida, "\r  %s: %s", p.nome, mb(p.lido))
+			fmt.Fprintf(p.out, "\r  %s: %s", p.name, mb(p.read))
 		}
 	}
 	return len(b), nil
 }
 
-func (p *progresso) fim() {
-	fmt.Fprintf(p.saida, "\r  %s: pronto (%s)%s\n", p.nome, mb(p.lido), strings.Repeat(" ", 10))
+func (p *progress) end() {
+	fmt.Fprintf(p.out, "\r  %s: pronto (%s)%s\n", p.name, mb(p.read), strings.Repeat(" ", 10))
 }
 
 func mb(n int64) string { return fmt.Sprintf("%.0f MB", float64(n)/1e6) }

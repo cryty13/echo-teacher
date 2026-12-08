@@ -185,12 +185,12 @@ func (k *Kokoro) Synthesize(ctx context.Context, text string, lang Lang, speed f
 // SynthesizeVoice fala em inglês com uma voz escolhida (ex.: am_michael), para
 // diálogos com mais de um personagem. Vozes "b..." (britânicas) usam a
 // pronúncia britânica quando precisam do espeak.
-func (k *Kokoro) SynthesizeVoice(ctx context.Context, text, voz string, speed float64) ([]byte, error) {
+func (k *Kokoro) SynthesizeVoice(ctx context.Context, text, voice string, speed float64) ([]byte, error) {
 	text = strings.TrimSpace(text)
 	if text == "" {
 		return nil, errors.New("texto vazio")
 	}
-	sid, err := VoiceID(voz)
+	sid, err := VoiceID(voice)
 	if err != nil {
 		return nil, err
 	}
@@ -199,11 +199,11 @@ func (k *Kokoro) SynthesizeVoice(ctx context.Context, text, voz string, speed fl
 	}
 	cfg := &sherpa.GenerationConfig{Speed: float32(k.speed * speed), Sid: sid}
 	if oov := k.outOfLexicon(text); len(oov) > 0 {
-		sotaque := "en-us"
-		if strings.HasPrefix(strings.ToLower(voz), "b") {
-			sotaque = "en-gb"
+		accent := "en-us"
+		if strings.HasPrefix(strings.ToLower(voice), "b") {
+			accent = "en-gb"
 		}
-		cfg.PhonemeCodepoints = phonemize(text, sotaque)
+		cfg.PhonemeCodepoints = phonemize(text, accent)
 		text = ""
 	}
 	k.mu.Lock()
@@ -224,7 +224,7 @@ func (k *Kokoro) SynthesizeVoice(ctx context.Context, text, voz string, speed fl
 
 // outOfLexicon devolve as palavras que o dicionário do Kokoro não conhece.
 func (k *Kokoro) outOfLexicon(text string) []string {
-	var fora []string
+	var outside []string
 	for _, f := range strings.Fields(text) {
 		w := strings.ToLower(strings.ReplaceAll(f, "’", "'"))
 		w = strings.TrimFunc(w, func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) && r != '\'' })
@@ -233,10 +233,10 @@ func (k *Kokoro) outOfLexicon(text string) []string {
 			continue
 		}
 		if _, ok := k.lexicon[w]; !ok {
-			fora = append(fora, w)
+			outside = append(outside, w)
 		}
 	}
-	return fora
+	return outside
 }
 
 var espeakMu sync.Mutex // o espeak-ng não é seguro para chamadas simultâneas

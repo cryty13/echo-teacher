@@ -50,7 +50,7 @@ type Script struct {
 	Cast       []Character `json:"elenco"`
 	Utterances []Utterance `json:"falas"`
 
-	linhas int
+	lines int
 }
 
 // Request é o que o aluno escolheu.
@@ -60,7 +60,7 @@ type Request struct {
 	Lines int    // quantas falas (padrão 12)
 }
 
-const promptNovo = `You write realistic English dialogues for a Brazilian student to LISTEN to and learn from.
+const promptNew = `You write realistic English dialogues for a Brazilian student to LISTEN to and learn from.
 Topic (it may be written in Portuguese): %s
 Student level: %s
 Write a natural spoken conversation between 2 people about this topic, with %d lines in total, alternating speakers.
@@ -74,7 +74,7 @@ CAST: FirstName (role, woman) | FirstName (role, man)
 FirstName: line
 FirstName: line`
 
-const promptContinuar = `You write realistic English dialogues for a Brazilian student to LISTEN to and learn from.
+const promptContinue = `You write realistic English dialogues for a Brazilian student to LISTEN to and learn from.
 Topic: %s
 Student level: %s
 Cast: %s
@@ -86,14 +86,14 @@ Same rules: real spoken English for the level, 1 to 3 sentences per line, at mos
 Output ONLY the new lines, in the format:
 FirstName: line`
 
-// Generate escreve um diálogo novo, chamando aoElenco quando souber quem fala e
-// aoFalar a cada fala completa.
-func Generate(ctx context.Context, l Streamer, p Request, aoElenco func([]Character), aoFalar func(Utterance)) (*Script, error) {
+// Generate escreve um diálogo novo, chamando onCast quando souber quem fala e
+// onLine a cada fala completa.
+func Generate(ctx context.Context, l Streamer, p Request, onCast func([]Character), onLine func(Utterance)) (*Script, error) {
 	r, err := New(p)
 	if err != nil {
 		return nil, err
 	}
-	return r, r.Start(ctx, l, aoElenco, aoFalar)
+	return r, r.Start(ctx, l, onCast, onLine)
 }
 
 // New prepara um roteiro vazio (para quem precisa dele antes das falas chegarem).
@@ -105,112 +105,112 @@ func New(p Request) (*Script, error) {
 	if p.Lines <= 0 {
 		p.Lines = 12
 	}
-	return &Script{Topic: p.Topic, Level: nivelOuPadrao(p.Level), linhas: min(p.Lines, 30)}, nil
+	return &Script{Topic: p.Topic, Level: levelOrDefault(p.Level), lines: min(p.Lines, 30)}, nil
 }
 
 // Start escreve as primeiras falas do roteiro criado por Novo.
-func (r *Script) Start(ctx context.Context, l Streamer, aoElenco func([]Character), aoFalar func(Utterance)) error {
+func (r *Script) Start(ctx context.Context, l Streamer, onCast func([]Character), onLine func(Utterance)) error {
 	msgs := []llm.Message{
-		{Role: "system", Content: fmt.Sprintf(promptNovo, r.Topic, r.Level, r.linhas)},
+		{Role: "system", Content: fmt.Sprintf(promptNew, r.Topic, r.Level, r.lines)},
 		{Role: "user", Content: "Write the dialogue now."},
 	}
-	return r.escrever(ctx, l, msgs, r.linhas, aoElenco, aoFalar)
+	return r.write(ctx, l, msgs, r.lines, onCast, onLine)
 }
 
 // Continue acrescenta mais falas ao mesmo diálogo.
-func (r *Script) Continue(ctx context.Context, l Streamer, linhas int, aoFalar func(Utterance)) error {
-	msgs, err := r.pedidoContinuar(linhas)
+func (r *Script) Continue(ctx context.Context, l Streamer, lines int, onLine func(Utterance)) error {
+	msgs, err := r.continueMessages(lines)
 	if err != nil {
 		return err
 	}
-	if linhas <= 0 {
-		linhas = 8
+	if lines <= 0 {
+		lines = 8
 	}
-	return r.escrever(ctx, l, msgs, min(linhas, 30), nil, aoFalar)
+	return r.write(ctx, l, msgs, min(lines, 30), nil, onLine)
 }
 
-func (r *Script) pedidoContinuar(linhas int) ([]llm.Message, error) {
+func (r *Script) continueMessages(lines int) ([]llm.Message, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if len(r.Utterances) == 0 {
 		return nil, errors.New("ainda não há diálogo para continuar")
 	}
-	if linhas <= 0 {
-		linhas = 8
+	if lines <= 0 {
+		lines = 8
 	}
-	linhas = min(linhas, 30)
-	var elenco []string
+	lines = min(lines, 30)
+	var cast []string
 	for _, p := range r.Cast {
-		elenco = append(elenco, fmt.Sprintf("%s (%s)", p.Name, p.Role))
+		cast = append(cast, fmt.Sprintf("%s (%s)", p.Name, p.Role))
 	}
-	var ate []string
+	var upTo []string
 	for _, f := range r.Utterances[max(0, len(r.Utterances)-24):] {
-		ate = append(ate, f.Who+": "+f.Text)
+		upTo = append(upTo, f.Who+": "+f.Text)
 	}
 	msgs := []llm.Message{
-		{Role: "system", Content: fmt.Sprintf(promptContinuar, r.Topic, r.Level, strings.Join(elenco, " | "), strings.Join(ate, "\n"), linhas)},
+		{Role: "system", Content: fmt.Sprintf(promptContinue, r.Topic, r.Level, strings.Join(cast, " | "), strings.Join(upTo, "\n"), lines)},
 		{Role: "user", Content: "Continue the dialogue now."},
 	}
 	return msgs, nil
 }
 
 // escrever lê o streaming linha a linha e transforma em elenco e falas.
-func (r *Script) escrever(ctx context.Context, l Streamer, msgs []llm.Message, linhas int, aoElenco func([]Character), aoFalar func(Utterance)) error {
-	novas := 0
+func (r *Script) write(ctx context.Context, l Streamer, msgs []llm.Message, lines int, onCast func([]Character), onLine func(Utterance)) error {
+	added := 0
 	r.mu.Lock()
-	avisouElenco := len(r.Cast) > 0
+	castSent := len(r.Cast) > 0
 	r.mu.Unlock()
-	avisar := func() {
+	notify := func() {
 		r.mu.Lock()
-		elenco := append([]Character(nil), r.Cast...)
+		cast := append([]Character(nil), r.Cast...)
 		r.mu.Unlock()
-		if !avisouElenco && len(elenco) > 0 {
-			avisouElenco = true
-			if aoElenco != nil {
-				aoElenco(elenco)
+		if !castSent && len(cast) > 0 {
+			castSent = true
+			if onCast != nil {
+				onCast(cast)
 			}
 		}
 	}
-	var linha strings.Builder
-	fechar := func() {
-		texto := linha.String()
-		linha.Reset()
-		if novas >= linhas {
+	var line strings.Builder
+	closeFn := func() {
+		text := line.String()
+		line.Reset()
+		if added >= lines {
 			return
 		}
 		r.mu.Lock()
-		if elenco, ok := lerElenco(texto); ok && len(r.Cast) == 0 {
-			r.Cast = elenco
+		if cast, ok := parseCast(text); ok && len(r.Cast) == 0 {
+			r.Cast = cast
 			r.mu.Unlock()
-			avisar()
+			notify()
 			return
 		}
-		quem, fala, ok := r.lerFala(texto)
+		who, utterance, ok := r.parseLine(text)
 		if !ok {
 			r.mu.Unlock()
 			return
 		}
-		f := Utterance{Index: len(r.Utterances), Who: quem, Text: fala}
+		f := Utterance{Index: len(r.Utterances), Who: who, Text: utterance}
 		r.Utterances = append(r.Utterances, f)
 		r.mu.Unlock()
-		avisar() // sem a linha CAST, o elenco nasce das próprias falas
-		novas++
-		if aoFalar != nil {
-			aoFalar(f)
+		notify() // sem a linha CAST, o elenco nasce das próprias falas
+		added++
+		if onLine != nil {
+			onLine(f)
 		}
 	}
 	// ~60 tokens por fala, com folga
-	_, err := l.StreamFree(ctx, msgs, 0.8, 80*linhas+60, func(p string) {
+	_, err := l.StreamFree(ctx, msgs, 0.8, 80*lines+60, func(p string) {
 		for _, c := range p {
 			if c == '\n' {
-				fechar()
+				closeFn()
 				continue
 			}
-			linha.WriteRune(c)
+			line.WriteRune(c)
 		}
 	})
-	fechar()
-	if novas > 0 && ctx.Err() == nil {
+	closeFn()
+	if added > 0 && ctx.Err() == nil {
 		return nil // o que veio já serve, mesmo se o fim deu erro
 	}
 	if err != nil {
@@ -220,22 +220,22 @@ func (r *Script) escrever(ctx context.Context, l Streamer, msgs []llm.Message, l
 }
 
 var (
-	reElenco = regexp.MustCompile(`^\s*([^()|]+?)\s*\(([^)]*)\)\s*$`)
-	reFala   = regexp.MustCompile(`^\s*[*_]*([A-Za-zÀ-ÿ][A-Za-zÀ-ÿ.' -]{0,30}?)[*_]*\s*:\s*[*_]*\s*(.+)$`)
+	reCast = regexp.MustCompile(`^\s*([^()|]+?)\s*\(([^)]*)\)\s*$`)
+	reLine = regexp.MustCompile(`^\s*[*_]*([A-Za-zÀ-ÿ][A-Za-zÀ-ÿ.' -]{0,30}?)[*_]*\s*:\s*[*_]*\s*(.+)$`)
 )
 
-// lerElenco entende "CAST: Sarah (interviewer, woman) | Lucas (candidate, man)".
-func lerElenco(linha string) ([]Character, bool) {
-	linha = strings.Trim(strings.TrimSpace(linha), "*_")
-	i := strings.Index(strings.ToUpper(linha), "CAST")
+// parseCast entende "CAST: Sarah (interviewer, woman) | Lucas (candidate, man)".
+func parseCast(line string) ([]Character, bool) {
+	line = strings.Trim(strings.TrimSpace(line), "*_")
+	i := strings.Index(strings.ToUpper(line), "CAST")
 	if i < 0 || i > 3 {
 		return nil, false
 	}
-	resto := linha[i+4:]
-	resto = strings.TrimLeft(resto, "*_: ")
+	rest := line[i+4:]
+	rest = strings.TrimLeft(rest, "*_: ")
 	var out []Character
-	for _, parte := range strings.Split(resto, "|") {
-		m := reElenco.FindStringSubmatch(strings.TrimSpace(parte))
+	for _, part := range strings.Split(rest, "|") {
+		m := reCast.FindStringSubmatch(strings.TrimSpace(part))
 		if m == nil {
 			continue
 		}
@@ -258,22 +258,22 @@ func lerElenco(linha string) ([]Character, bool) {
 	if len(out) < 2 {
 		return nil, false
 	}
-	return escolherVozes(out[:2]), true
+	return pickVoices(out[:2]), true
 }
 
-// lerFala entende "Sarah: Hi there." (e variações com markdown).
-func (r *Script) lerFala(linha string) (string, string, bool) {
-	m := reFala.FindStringSubmatch(strings.TrimSpace(linha))
+// parseLine entende "Sarah: Hi there." (e variações com markdown).
+func (r *Script) parseLine(line string) (string, string, bool) {
+	m := reLine.FindStringSubmatch(strings.TrimSpace(line))
 	if m == nil {
 		return "", "", false
 	}
-	quem, fala := strings.TrimSpace(m[1]), strings.Trim(strings.TrimSpace(m[2]), `"“”*_ `)
-	if fala == "" || strings.EqualFold(quem, "cast") {
+	who, utterance := strings.TrimSpace(m[1]), strings.Trim(strings.TrimSpace(m[2]), `"“”*_ `)
+	if utterance == "" || strings.EqualFold(who, "cast") {
 		return "", "", false
 	}
 	for _, p := range r.Cast {
-		if strings.EqualFold(p.Name, quem) || strings.EqualFold(strings.Fields(p.Name)[0], strings.Fields(quem)[0]) {
-			return p.Name, fala, true
+		if strings.EqualFold(p.Name, who) || strings.EqualFold(strings.Fields(p.Name)[0], strings.Fields(who)[0]) {
+			return p.Name, utterance, true
 		}
 	}
 	if len(r.Cast) >= 2 {
@@ -284,29 +284,29 @@ func (r *Script) lerFala(linha string) (string, string, bool) {
 	if len(r.Cast) == 1 && r.Cast[0].Gender == "f" {
 		g = "m"
 	}
-	r.Cast = escolherVozes(append(r.Cast, Character{Name: quem, Gender: g}))
-	return quem, fala, true
+	r.Cast = pickVoices(append(r.Cast, Character{Name: who, Gender: g}))
+	return who, utterance, true
 }
 
-// escolherVozes dá uma voz do Kokoro diferente para cada personagem.
-func escolherVozes(elenco []Character) []Character {
-	femininas := []string{"af_heart", "bf_emma"}
-	masculinas := []string{"am_michael", "bm_george"}
+// pickVoices dá uma voz do Kokoro diferente para cada personagem.
+func pickVoices(cast []Character) []Character {
+	female := []string{"af_heart", "bf_emma"}
+	male := []string{"am_michael", "bm_george"}
 	var f, m int
-	for i := range elenco {
+	for i := range cast {
 		switch {
-		case elenco[i].Gender == "m" || (elenco[i].Gender == "" && i%2 == 1):
-			elenco[i].Voice = masculinas[m%len(masculinas)]
+		case cast[i].Gender == "m" || (cast[i].Gender == "" && i%2 == 1):
+			cast[i].Voice = male[m%len(male)]
 			m++
 		default:
-			elenco[i].Voice = femininas[f%len(femininas)]
+			cast[i].Voice = female[f%len(female)]
 			f++
 		}
 	}
-	return elenco
+	return cast
 }
 
-func nivelOuPadrao(n string) string {
+func levelOrDefault(n string) string {
 	if strings.TrimSpace(n) == "" {
 		return "intermediate (B1)"
 	}
@@ -314,11 +314,11 @@ func nivelOuPadrao(n string) string {
 }
 
 // Voice devolve a voz de quem fala.
-func (r *Script) Voice(quem string) string {
+func (r *Script) Voice(who string) string {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	for _, p := range r.Cast {
-		if p.Name == quem {
+		if p.Name == who {
 			return p.Voice
 		}
 	}

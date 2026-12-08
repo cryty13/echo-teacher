@@ -16,13 +16,13 @@ import (
 
 // fakeEmb gera vetores por "saco de palavras": textos com palavras em comum
 // ficam parecidos. Basta para testar a busca sem o Ollama.
-type fakeEmb struct{ chamadas int }
+type fakeEmb struct{ calls int }
 
 func (f *fakeEmb) Model() string { return "nomic-embed-text" }
-func (f *fakeEmb) Embed(_ context.Context, textos []string) ([][]float32, error) {
-	f.chamadas++
-	out := make([][]float32, len(textos))
-	for i, t := range textos {
+func (f *fakeEmb) Embed(_ context.Context, texts []string) ([][]float32, error) {
+	f.calls++
+	out := make([][]float32, len(texts))
+	for i, t := range texts {
 		v := make([]float32, 256)
 		t = strings.TrimPrefix(strings.TrimPrefix(t, "search_document: "), "search_query: ")
 		for _, w := range strings.Fields(strings.ToLower(t)) {
@@ -39,44 +39,44 @@ func (f *fakeEmb) Embed(_ context.Context, textos []string) ([][]float32, error)
 	return out, nil
 }
 
-type fakeResumo struct{}
+type fakeSummary struct{}
 
-func (fakeResumo) ChatJSON(_ context.Context, msgs []llm.Message) (string, error) {
+func (fakeSummary) ChatJSON(_ context.Context, msgs []llm.Message) (string, error) {
 	if strings.Contains(msgs[1].Content, "past simple") {
 		return `{"resumo": "Past simple of regular and irregular verbs.", "palavras": ["went", "saw", "yesterday"]}`, nil
 	}
 	return `{"resumo": "Food vocabulary and ordering at a restaurant.", "palavras": ["menu", "bill", "waiter"]}`, nil
 }
 
-const materialPassado = `Unit 3 - The past simple
+const pastMaterial = `Unit 3 - The past simple
 
 We use the past simple for finished actions. Yesterday I went to the beach. Last week she saw a movie.
 
 Irregular verbs: go - went, see - saw, eat - ate, buy - bought.`
 
-const materialComida = `Unit 5 - At the restaurant
+const foodMaterial = `Unit 5 - At the restaurant
 
 Can I see the menu, please? Could we have the bill? The waiter brought our food.`
 
-func novaBase(t *testing.T) (*Base, string) {
+func newBase(t *testing.T) (*Base, string) {
 	t.Helper()
 	dir := t.TempDir()
-	b, err := Open(filepath.Join(dir, "dados"), filepath.Join(dir, "materiais"), &fakeEmb{}, fakeResumo{})
+	b, err := Open(filepath.Join(dir, "dados"), filepath.Join(dir, "materiais"), &fakeEmb{}, fakeSummary{})
 	if err != nil {
 		t.Fatal(err)
 	}
 	return b, dir
 }
 
-func TestAdicionarBuscarERemover(t *testing.T) {
-	b, dir := novaBase(t)
+func TestAddSearchRemove(t *testing.T) {
+	b, dir := newBase(t)
 	ctx := context.Background()
 
-	m1, err := b.Add(ctx, "unit3.txt", []byte(materialPassado))
+	m1, err := b.Add(ctx, "unit3.txt", []byte(pastMaterial))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := b.Add(ctx, "unit5.md", []byte(materialComida)); err != nil {
+	if _, err := b.Add(ctx, "unit5.md", []byte(foodMaterial)); err != nil {
 		t.Fatal(err)
 	}
 	if m1.Summary != "Past simple of regular and irregular verbs." || len(m1.Words) != 3 || m1.Chunks == 0 {
@@ -87,8 +87,8 @@ func TestAdicionarBuscarERemover(t *testing.T) {
 	}
 
 	// O mesmo arquivo de novo não duplica.
-	denovo, _ := b.Add(ctx, "copia.txt", []byte(materialPassado))
-	if denovo.ID != m1.ID || len(b.Materials()) != 2 {
+	again, _ := b.Add(ctx, "copia.txt", []byte(pastMaterial))
+	if again.ID != m1.ID || len(b.Materials()) != 2 {
 		t.Fatalf("duplicou: %+v", b.Materials())
 	}
 
@@ -102,9 +102,9 @@ func TestAdicionarBuscarERemover(t *testing.T) {
 	}
 
 	ctxTxt := b.Context()
-	for _, esperado := range []string{"unit3.txt", "Past simple", "went", "unit5.md", "Build on what the student already knows"} {
-		if !strings.Contains(ctxTxt, esperado) {
-			t.Fatalf("contexto sem %q:\n%s", esperado, ctxTxt)
+	for _, expected := range []string{"unit3.txt", "Past simple", "went", "unit5.md", "Build on what the student already knows"} {
+		if !strings.Contains(ctxTxt, expected) {
+			t.Fatalf("contexto sem %q:\n%s", expected, ctxTxt)
 		}
 	}
 
@@ -119,20 +119,20 @@ func TestAdicionarBuscarERemover(t *testing.T) {
 	}
 }
 
-func TestPerfilEPersistencia(t *testing.T) {
-	b, dir := novaBase(t)
+func TestProfileAndPersistence(t *testing.T) {
+	b, dir := newBase(t)
 	if b.Context() != "" {
 		t.Fatal("base vazia não deveria ter contexto")
 	}
 	if err := b.SaveProfile(Profile{StudyTime: "2 anos", Level: "B1", Goal: "viajar", Notes: "tenho dificuldade com th"}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := b.Add(context.Background(), "unit3.txt", []byte(materialPassado)); err != nil {
+	if _, err := b.Add(context.Background(), "unit3.txt", []byte(pastMaterial)); err != nil {
 		t.Fatal(err)
 	}
 
 	// Reabre do disco.
-	b2, err := Open(filepath.Join(dir, "dados"), filepath.Join(dir, "materiais"), &fakeEmb{}, fakeResumo{})
+	b2, err := Open(filepath.Join(dir, "dados"), filepath.Join(dir, "materiais"), &fakeEmb{}, fakeSummary{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -148,11 +148,11 @@ func TestPerfilEPersistencia(t *testing.T) {
 	}
 }
 
-func TestSincronizarPasta(t *testing.T) {
-	b, dir := novaBase(t)
-	pasta := filepath.Join(dir, "materiais")
-	_ = os.WriteFile(filepath.Join(pasta, "unit5.md"), []byte(materialComida), 0o644)
-	_ = os.WriteFile(filepath.Join(pasta, "foto.jpg"), []byte("não é texto"), 0o644)
+func TestSyncFolder(t *testing.T) {
+	b, dir := newBase(t)
+	folder := filepath.Join(dir, "materiais")
+	_ = os.WriteFile(filepath.Join(folder, "unit5.md"), []byte(foodMaterial), 0o644)
+	_ = os.WriteFile(filepath.Join(folder, "foto.jpg"), []byte("não é texto"), 0o644)
 
 	var log bytes.Buffer
 	if err := b.Sync(context.Background(), &log); err != nil {
@@ -163,42 +163,42 @@ func TestSincronizarPasta(t *testing.T) {
 	}
 	// Rodar de novo não reindexa.
 	emb := b.emb.(*fakeEmb)
-	antes := emb.chamadas
+	before := emb.calls
 	_ = b.Sync(context.Background(), io.Discard)
-	if emb.chamadas != antes {
+	if emb.calls != before {
 		t.Fatal("reindexou um arquivo que não mudou")
 	}
 	// Apagar da pasta tira da base.
-	_ = os.Remove(filepath.Join(pasta, "unit5.md"))
+	_ = os.Remove(filepath.Join(folder, "unit5.md"))
 	_ = b.Sync(context.Background(), io.Discard)
 	if len(b.Materials()) != 0 {
 		t.Fatal("o material apagado da pasta deveria sair da base")
 	}
 }
 
-func TestDividir(t *testing.T) {
-	longo := strings.Repeat("This is a sentence about the past simple. ", 60)
-	trechos := SplitText("Título\n\n"+longo+"\n\nFim.", 300, 60)
-	if len(trechos) < 5 {
-		t.Fatalf("esperava vários trechos, vieram %d", len(trechos))
+func TestSplitText(t *testing.T) {
+	long := strings.Repeat("This is a sentence about the past simple. ", 60)
+	chunks := SplitText("Título\n\n"+long+"\n\nFim.", 300, 60)
+	if len(chunks) < 5 {
+		t.Fatalf("esperava vários trechos, vieram %d", len(chunks))
 	}
-	for _, tr := range trechos {
+	for _, tr := range chunks {
 		if len(tr) > 300+60+50 {
 			t.Fatalf("trecho grande demais (%d)", len(tr))
 		}
 	}
-	if !strings.HasPrefix(trechos[0], "Título") {
-		t.Fatalf("primeiro trecho: %q", trechos[0])
+	if !strings.HasPrefix(chunks[0], "Título") {
+		t.Fatalf("primeiro trecho: %q", chunks[0])
 	}
 }
 
-func TestExtrairPDF(t *testing.T) {
-	texto, err := ExtractText("aula.pdf", pdfMinimo("Past simple: yesterday I went to the beach."))
+func TestExtractPDF(t *testing.T) {
+	text, err := ExtractText("aula.pdf", minimalPDF("Past simple: yesterday I went to the beach."))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(texto, "went to the beach") {
-		t.Fatalf("texto do PDF: %q", texto)
+	if !strings.Contains(text, "went to the beach") {
+		t.Fatalf("texto do PDF: %q", text)
 	}
 	if _, err := ExtractText("ruim.pdf", []byte("%PDF-1.4 lixo")); err == nil {
 		t.Fatal("esperava erro com PDF inválido")
@@ -208,14 +208,14 @@ func TestExtrairPDF(t *testing.T) {
 	}
 }
 
-// pdfMinimo monta um PDF de uma página com uma linha de texto.
-func pdfMinimo(linha string) []byte {
-	conteudo := fmt.Sprintf("BT /F1 12 Tf 72 720 Td (%s) Tj ET", linha)
+// minimalPDF monta um PDF de uma página com uma linha de texto.
+func minimalPDF(line string) []byte {
+	content := fmt.Sprintf("BT /F1 12 Tf 72 720 Td (%s) Tj ET", line)
 	objs := []string{
 		"<< /Type /Catalog /Pages 2 0 R >>",
 		"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
 		"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>",
-		fmt.Sprintf("<< /Length %d >>\nstream\n%s\nendstream", len(conteudo), conteudo),
+		fmt.Sprintf("<< /Length %d >>\nstream\n%s\nendstream", len(content), content),
 		"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>",
 	}
 	var b bytes.Buffer

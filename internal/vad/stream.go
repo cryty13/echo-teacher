@@ -27,26 +27,26 @@ type Event struct {
 // Stream acompanha o microfone ao vivo: avisa quando a fala começa e entrega a
 // fala inteira quando ela termina. Cada aluno tem o seu (o VAD guarda estado).
 type Stream struct {
-	mu      sync.Mutex
-	vad     *sherpa.VoiceActivityDetector
-	resto   []float32 // pedaço que ainda não completou uma janela
-	emFala  bool
-	recente []float32 // últimos ~0,4 s antes da fala (para não cortar o começo da primeira palavra)
-	inicio  []float32 // "recente" congelado quando a fala começou
+	mu       sync.Mutex
+	vad      *sherpa.VoiceActivityDetector
+	rest     []float32 // pedaço que ainda não completou uma janela
+	inSpeech bool
+	recent   []float32 // últimos ~0,4 s antes da fala (para não cortar o começo da primeira palavra)
+	start    []float32 // "recente" congelado quando a fala começou
 }
 
-const preFala = SampleRate * 4 / 10
+const preSpeech = SampleRate * 4 / 10
 
 // NewStream cria um detector ao vivo. pausa = segundos de silêncio que encerram a fala.
-func (f *Filter) NewStream(pausa float32) (*Stream, error) {
-	if pausa <= 0 {
-		pausa = 0.7
+func (f *Filter) NewStream(pause float32) (*Stream, error) {
+	if pause <= 0 {
+		pause = 0.7
 	}
 	c := sherpa.VadModelConfig{
 		SileroVad: sherpa.SileroVadModelConfig{
 			Model:              f.o.Model,
 			Threshold:          f.o.Threshold,
-			MinSilenceDuration: pausa,
+			MinSilenceDuration: pause,
 			MinSpeechDuration:  f.o.MinSpeech,
 			WindowSize:         512,
 			MaxSpeechDuration:  30,
@@ -75,45 +75,45 @@ func (fl *Stream) Close() {
 func (fl *Stream) InSpeech() bool {
 	fl.mu.Lock()
 	defer fl.mu.Unlock()
-	return fl.emFala
+	return fl.inSpeech
 }
 
 // Accept recebe mais áudio do microfone (16 kHz) e devolve o que aconteceu.
-func (fl *Stream) Accept(amostras []float32) []Event {
+func (fl *Stream) Accept(samples []float32) []Event {
 	fl.mu.Lock()
 	defer fl.mu.Unlock()
 	if fl.vad == nil {
 		return nil
 	}
-	var eventos []Event
-	dados := append(fl.resto, amostras...)
-	const janela = 512
+	var evts []Event
+	data := append(fl.rest, samples...)
+	const window = 512
 	i := 0
-	for ; i+janela <= len(dados); i += janela {
-		w := dados[i : i+janela]
+	for ; i+window <= len(data); i += window {
+		w := data[i : i+window]
 		fl.vad.AcceptWaveform(w)
-		if !fl.emFala {
-			fl.recente = append(fl.recente, w...)
-			if len(fl.recente) > preFala {
-				fl.recente = fl.recente[len(fl.recente)-preFala:]
+		if !fl.inSpeech {
+			fl.recent = append(fl.recent, w...)
+			if len(fl.recent) > preSpeech {
+				fl.recent = fl.recent[len(fl.recent)-preSpeech:]
 			}
 		}
-		if !fl.emFala && fl.vad.IsSpeech() {
-			fl.emFala = true
-			fl.inicio = append([]float32(nil), fl.recente...)
-			comeco := append(append([]float32(nil), fl.inicio...), dados[i+janela:]...)
-			eventos = append(eventos, Event{Kind: SpeechStarted, Samples: comeco})
+		if !fl.inSpeech && fl.vad.IsSpeech() {
+			fl.inSpeech = true
+			fl.start = append([]float32(nil), fl.recent...)
+			head := append(append([]float32(nil), fl.start...), data[i+window:]...)
+			evts = append(evts, Event{Kind: SpeechStarted, Samples: head})
 		}
 		for !fl.vad.IsEmpty() {
 			seg := fl.vad.Front()
 			fl.vad.Pop()
-			fala := append(append([]float32(nil), fl.inicio...), seg.Samples...)
-			eventos = append(eventos, Event{Kind: SpeechEnded, Samples: fala})
-			fl.emFala, fl.inicio, fl.recente = false, nil, nil
+			utterance := append(append([]float32(nil), fl.start...), seg.Samples...)
+			evts = append(evts, Event{Kind: SpeechEnded, Samples: utterance})
+			fl.inSpeech, fl.start, fl.recent = false, nil, nil
 		}
 	}
-	fl.resto = append([]float32(nil), dados[i:]...)
-	return eventos
+	fl.rest = append([]float32(nil), data[i:]...)
+	return evts
 }
 
 // Reset descarta o que estava em andamento (ex.: o aluno desligou o mãos livres).
@@ -123,5 +123,5 @@ func (fl *Stream) Reset() {
 	if fl.vad != nil {
 		fl.vad.Reset()
 	}
-	fl.resto, fl.emFala, fl.recente, fl.inicio = nil, false, nil, nil
+	fl.rest, fl.inSpeech, fl.recent, fl.start = nil, false, nil, nil
 }

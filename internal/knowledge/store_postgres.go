@@ -23,7 +23,7 @@ type PostgresStore struct {
 
 // migracoes são aplicadas em ordem, uma vez cada (tabela schema_migrations).
 // Nunca mude uma migração que já foi publicada: acrescente outra.
-var migracoes = []string{
+var migrations = []string{
 	// 1: conhecimento (perfil, ajustes e modelo ficam em "meta")
 	`CREATE EXTENSION IF NOT EXISTS vector;
 	CREATE TABLE IF NOT EXISTS meta (
@@ -62,14 +62,14 @@ func OpenPostgresStore(ctx context.Context, url string) (*PostgresStore, error) 
 		return nil, fmt.Errorf("não consegui falar com o Postgres: %w", err)
 	}
 	a := &PostgresStore{db: db}
-	if err := a.migrar(ctx); err != nil {
+	if err := a.migrate(ctx); err != nil {
 		db.Close()
 		return nil, err
 	}
 	return a, nil
 }
 
-func (a *PostgresStore) migrar(ctx context.Context) error {
+func (a *PostgresStore) migrate(ctx context.Context) error {
 	conn, err := a.db.Acquire(ctx)
 	if err != nil {
 		return err
@@ -86,16 +86,16 @@ func (a *PostgresStore) migrar(ctx context.Context) error {
 		aplicada timestamptz NOT NULL DEFAULT now())`); err != nil {
 		return fmt.Errorf("criando schema_migrations: %w", err)
 	}
-	var atual int
-	if err := conn.QueryRow(ctx, `SELECT coalesce(max(versao), 0) FROM schema_migrations`).Scan(&atual); err != nil {
+	var current int
+	if err := conn.QueryRow(ctx, `SELECT coalesce(max(versao), 0) FROM schema_migrations`).Scan(&current); err != nil {
 		return err
 	}
-	for i := atual; i < len(migracoes); i++ {
+	for i := current; i < len(migrations); i++ {
 		tx, err := conn.Begin(ctx)
 		if err != nil {
 			return err
 		}
-		if _, err := tx.Exec(ctx, migracoes[i]); err != nil {
+		if _, err := tx.Exec(ctx, migrations[i]); err != nil {
 			_ = tx.Rollback(ctx)
 			if strings.Contains(err.Error(), `extension "vector"`) {
 				return fmt.Errorf("o Postgres não tem a extensão pgvector (use a imagem pgvector/pgvector): %w", err)
@@ -120,24 +120,24 @@ func (a *PostgresStore) Load(ctx context.Context) (State, error) {
 		return e, err
 	}
 	for rows.Next() {
-		var chave string
-		var valor []byte
-		if err := rows.Scan(&chave, &valor); err != nil {
+		var key string
+		var value []byte
+		if err := rows.Scan(&key, &value); err != nil {
 			rows.Close()
 			return e, err
 		}
-		var destino any
-		switch chave {
+		var dest any
+		switch key {
 		case "modelo":
-			destino = &e.Model
+			dest = &e.Model
 		case "perfil":
-			destino = &e.Profile
+			dest = &e.Profile
 		case "ajustes":
-			destino = &e.Tuning
+			dest = &e.Tuning
 		}
-		if err := json.Unmarshal(valor, destino); err != nil {
+		if err := json.Unmarshal(value, dest); err != nil {
 			rows.Close()
-			return e, fmt.Errorf("meta %q corrompido: %w", chave, err)
+			return e, fmt.Errorf("meta %q corrompido: %w", key, err)
 		}
 	}
 	rows.Close()
@@ -165,65 +165,65 @@ type executor interface {
 	Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error)
 }
 
-func salvarMeta(ctx context.Context, q executor, chave string, valor any) error {
-	b, err := json.Marshal(valor)
+func saveMeta(ctx context.Context, q executor, key string, value any) error {
+	b, err := json.Marshal(value)
 	if err != nil {
 		return err
 	}
 	_, err = q.Exec(ctx, `INSERT INTO meta (chave, valor) VALUES ($1, $2)
-		ON CONFLICT (chave) DO UPDATE SET valor = excluded.valor`, chave, b)
+		ON CONFLICT (chave) DO UPDATE SET valor = excluded.valor`, key, b)
 	return err
 }
 
-func (a *PostgresStore) SwitchModel(ctx context.Context, modelo string) error {
+func (a *PostgresStore) SwitchModel(ctx context.Context, model string) error {
 	return pgx.BeginFunc(ctx, a.db, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, `DELETE FROM materiais`); err != nil { // trechos vão junto (cascade)
 			return err
 		}
-		return salvarMeta(ctx, tx, "modelo", modelo)
+		return saveMeta(ctx, tx, "modelo", model)
 	})
 }
 
 func (a *PostgresStore) SaveProfile(ctx context.Context, p Profile) error {
-	return salvarMeta(ctx, a.db, "perfil", p)
+	return saveMeta(ctx, a.db, "perfil", p)
 }
 
 func (a *PostgresStore) SaveTuning(ctx context.Context, aj Tuning) error {
-	return salvarMeta(ctx, a.db, "ajustes", aj)
+	return saveMeta(ctx, a.db, "ajustes", aj)
 }
 
-func (a *PostgresStore) AddMaterial(ctx context.Context, m Material, trechos []Chunk) error {
+func (a *PostgresStore) AddMaterial(ctx context.Context, m Material, chunks []Chunk) error {
 	err := pgx.BeginFunc(ctx, a.db, func(tx pgx.Tx) error {
 		// O Postgres recusa o caractere nulo (0x00) em texto: limpa tudo antes.
 		m.Name, m.File, m.Summary = StripControl(m.Name), StripControl(m.File), StripControl(m.Summary)
-		palavras := make([]string, 0, len(m.Words))
+		wordList := make([]string, 0, len(m.Words))
 		for _, p := range m.Words {
 			if p = strings.TrimSpace(StripControl(p)); p != "" {
-				palavras = append(palavras, p)
+				wordList = append(wordList, p)
 			}
 		}
-		m.Words = palavras
+		m.Words = wordList
 		if _, err := tx.Exec(ctx, `INSERT INTO materiais (id, nome, arquivo, hash, resumo, palavras, trechos, criado)
 			VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
 			m.ID, m.Name, m.File, m.Hash, m.Summary, m.Words, m.Chunks, m.CreatedAt); err != nil {
 			return err
 		}
-		var lote pgx.Batch
-		for _, t := range trechos {
-			lote.Queue(`INSERT INTO trechos (material_id, ordem, texto, vetor) VALUES ($1, $2, $3, $4::vector)`,
-				m.ID, t.Order, StripControl(t.Text), textoVetor(t.Vector))
+		var batch pgx.Batch
+		for _, t := range chunks {
+			batch.Queue(`INSERT INTO trechos (material_id, ordem, texto, vetor) VALUES ($1, $2, $3, $4::vector)`,
+				m.ID, t.Order, StripControl(t.Text), vectorText(t.Vector))
 		}
-		return tx.SendBatch(ctx, &lote).Close()
+		return tx.SendBatch(ctx, &batch).Close()
 	})
-	if err != nil || len(trechos) == 0 {
+	if err != nil || len(chunks) == 0 {
 		return err
 	}
-	return a.garantirIndice(ctx, len(trechos[0].Vector))
+	return a.ensureIndex(ctx, len(chunks[0].Vector))
 }
 
-// garantirIndice cria o índice HNSW para o tamanho de vetor do modelo atual
+// ensureIndex cria o índice HNSW para o tamanho de vetor do modelo atual
 // (o pgvector só indexa vetores de tamanho fixo; a busca usa o mesmo cast).
-func (a *PostgresStore) garantirIndice(ctx context.Context, dim int) error {
+func (a *PostgresStore) ensureIndex(ctx context.Context, dim int) error {
 	if dim <= 0 || dim > 2000 {
 		return nil // o HNSW do pgvector vai até 2000 dimensões; acima disso a busca é exata
 	}
@@ -243,8 +243,8 @@ func (a *PostgresStore) RemoveMaterial(ctx context.Context, id string) error {
 	return nil
 }
 
-func (a *PostgresStore) Candidates(ctx context.Context, vetor []float32, n int) ([]Candidate, error) {
-	dim := len(vetor)
+func (a *PostgresStore) Candidates(ctx context.Context, vector []float32, n int) ([]Candidate, error) {
+	dim := len(vector)
 	if dim == 0 {
 		return nil, nil
 	}
@@ -253,7 +253,7 @@ func (a *PostgresStore) Candidates(ctx context.Context, vetor []float32, n int) 
 		FROM trechos
 		ORDER BY (vetor::vector(%[1]d)) <=> $1::vector(%[1]d)
 		LIMIT $2`, dim)
-	rows, err := a.db.Query(ctx, q, textoVetor(vetor), n)
+	rows, err := a.db.Query(ctx, q, vectorText(vector), n)
 	if err != nil {
 		if strings.Contains(err.Error(), "expected") && strings.Contains(err.Error(), "dimensions") {
 			return nil, errors.New("os vetores guardados são de outro tamanho: troque o modelo de embeddings ou reindexe")
@@ -285,7 +285,7 @@ func (a *PostgresStore) Chunks(ctx context.Context) ([]Chunk, error) {
 		if err := rows.Scan(&t.Material, &t.Order, &t.Text, &v); err != nil {
 			return nil, err
 		}
-		if t.Vector, err = lerVetor(v); err != nil {
+		if t.Vector, err = parseVector(v); err != nil {
 			return nil, err
 		}
 		out = append(out, t)
@@ -298,8 +298,8 @@ func (a *PostgresStore) Close() error {
 	return nil
 }
 
-// textoVetor escreve no formato do pgvector: [0.1,0.2,0.3]
-func textoVetor(v []float32) string {
+// vectorText escreve no formato do pgvector: [0.1,0.2,0.3]
+func vectorText(v []float32) string {
 	var sb strings.Builder
 	sb.Grow(len(v) * 10)
 	sb.WriteByte('[')
@@ -313,14 +313,14 @@ func textoVetor(v []float32) string {
 	return sb.String()
 }
 
-func lerVetor(s string) ([]float32, error) {
+func parseVector(s string) ([]float32, error) {
 	s = strings.Trim(strings.TrimSpace(s), "[]")
 	if s == "" {
 		return nil, nil
 	}
-	partes := strings.Split(s, ",")
-	out := make([]float32, len(partes))
-	for i, p := range partes {
+	parts := strings.Split(s, ",")
+	out := make([]float32, len(parts))
+	for i, p := range parts {
 		f, err := strconv.ParseFloat(strings.TrimSpace(p), 32)
 		if err != nil {
 			return nil, fmt.Errorf("vetor inválido: %w", err)

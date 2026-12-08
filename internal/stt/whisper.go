@@ -39,7 +39,7 @@ var ErrNoSpeech = errors.New("não ouvi nenhuma fala: fale um pouco mais perto d
 
 // SpeechFilter separa fala de silêncio (o pacote vad implementa).
 type SpeechFilter interface {
-	Filter(amostras []float32) (vad.Result, error)
+	Filter(samples []float32) (vad.Result, error)
 }
 
 // Whisper é o reconhecedor de fala.
@@ -65,7 +65,7 @@ type Options struct {
 
 // New carrega o modelo. Demora alguns segundos.
 func New(o Options) (*Whisper, error) {
-	arq := func(nome string) string { return filepath.Join(o.Dir, o.Size+"-"+nome) }
+	arq := func(name string) string { return filepath.Join(o.Dir, o.Size+"-"+name) }
 	enc, dec, tok := arq("encoder.int8.onnx"), arq("decoder.int8.onnx"), arq("tokens.txt")
 	for _, f := range []string{enc, dec, tok} {
 		if _, err := os.Stat(f); err != nil {
@@ -140,7 +140,7 @@ func (w *Whisper) Transcribe(ctx context.Context, wav []byte, language string) (
 	if err := ctx.Err(); err != nil {
 		return Result{}, err
 	}
-	res := Result{Text: semRepeticao(strings.TrimSpace(r.Text)), Language: r.Lang}
+	res := Result{Text: dedupe(strings.TrimSpace(r.Text)), Language: r.Lang}
 	if res.Language == "" {
 		res.Language = language
 	}
@@ -150,29 +150,29 @@ func (w *Whisper) Transcribe(ctx context.Context, wav []byte, language string) (
 	return res, nil
 }
 
-// semRepeticao corta a "alucinação" clássica do Whisper de repetir a mesma
+// dedupe corta a "alucinação" clássica do Whisper de repetir a mesma
 // frase várias vezes ("I go home. I go home. I go home."). Só age quando o
 // texto inteiro é um trecho de 3+ palavras repetido (a última repetição pode
 // estar incompleta).
-func semRepeticao(text string) string {
-	campos := strings.Fields(text)
-	norm := make([]string, len(campos))
-	for i, c := range campos {
+func dedupe(text string) string {
+	fields := strings.Fields(text)
+	norm := make([]string, len(fields))
+	for i, c := range fields {
 		norm[i] = strings.ToLower(strings.TrimFunc(c, func(r rune) bool {
 			return strings.ContainsRune(".,!?;:\"'", r)
 		}))
 	}
 	n := len(norm)
 	for p := 3; 2*p <= n; p++ {
-		repete := true
+		repeats := true
 		for i := p; i < n; i++ {
 			if norm[i] != norm[i%p] {
-				repete = false
+				repeats = false
 				break
 			}
 		}
-		if repete {
-			return strings.Join(campos[:p], " ")
+		if repeats {
+			return strings.Join(fields[:p], " ")
 		}
 	}
 	return text

@@ -13,7 +13,7 @@ import (
 )
 
 // servidor sobe um handler que entrega a conexão já aceita para o teste.
-func servidor(t *testing.T, usar func(*Conn)) string {
+func testServer(t *testing.T, use func(*Conn)) string {
 	t.Helper()
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		c, err := Upgrade(w, r)
@@ -21,13 +21,13 @@ func servidor(t *testing.T, usar func(*Conn)) string {
 			return
 		}
 		defer c.Close()
-		usar(c)
+		use(c)
 	}))
 	t.Cleanup(ts.Close)
 	return "ws" + strings.TrimPrefix(ts.URL, "http")
 }
 
-func discar(t *testing.T, url string) (*websocket.Conn, context.Context) {
+func dial(t *testing.T, url string) (*websocket.Conn, context.Context) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	t.Cleanup(cancel)
@@ -40,28 +40,28 @@ func discar(t *testing.T, url string) (*websocket.Conn, context.Context) {
 	return c, ctx
 }
 
-func TestEcoTextoEBinario(t *testing.T) {
-	url := servidor(t, func(c *Conn) {
+func TestEchoTextAndBinary(t *testing.T) {
+	url := testServer(t, func(c *Conn) {
 		for {
-			tipo, dados, err := c.Read()
+			kind, data, err := c.Read()
 			if err != nil {
 				return
 			}
-			if tipo == Text {
-				_ = c.WriteText(dados)
+			if kind == Text {
+				_ = c.WriteText(data)
 			} else {
-				_ = c.WriteBinary(dados)
+				_ = c.WriteBinary(data)
 			}
 		}
 	})
-	c, ctx := discar(t, url)
+	c, ctx := dial(t, url)
 
 	if err := c.Write(ctx, websocket.MessageText, []byte(`{"type":"text"}`)); err != nil {
 		t.Fatal(err)
 	}
-	tipo, dados, err := c.Read(ctx)
-	if err != nil || tipo != websocket.MessageText || string(dados) != `{"type":"text"}` {
-		t.Fatalf("texto: %v %v %q", err, tipo, dados)
+	kind, data, err := c.Read(ctx)
+	if err != nil || kind != websocket.MessageText || string(data) != `{"type":"text"}` {
+		t.Fatalf("texto: %v %v %q", err, kind, data)
 	}
 
 	pcm := make([]byte, 200_000) // maior que um frame pequeno
@@ -71,40 +71,40 @@ func TestEcoTextoEBinario(t *testing.T) {
 	if err := c.Write(ctx, websocket.MessageBinary, pcm); err != nil {
 		t.Fatal(err)
 	}
-	tipo, dados, err = c.Read(ctx)
-	if err != nil || tipo != websocket.MessageBinary || len(dados) != len(pcm) || dados[199_999] != pcm[199_999] {
-		t.Fatalf("binário: %v %v %d bytes", err, tipo, len(dados))
+	kind, data, err = c.Read(ctx)
+	if err != nil || kind != websocket.MessageBinary || len(data) != len(pcm) || data[199_999] != pcm[199_999] {
+		t.Fatalf("binário: %v %v %d bytes", err, kind, len(data))
 	}
 }
 
-func TestWriteManyMantemAOrdem(t *testing.T) {
-	url := servidor(t, func(c *Conn) {
+func TestWriteManyKeepsOrder(t *testing.T) {
+	url := testServer(t, func(c *Conn) {
 		_ = c.WriteMany(Message{Type: Text, Data: []byte("meta")}, Message{Type: Binary, Data: []byte{1, 2, 3}})
 		_, _, _ = c.Read() // espera o cliente sair
 	})
-	c, ctx := discar(t, url)
+	c, ctx := dial(t, url)
 
-	tipo, dados, err := c.Read(ctx)
-	if err != nil || tipo != websocket.MessageText || string(dados) != "meta" {
-		t.Fatalf("primeira: %v %v %q", err, tipo, dados)
+	kind, data, err := c.Read(ctx)
+	if err != nil || kind != websocket.MessageText || string(data) != "meta" {
+		t.Fatalf("primeira: %v %v %q", err, kind, data)
 	}
-	tipo, dados, err = c.Read(ctx)
-	if err != nil || tipo != websocket.MessageBinary || len(dados) != 3 {
-		t.Fatalf("segunda: %v %v %v", err, tipo, dados)
+	kind, data, err = c.Read(ctx)
+	if err != nil || kind != websocket.MessageBinary || len(data) != 3 {
+		t.Fatalf("segunda: %v %v %v", err, kind, data)
 	}
 }
 
-func TestReadDepoisDeFechar(t *testing.T) {
-	resultado := make(chan error, 1)
-	url := servidor(t, func(c *Conn) {
+func TestReadAfterClose(t *testing.T) {
+	result := make(chan error, 1)
+	url := testServer(t, func(c *Conn) {
 		_, _, err := c.Read()
-		resultado <- err
+		result <- err
 	})
-	c, _ := discar(t, url)
+	c, _ := dial(t, url)
 	_ = c.Close(websocket.StatusNormalClosure, "")
 
 	select {
-	case err := <-resultado:
+	case err := <-result:
 		if !errors.Is(err, ErrClosed) {
 			t.Fatalf("esperava ErrClosed, veio %v", err)
 		}
@@ -113,20 +113,20 @@ func TestReadDepoisDeFechar(t *testing.T) {
 	}
 }
 
-func TestEscritaDepoisDeClose(t *testing.T) {
-	feito := make(chan error, 1)
-	url := servidor(t, func(c *Conn) {
+func TestWriteAfterClose(t *testing.T) {
+	done := make(chan error, 1)
+	url := testServer(t, func(c *Conn) {
 		_ = c.Close()
-		feito <- c.WriteText([]byte("x"))
+		done <- c.WriteText([]byte("x"))
 	})
-	discar(t, url)
-	if err := <-feito; !errors.Is(err, ErrClosed) {
+	dial(t, url)
+	if err := <-done; !errors.Is(err, ErrClosed) {
 		t.Fatalf("esperava ErrClosed, veio %v", err)
 	}
 }
 
-func TestRecusaOutraOrigem(t *testing.T) {
-	url := servidor(t, func(*Conn) {})
+func TestRejectsOtherOrigin(t *testing.T) {
+	url := testServer(t, func(*Conn) {})
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	_, resp, err := websocket.Dial(ctx, url, &websocket.DialOptions{

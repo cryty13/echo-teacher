@@ -33,60 +33,60 @@ type Server struct {
 	timeout time.Duration
 	log     *slog.Logger
 
-	estudos          *knowledge.Base // nil = RAG desligado
-	motivoSemEstudos string
+	studies         *knowledge.Base // nil = RAG desligado
+	noStudiesReason string
 
-	ouvido opcoesOuvido // mãos livres e transcrição ao vivo
+	ear listenOptions // mãos livres e transcrição ao vivo
 
-	preparar bool // adianta tradução e sugestões de cada resposta
+	prefetch bool // adianta tradução e sugestões de cada resposta
 
-	dialogo dialogue.Streamer // módulo de diálogos (nil = desligado)
+	dialogueLLM dialogue.Streamer // módulo de diálogos (nil = desligado)
 }
 
 // WithPrefetch liga o adiantamento: assim que o professor termina de escrever
 // uma resposta, o servidor já pede a tradução e as sugestões (em paralelo) e
 // manda para a página, para o clique mostrar na hora.
-func (s *Server) WithPrefetch(ligado bool) *Server {
-	s.preparar = ligado
+func (s *Server) WithPrefetch(on bool) *Server {
+	s.prefetch = on
 	return s
 }
 
-type opcoesOuvido struct {
+type listenOptions struct {
 	vad            *vad.Filter
-	pausa          float32        // silêncio que encerra a fala (s)
+	pause          float32        // silêncio que encerra a fala (s)
 	streaming      *stt.Streaming // legendas ao vivo (nil = sem)
 	finalStreaming bool           // usar o texto ao vivo como transcrição final (mais rápido, só inglês)
 }
 
 // WithHandsFree liga o modo mãos livres (precisa do VAD) e, se streaming não
 // for nil, as legendas ao vivo.
-func (s *Server) WithHandsFree(f *vad.Filter, pausa float32, streaming *stt.Streaming, finalStreaming bool) *Server {
-	s.ouvido = opcoesOuvido{vad: f, pausa: pausa, streaming: streaming, finalStreaming: finalStreaming && streaming != nil}
+func (s *Server) WithHandsFree(f *vad.Filter, pause float32, streaming *stt.Streaming, finalStreaming bool) *Server {
+	s.ear = listenOptions{vad: f, pause: pause, streaming: streaming, finalStreaming: finalStreaming && streaming != nil}
 	return s
 }
 
 // New cria o servidor.
 func New(t *tutor.Tutor, synth tts.Synthesizer, timeout time.Duration, log *slog.Logger) *Server {
-	return &Server{tutor: t, synth: synth, timeout: timeout, log: log, motivoSemEstudos: "não configurado"}
+	return &Server{tutor: t, synth: synth, timeout: timeout, log: log, noStudiesReason: "não configurado"}
 }
 
 // WithStudies liga as rotas de perfil e materiais (RAG). Com base nil, a página
 // mostra o motivo de estar desligado.
-func (s *Server) WithStudies(base *knowledge.Base, motivoSeDesligado string) *Server {
-	s.estudos, s.motivoSemEstudos = base, motivoSeDesligado
+func (s *Server) WithStudies(base *knowledge.Base, reasonIfOff string) *Server {
+	s.studies, s.noStudiesReason = base, reasonIfOff
 	return s
 }
 
 // Handler devolve as rotas.
 func (s *Server) Handler() http.Handler {
-	pagina, _ := fs.Sub(webFS, "web")
+	page, _ := fs.Sub(webFS, "web")
 	mux := http.NewServeMux()
-	mux.Handle("GET /", http.FileServerFS(pagina))
+	mux.Handle("GET /", http.FileServerFS(page))
 	mux.HandleFunc("GET /ws", s.handleWS)
-	s.rotasEstudos(mux)
-	s.rotaTraducao(mux)
-	s.rotaTraducaoFala(mux)
-	s.rotasDialogo(mux, pagina)
+	s.routesStudies(mux)
+	s.routeTranslation(mux)
+	s.routeTranslateSpeech(mux)
+	s.routesDialogue(mux, page)
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(map[string]any{"ok": true})
@@ -111,11 +111,11 @@ func (s *Server) Run(ctx context.Context, addr string, onReady func(url string))
 	}()
 
 	if onReady != nil {
-		endereco := ln.Addr().String()
-		if host, porta, err := net.SplitHostPort(endereco); err == nil && (host == "0.0.0.0" || host == "::") {
-			endereco = net.JoinHostPort("localhost", porta) // ouvindo em tudo (Docker): no navegador é localhost
+		address := ln.Addr().String()
+		if host, port, err := net.SplitHostPort(address); err == nil && (host == "0.0.0.0" || host == "::") {
+			address = net.JoinHostPort("localhost", port) // ouvindo em tudo (Docker): no navegador é localhost
 		}
-		onReady("http://" + endereco)
+		onReady("http://" + address)
 	}
 	if err := srv.Serve(ln); !errors.Is(err, http.ErrServerClosed) {
 		return err
@@ -125,7 +125,7 @@ func (s *Server) Run(ctx context.Context, addr string, onReady func(url string))
 
 func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
 	// Só aceita conexões vindas da própria página (outro site não pode usar o professor).
-	if r.Header.Get("Origin") != "" && !mesmaOrigem(r) {
+	if r.Header.Get("Origin") != "" && !sameOrigin(r) {
 		http.Error(w, "origem não permitida", http.StatusForbidden)
 		return
 	}

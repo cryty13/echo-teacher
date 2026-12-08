@@ -43,19 +43,19 @@ func tokens(s string) []string {
 
 // Compare alinha a frase-alvo com o que foi ouvido (distância de edição por
 // palavra) e aponta trocas, palavras que faltaram e palavras inseguras.
-func Compare(alvo string, ouvidas []stt.Word, limiar float64) Assessment {
-	esperadas := tokens(alvo)
+func Compare(target string, heard []stt.Word, threshold float64) Assessment {
+	expected := tokens(target)
 
 	var ouv []string
 	var conf []float64
-	for _, w := range ouvidas {
+	for _, w := range heard {
 		for _, t := range tokens(w.Text) {
 			ouv = append(ouv, t)
 			conf = append(conf, w.Confidence)
 		}
 	}
 
-	n, m := len(esperadas), len(ouv)
+	n, m := len(expected), len(ouv)
 	if n == 0 {
 		return Assessment{Score: 1}
 	}
@@ -70,29 +70,29 @@ func Compare(alvo string, ouvidas []stt.Word, limiar float64) Assessment {
 	}
 	for i := 1; i <= n; i++ {
 		for j := 1; j <= m; j++ {
-			custo := 1
-			if esperadas[i-1] == ouv[j-1] {
-				custo = 0
+			cost := 1
+			if expected[i-1] == ouv[j-1] {
+				cost = 0
 			}
-			d[i][j] = min(d[i-1][j-1]+custo, d[i-1][j]+1, d[i][j-1]+1)
+			d[i][j] = min(d[i-1][j-1]+cost, d[i-1][j]+1, d[i][j-1]+1)
 		}
 	}
 
 	var av Assessment
-	acertos := 0
+	hits := 0
 	for i, j := n, m; i > 0 || j > 0; {
 		switch {
-		case i > 0 && j > 0 && esperadas[i-1] == ouv[j-1] && d[i][j] == d[i-1][j-1]:
-			acertos++
-			if conf[j-1] < limiar && len(esperadas[i-1]) >= 3 {
-				av.Suspects = append(av.Suspects, esperadas[i-1])
+		case i > 0 && j > 0 && expected[i-1] == ouv[j-1] && d[i][j] == d[i-1][j-1]:
+			hits++
+			if conf[j-1] < threshold && len(expected[i-1]) >= 3 {
+				av.Suspects = append(av.Suspects, expected[i-1])
 			}
 			i, j = i-1, j-1
 		case i > 0 && j > 0 && d[i][j] == d[i-1][j-1]+1:
-			av.Mistakes = append(av.Mistakes, Diff{Expected: esperadas[i-1], Heard: ouv[j-1]})
+			av.Mistakes = append(av.Mistakes, Diff{Expected: expected[i-1], Heard: ouv[j-1]})
 			i, j = i-1, j-1
 		case i > 0 && d[i][j] == d[i-1][j]+1:
-			av.Mistakes = append(av.Mistakes, Diff{Expected: esperadas[i-1]})
+			av.Mistakes = append(av.Mistakes, Diff{Expected: expected[i-1]})
 			i--
 		default: // palavra a mais: ignora
 			j--
@@ -101,18 +101,18 @@ func Compare(alvo string, ouvidas []stt.Word, limiar float64) Assessment {
 
 	reverse(av.Mistakes)
 	reverse(av.Suspects)
-	av.Score = float64(acertos) / float64(n)
+	av.Score = float64(hits) / float64(n)
 	return av
 }
 
 // Suspects devolve as palavras ditas com confiança baixa (conversa livre).
-func Suspects(words []stt.Word, limiar float64) []string {
-	visto := map[string]bool{}
+func Suspects(words []stt.Word, threshold float64) []string {
+	seen := map[string]bool{}
 	var out []string
 	for _, w := range words {
 		p := Normalize(w.Text)
-		if w.Confidence < limiar && len(p) >= 3 && !visto[p] {
-			visto[p] = true
+		if w.Confidence < threshold && len(p) >= 3 && !seen[p] {
+			seen[p] = true
 			out = append(out, p)
 		}
 	}

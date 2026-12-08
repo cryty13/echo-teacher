@@ -52,7 +52,7 @@ type Recorder struct {
 // NewRecorder confere se o sox está instalado.
 func NewRecorder(dir string) (*Recorder, error) {
 	if _, err := exec.LookPath("rec"); err != nil {
-		return nil, errors.New("comando 'rec' não encontrado: " + comoInstalarSox(runtime.GOOS))
+		return nil, errors.New("comando 'rec' não encontrado: " + soxInstallHint(runtime.GOOS))
 	}
 	return &Recorder{dir: dir}, nil
 }
@@ -80,9 +80,9 @@ func (r *Recorder) RecordUntilEnter(stdin *bufio.Reader) ([]byte, error) {
 	return wav, nil
 }
 
-// comoInstalarSox diz o comando de instalação do sox em cada sistema.
-func comoInstalarSox(sistema string) string {
-	if sistema == "darwin" {
+// soxInstallHint diz o comando de instalação do sox em cada sistema.
+func soxInstallHint(system string) string {
+	if system == "darwin" {
 		return "rode 'brew install sox'"
 	}
 	return "instale o sox (ex.: 'sudo apt install sox')"
@@ -95,32 +95,32 @@ type Player struct {
 }
 
 // tocadores lista, por sistema, os comandos que tocam um WAV, em ordem de preferência.
-func tocadores(sistema string) [][]string {
-	if sistema == "darwin" {
+func players(system string) [][]string {
+	if system == "darwin" {
 		return [][]string{{"afplay"}}
 	}
 	return [][]string{{"paplay"}, {"aplay", "-q"}, {"play", "-q"}}
 }
 
-// escolherTocador devolve o primeiro comando instalado (nil se não houver nenhum).
-func escolherTocador(sistema string, existe func(string) bool) []string {
-	for _, c := range tocadores(sistema) {
-		if existe(c[0]) {
+// pickPlayer devolve o primeiro comando instalado (nil se não houver nenhum).
+func pickPlayer(system string, exists func(string) bool) []string {
+	for _, c := range players(system) {
+		if exists(c[0]) {
 			return c
 		}
 	}
 	return nil
 }
 
-func instalado(nome string) bool {
-	_, err := exec.LookPath(nome)
+func installed(name string) bool {
+	_, err := exec.LookPath(name)
 	return err == nil
 }
 
 // NewPlayer cria o player com o tocador do sistema. Sem nenhum instalado,
 // Play devolve um erro dizendo o que falta.
 func NewPlayer(dir string) *Player {
-	return &Player{dir: dir, cmd: escolherTocador(runtime.GOOS, instalado)}
+	return &Player{dir: dir, cmd: pickPlayer(runtime.GOOS, installed)}
 }
 
 // Play toca o áudio e espera terminar (ou o contexto ser cancelado).

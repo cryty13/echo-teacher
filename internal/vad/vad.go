@@ -17,8 +17,8 @@ import (
 // SampleRate é a taxa de amostragem que o Silero VAD usa.
 const SampleRate = 16000
 
-// Opcoes ajusta a sensibilidade.
-type Opcoes struct {
+// Options ajusta a sensibilidade.
+type Options struct {
 	Model      string  // caminho do silero_vad.onnx
 	Threshold  float32 // 0..1: acima disso é fala (padrão 0.5)
 	MinSpeech  float32 // segundos: fala mais curta que isso é ignorada (clique, tosse)
@@ -31,11 +31,11 @@ type Opcoes struct {
 type Filter struct {
 	mu  sync.Mutex
 	vad *sherpa.VoiceActivityDetector
-	o   Opcoes
+	o   Options
 }
 
 // New carrega o VAD.
-func New(o Opcoes) (*Filter, error) {
+func New(o Options) (*Filter, error) {
 	if _, err := os.Stat(o.Model); err != nil {
 		return nil, fmt.Errorf("modelo do VAD não encontrado (%s): rode 'make models'", o.Model)
 	}
@@ -92,9 +92,9 @@ type Result struct {
 func (r Result) HasSpeech() bool { return r.Utterances > 0 }
 
 // Filter recebe áudio a 16 kHz e devolve só as partes com fala.
-func (f *Filter) Filter(amostras []float32) (Result, error) {
-	res := Result{TotalSeconds: float64(len(amostras)) / SampleRate}
-	if len(amostras) == 0 {
+func (f *Filter) Filter(samples []float32) (Result, error) {
+	res := Result{TotalSeconds: float64(len(samples)) / SampleRate}
+	if len(samples) == 0 {
 		return res, nil
 	}
 
@@ -104,55 +104,55 @@ func (f *Filter) Filter(amostras []float32) (Result, error) {
 		return res, errors.New("vad fechado")
 	}
 	f.vad.Reset()
-	const janela = 512
-	for i := 0; i+janela <= len(amostras); i += janela {
-		f.vad.AcceptWaveform(amostras[i : i+janela])
+	const window = 512
+	for i := 0; i+window <= len(samples); i += window {
+		f.vad.AcceptWaveform(samples[i : i+window])
 	}
-	if resto := len(amostras) % janela; resto > 0 {
-		ultimo := make([]float32, janela) // completa a última janela com silêncio
-		copy(ultimo, amostras[len(amostras)-resto:])
-		f.vad.AcceptWaveform(ultimo)
+	if rest := len(samples) % window; rest > 0 {
+		last := make([]float32, window) // completa a última janela com silêncio
+		copy(last, samples[len(samples)-rest:])
+		f.vad.AcceptWaveform(last)
 	}
 	f.vad.Flush()
-	var trechos [][2]int
+	var chunks [][2]int
 	for !f.vad.IsEmpty() {
 		s := f.vad.Front()
-		ini := int(s.Start)
-		trechos = append(trechos, [2]int{ini, ini + len(s.Samples)})
+		start := int(s.Start)
+		chunks = append(chunks, [2]int{start, start + len(s.Samples)})
 		f.vad.Pop()
 	}
 	f.mu.Unlock()
 
-	res.Utterances = len(trechos)
+	res.Utterances = len(chunks)
 	if res.Utterances == 0 {
 		return res, nil
 	}
-	for _, t := range trechos {
+	for _, t := range chunks {
 		res.SpeechSeconds += float64(t[1]-t[0]) / SampleRate
 	}
-	res.Samples = juntar(amostras, trechos, int(f.o.Margin*SampleRate))
+	res.Samples = join(samples, chunks, int(f.o.Margin*SampleRate))
 	return res, nil
 }
 
 // juntar recorta os trechos com margem, junta os que se encostam e separa os
 // outros com um silêncio curto (o Whisper entende melhor com uma pausa entre frases).
-func juntar(amostras []float32, trechos [][2]int, margem int) []float32 {
-	var faixas [][2]int
-	for _, t := range trechos {
-		ini, fim := max(0, t[0]-margem), min(len(amostras), t[1]+margem)
-		if n := len(faixas); n > 0 && ini <= faixas[n-1][1] {
-			faixas[n-1][1] = max(faixas[n-1][1], fim)
+func join(samples []float32, chunks [][2]int, margin int) []float32 {
+	var spans [][2]int
+	for _, t := range chunks {
+		start, end := max(0, t[0]-margin), min(len(samples), t[1]+margin)
+		if n := len(spans); n > 0 && start <= spans[n-1][1] {
+			spans[n-1][1] = max(spans[n-1][1], end)
 			continue
 		}
-		faixas = append(faixas, [2]int{ini, fim})
+		spans = append(spans, [2]int{start, end})
 	}
-	pausa := make([]float32, SampleRate/5) // 0,2 s
+	pause := make([]float32, SampleRate/5) // 0,2 s
 	var out []float32
-	for i, f := range faixas {
+	for i, f := range spans {
 		if i > 0 {
-			out = append(out, pausa...)
+			out = append(out, pause...)
 		}
-		out = append(out, amostras[f[0]:f[1]]...)
+		out = append(out, samples[f[0]:f[1]]...)
 	}
 	return out
 }

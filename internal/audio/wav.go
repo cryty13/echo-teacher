@@ -74,22 +74,22 @@ func FloatToPCM16(samples []float32) []byte {
 
 // Resample muda a taxa de amostragem por interpolação linear (suficiente
 // para voz: o Whisper e o VAD trabalham a 16 kHz).
-func Resample(amostras []float32, de, para int) []float32 {
-	if de == para || de <= 0 || para <= 0 || len(amostras) == 0 {
-		return amostras
+func Resample(samples []float32, de, para int) []float32 {
+	if de == para || de <= 0 || para <= 0 || len(samples) == 0 {
+		return samples
 	}
-	n := int(int64(len(amostras)) * int64(para) / int64(de))
+	n := int(int64(len(samples)) * int64(para) / int64(de))
 	out := make([]float32, n)
-	passo := float64(de) / float64(para)
+	stepSize := float64(de) / float64(para)
 	for i := range out {
-		pos := float64(i) * passo
+		pos := float64(i) * stepSize
 		j := int(pos)
-		if j+1 >= len(amostras) {
-			out[i] = amostras[len(amostras)-1]
+		if j+1 >= len(samples) {
+			out[i] = samples[len(samples)-1]
 			continue
 		}
 		frac := float32(pos - float64(j))
-		out[i] = amostras[j]*(1-frac) + amostras[j+1]*frac
+		out[i] = samples[j]*(1-frac) + samples[j+1]*frac
 	}
 	return out
 }

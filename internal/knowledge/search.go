@@ -10,34 +10,34 @@ import (
 const (
 	DefaultThreshold = 0.45 // similaridade mínima de um trecho
 	DefaultMargin    = 0.10 // um trecho só vale se estiver até isto abaixo do melhor
-	candidatosMin    = 12   // quantos trechos pedir ao armazém antes do corte
-	palavrasBastam   = 5    // com tantas palavras úteis, a fala sozinha já diz o assunto
+	minCandidates    = 12   // quantos trechos pedir ao armazém antes do corte
+	enoughWords      = 5    // com tantas palavras úteis, a fala sozinha já diz o assunto
 )
 
 // BuildQuery decide o que procurar nos materiais. A fala do aluno sozinha
 // muitas vezes não diz o assunto ("yes", "I don't know", "maybe tomorrow"):
 // nesses casos a última fala do professor entra junto, porque é ela que tem o
 // tema. Devolve "" quando não há nada que valha procurar.
-func BuildQuery(professor, fala string) string {
-	fala = strings.TrimSpace(fala)
-	professor = strings.TrimSpace(professor)
-	uteis := UsefulWords(fala)
-	if uteis >= palavrasBastam {
-		return fala
+func BuildQuery(teacher, utterance string) string {
+	utterance = strings.TrimSpace(utterance)
+	teacher = strings.TrimSpace(teacher)
+	useful := UsefulWords(utterance)
+	if useful >= enoughWords {
+		return utterance
 	}
-	if professor == "" {
-		if uteis == 0 {
+	if teacher == "" {
+		if useful == 0 {
 			return "" // "yes", "ok", "I don't know"... sem contexto, só traria lixo
 		}
-		return fala
+		return utterance
 	}
-	if r := []rune(professor); len(r) > 400 {
-		professor = string(r[len(r)-400:]) // o fim da fala do professor costuma ser a pergunta
+	if r := []rune(teacher); len(r) > 400 {
+		teacher = string(r[len(r)-400:]) // o fim da fala do professor costuma ser a pergunta
 	}
-	if fala == "" {
-		return professor
+	if utterance == "" {
+		return teacher
 	}
-	return professor + "\n" + fala
+	return teacher + "\n" + utterance
 }
 
 // UsefulWords conta as palavras que dizem algo sobre o assunto (sem
@@ -48,14 +48,14 @@ func UsefulWords(s string) int {
 		return !unicode.IsLetter(r) && r != '\''
 	}) {
 		p = strings.Trim(p, "'")
-		if len([]rune(p)) > 2 && !vazias[p] {
+		if len([]rune(p)) > 2 && !empty[p] {
 			n++
 		}
 	}
 	return n
 }
 
-var vazias = map[string]bool{}
+var empty = map[string]bool{}
 
 func init() {
 	for _, p := range strings.Fields(`yes yeah yep yup nope okay sure thanks thank please sorry hello bye
@@ -65,36 +65,36 @@ func init() {
 		our ours his her hers its they them their him she will would could should can did does done
 		been being get got let's lets right good great fine cool nice hmm uhm umm hey wow
 		sim não nao obrigado obrigada`) {
-		vazias[p] = true
+		empty[p] = true
 	}
 }
 
 // selecionar aplica o corte: similaridade mínima, distância até o melhor
 // trecho e um trecho só de cada par vizinho do mesmo material (os vizinhos
 // repetem 150 caracteres e diriam quase a mesma coisa).
-func selecionar(cands []Candidate, k int, limiar, margem float64) []Candidate {
+func selectChunks(cands []Candidate, k int, threshold, margin float64) []Candidate {
 	if len(cands) == 0 || k <= 0 {
 		return nil
 	}
-	ordenados := append([]Candidate(nil), cands...)
-	sort.SliceStable(ordenados, func(i, j int) bool { return ordenados[i].Score > ordenados[j].Score })
-	melhor := ordenados[0].Score
-	if melhor < limiar {
+	sorted := append([]Candidate(nil), cands...)
+	sort.SliceStable(sorted, func(i, j int) bool { return sorted[i].Score > sorted[j].Score })
+	best := sorted[0].Score
+	if best < threshold {
 		return nil
 	}
 	var out []Candidate
-	for _, c := range ordenados {
-		if c.Score < limiar || c.Score < melhor-margem {
+	for _, c := range sorted {
+		if c.Score < threshold || c.Score < best-margin {
 			break
 		}
-		vizinho := false
+		neighbor := false
 		for _, o := range out {
 			if o.Material == c.Material && abs(o.Order-c.Order) == 1 {
-				vizinho = true
+				neighbor = true
 				break
 			}
 		}
-		if vizinho {
+		if neighbor {
 			continue
 		}
 		out = append(out, c)

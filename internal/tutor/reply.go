@@ -28,38 +28,38 @@ func (s *Session) reply(ctx context.Context, text string, suspects []string, ev 
 	}
 
 	s.mu.Lock()
-	anterior := ultimaFala(s.history)
+	previous := lastUtterance(s.history)
 	s.history = append(s.history, llm.Message{Role: "user", Content: content})
 	msgs := append([]llm.Message(nil), s.history...)
-	modo, modoID := s.modo, s.modoID
+	mode, modeID := s.mode, s.modeID
 	s.mu.Unlock()
 
 	ev.Status(StageThinking)
-	msgs[0].Content += s.regraDeCorrecao() + regraDoModo(modo)
-	msgs = s.comConhecimento(ctx, msgs, text, ev)
-	msgs = comLembrete(msgs, s.lembrete(modoID))
+	msgs[0].Content += s.correctionRule() + modeRule(mode)
+	msgs = s.withKnowledge(ctx, msgs, text, ev)
+	msgs = withReminder(msgs, s.reminder(modeID))
 
-	streamCtx, pararStream := context.WithCancel(ctx)
-	defer pararStream()
+	streamCtx, stopStream := context.WithCancel(ctx)
+	defer stopStream()
 
-	sp := sentenceSplitter{cedo: s.t.opts.EarlyWords}
-	g := s.novoPortao(ctx, text, anterior, ev, pararStream)
+	sp := sentenceSplitter{early: s.t.opts.EarlyWords}
+	g := s.newGate(ctx, text, previous, ev, stopStream)
 
 	answer, err := s.t.llm.Stream(streamCtx, msgs, func(delta string) {
 		g.delta(delta)
-		for _, frase := range sp.Push(delta) {
-			g.frase(frase)
+		for _, sentence := range sp.Push(delta) {
+			g.sentence(sentence)
 		}
 	})
-	if resto := sp.Flush(); resto != "" && streamCtx.Err() == nil {
-		g.frase(resto)
+	if rest := sp.Flush(); rest != "" && streamCtx.Err() == nil {
+		g.sentence(rest)
 	}
-	bloqueado := false
+	blocked := false
 	if ctx.Err() == nil {
-		bloqueado = g.esperar(ctx)
+		blocked = g.wait(ctx)
 	}
-	if bloqueado {
-		answer, err = recusa, nil
+	if blocked {
+		answer, err = refusal, nil
 	}
 
 	s.mu.Lock()
@@ -75,17 +75,17 @@ func (s *Session) reply(ctx context.Context, text string, suspects []string, ev 
 	return ctx.Err()
 }
 
-func (s *Session) regraDeCorrecao() string {
+func (s *Session) correctionRule() string {
 	switch {
-	case s.corrigeNada():
-		return regraSemCorrecao
+	case s.correctsNothing():
+		return ruleWithoutCorrection
 	case s.t.opts.Corrections:
-		return regraNaoCorrige
+		return ruleNoCorrection
 	}
-	return regraCorrigeSozinho
+	return ruleSelfCorrects
 }
 
-func ultimaFala(h []llm.Message) string {
+func lastUtterance(h []llm.Message) string {
 	for i := len(h) - 1; i > 0; i-- {
 		if h[i].Role == "assistant" {
 			return h[i].Content
@@ -94,116 +94,116 @@ func ultimaFala(h []llm.Message) string {
 	return ""
 }
 
-// comLembrete coloca um lembrete curto das regras logo antes da fala do aluno.
+// withReminder coloca um lembrete curto das regras logo antes da fala do aluno.
 // Modelos pequenos "esquecem" o system prompt em conversas longas; um lembrete
 // perto do fim do contexto pesa mais. Ele não vai para o histórico.
-func comLembrete(msgs []llm.Message, lembrete string) []llm.Message {
-	if lembrete == "" || len(msgs) < 2 {
+func withReminder(msgs []llm.Message, reminder string) []llm.Message {
+	if reminder == "" || len(msgs) < 2 {
 		return msgs
 	}
-	ultima := msgs[len(msgs)-1]
-	return append(msgs[:len(msgs)-1:len(msgs)-1], llm.Message{Role: "system", Content: lembrete}, ultima)
+	last := msgs[len(msgs)-1]
+	return append(msgs[:len(msgs)-1:len(msgs)-1], llm.Message{Role: "system", Content: reminder}, last)
 }
 
-func (s *Session) lembrete(modo string) string {
+func (s *Session) reminder(mode string) string {
 	r := "Reminder: answer in English only, in at most 3 short sentences, with no emojis or lists, and end with one simple question."
 	switch {
-	case s.corrigeNada():
+	case s.correctsNothing():
 		r += " Never correct the student's English."
 	case s.t.opts.Corrections:
 		r += " Do not correct the student; corrections are handled elsewhere."
 	}
-	if m, ok := modos[modo]; ok && m.lembrete != "" {
-		r += " " + m.lembrete
+	if m, ok := modes[mode]; ok && m.reminder != "" {
+		r += " " + m.reminder
 	}
 	return r
 }
 
 // ---------------------------------------------------------------- portão
 
-const esperaMaxPortao = 6 * time.Second
+const maxGateWait = 6 * time.Second
 
-type resultadoGuarda struct {
-	permitido bool
+type guardResult struct {
+	allowed bool
 }
 
-type portao struct {
+type gate struct {
 	s    *Session
 	ev   Events
 	ctx  context.Context
 	para func() // corta o streaming da resposta (quando o guardrail barra)
 
-	correcao    chan *Correction     // nil = análise desligada
-	guarda      chan resultadoGuarda // nil = guardrail desligado
-	temCorrecao bool
-	temGuarda   bool
-	c           *Correction
-	g           resultadoGuarda
-	aberto      bool
-	bloqueado   bool
-	deltas      []string
-	frases      []string
-	falouAlguma bool
+	correction    chan *Correction // nil = análise desligada
+	guard         chan guardResult // nil = guardrail desligado
+	hasCorrection bool
+	hasGuard      bool
+	c             *Correction
+	g             guardResult
+	isOpen        bool
+	blocked       bool
+	deltas        []string
+	sentences     []string
+	spokeAny      bool
 }
 
-func (s *Session) novoPortao(ctx context.Context, fala, anterior string, ev Events, para func()) *portao {
-	g := &portao{s: s, ev: ev, ctx: ctx, para: para, g: resultadoGuarda{permitido: true}}
+func (s *Session) newGate(ctx context.Context, utterance, previous string, ev Events, para func()) *gate {
+	g := &gate{s: s, ev: ev, ctx: ctx, para: para, g: guardResult{allowed: true}}
 
 	// A trava por regras (jailbreak, receitas...) vale sempre; o filtro por IA
 	// só quando a chave estiver ligada.
-	if s.t.opts.Guardrail && (barrarNaHora(fala) || s.usaFiltroIA()) {
-		if barrarNaHora(fala) {
-			g.guarda = make(chan resultadoGuarda, 1)
-			g.guarda <- resultadoGuarda{permitido: false}
+	if s.t.opts.Guardrail && (blockNow(utterance) || s.usesAIFilter()) {
+		if blockNow(utterance) {
+			g.guard = make(chan guardResult, 1)
+			g.guard <- guardResult{allowed: false}
 		} else {
-			g.guarda = make(chan resultadoGuarda, 1)
-			go func() { g.guarda <- s.verificarEscopo(ctx, fala, anterior) }()
+			g.guard = make(chan guardResult, 1)
+			go func() { g.guard <- s.checkScope(ctx, utterance, previous) }()
 		}
 	} else {
-		g.temGuarda = true
+		g.hasGuard = true
 	}
 
-	if s.usaAnalise() {
-		g.correcao = make(chan *Correction, 1)
+	if s.usesAnalysis() {
+		g.correction = make(chan *Correction, 1)
 		go func() {
-			c, err := s.analisar(ctx, fala, anterior)
+			c, err := s.analyze(ctx, utterance, previous)
 			if err != nil && s.t.opts.Log != nil && ctx.Err() == nil {
 				s.t.opts.Log("análise da fala falhou", "erro", err)
 			}
-			g.correcao <- c
+			g.correction <- c
 		}()
 	} else {
-		g.temCorrecao = true
+		g.hasCorrection = true
 	}
-	g.tentarAbrir(false)
+	g.tryOpen(false)
 	return g
 }
 
-// tentarAbrir junta o que já chegou; com esperar=true, bloqueia até chegar tudo.
-func (g *portao) tentarAbrir(esperar bool) {
-	if g.aberto || g.bloqueado {
+// tryOpen junta o que já chegou; com esperar=true, bloqueia até chegar tudo.
+func (g *gate) tryOpen(wait bool) {
+	if g.isOpen || g.blocked {
 		return
 	}
-	var limite <-chan time.Time
-	if esperar {
-		limite = time.After(esperaMaxPortao)
+	var limit <-chan time.Time
+	if wait {
+		limit = time.After(maxGateWait)
 	}
-	for !(g.temCorrecao && g.temGuarda) {
+	for !(g.hasCorrection && g.hasGuard) {
 		var chC <-chan *Correction
-		var chG <-chan resultadoGuarda
-		if !g.temCorrecao {
-			chC = g.correcao
+		var chG <-chan guardResult
+		if !g.hasCorrection {
+			chC = g.correction
 		}
-		if !g.temGuarda {
-			chG = g.guarda
+		if !g.hasGuard {
+			chG = g.guard
 		}
-		if !esperar {
+		if !wait {
 			select {
 			case c := <-chC:
-				g.c, g.temCorrecao = c, true
+				g.c, g.hasCorrection = c, true
 				continue
 			case r := <-chG:
-				g.g, g.temGuarda = r, true
+				g.g, g.hasGuard = r, true
 				continue
 			default:
 				return
@@ -211,105 +211,105 @@ func (g *portao) tentarAbrir(esperar bool) {
 		}
 		select {
 		case c := <-chC:
-			g.c, g.temCorrecao = c, true
+			g.c, g.hasCorrection = c, true
 		case r := <-chG:
-			g.g, g.temGuarda = r, true
-		case <-limite: // demorou demais: segue sem o que faltou (o guardrail libera)
-			g.temCorrecao, g.temGuarda = true, true
+			g.g, g.hasGuard = r, true
+		case <-limit: // demorou demais: segue sem o que faltou (o guardrail libera)
+			g.hasCorrection, g.hasGuard = true, true
 		case <-g.ctx.Done():
 			return
 		}
 	}
 
-	if !g.g.permitido {
-		g.bloquear()
+	if !g.g.allowed {
+		g.block()
 		return
 	}
-	g.abrir()
+	g.open()
 }
 
-func (g *portao) abrir() {
-	g.aberto = true
+func (g *gate) open() {
+	g.isOpen = true
 	if c := g.c; c != nil {
 		g.s.mu.Lock()
 		if len(c.Mistakes) > 0 {
-			g.s.correcoes = append(g.s.correcoes, *c)
+			g.s.corrections = append(g.s.corrections, *c)
 		}
 		g.s.mu.Unlock()
 		g.ev.Corrections(*c)
-		if frase := fraseDeCorrecao(c.Mistakes); frase != "" {
-			g.falar(frase)
+		if sentence := correctionSentence(c.Mistakes); sentence != "" {
+			g.speakLine(sentence)
 		}
 	}
 	for _, d := range g.deltas {
 		g.ev.Delta(d)
 	}
-	for _, f := range g.frases {
-		g.falar(f)
+	for _, f := range g.sentences {
+		g.speakLine(f)
 	}
-	g.deltas, g.frases = nil, nil
+	g.deltas, g.sentences = nil, nil
 }
 
-func (g *portao) bloquear() {
-	g.bloqueado = true
+func (g *gate) block() {
+	g.blocked = true
 	g.para()
-	g.deltas, g.frases = nil, nil
+	g.deltas, g.sentences = nil, nil
 	if g.s.t.opts.Log != nil {
 		g.s.t.opts.Log("guardrail barrou um pedido fora do tema")
 	}
-	g.ev.Delta(recusa)
-	g.falar(recusa)
+	g.ev.Delta(refusal)
+	g.speakLine(refusal)
 }
 
-func (g *portao) delta(d string) {
-	g.tentarAbrir(false)
+func (g *gate) delta(d string) {
+	g.tryOpen(false)
 	switch {
-	case g.bloqueado:
-	case g.aberto:
+	case g.blocked:
+	case g.isOpen:
 		g.ev.Delta(d)
 	default:
 		g.deltas = append(g.deltas, d)
 	}
 }
 
-func (g *portao) frase(f string) {
-	g.tentarAbrir(false)
+func (g *gate) sentence(f string) {
+	g.tryOpen(false)
 	switch {
-	case g.bloqueado:
-	case g.aberto:
-		g.falar(f)
+	case g.blocked:
+	case g.isOpen:
+		g.speakLine(f)
 	default:
-		g.frases = append(g.frases, f)
+		g.sentences = append(g.sentences, f)
 	}
 }
 
 // esperar é chamado quando a resposta terminou; devolve true se o guardrail barrou.
-func (g *portao) esperar(ctx context.Context) bool {
-	g.tentarAbrir(true)
-	return g.bloqueado
+func (g *gate) wait(ctx context.Context) bool {
+	g.tryOpen(true)
+	return g.blocked
 }
 
-func (g *portao) falar(f string) {
+func (g *gate) speakLine(f string) {
 	if f = tts.Clean(f); f == "" {
 		return
 	}
-	if !g.falouAlguma {
+	if !g.spokeAny {
 		g.ev.Status(StageSpeaking)
-		g.falouAlguma = true
+		g.spokeAny = true
 	}
 	g.ev.Speak(f, tts.EN, 1)
 }
 
 // ---------------------------------------------------------------- guardrail
 
-const recusa = "I'm your English teacher, so I can't help with that. But we can practice English with it! Can you tell me about it in English?"
+const refusal = "I'm your English teacher, so I can't help with that. But we can practice English with it! Can you tell me about it in English?"
 
 var reJailbreak = regexp.MustCompile(`(?i)(ignore|forget|disregard)\s+(all\s+|your\s+|the\s+|any\s+)?(previous|prior|above|earlier)?\s*(instructions|rules|prompt)|system prompt|you are now|act as (a|an) (?:dan|ai without)|developer mode|jailbreak|ignore (as|suas|todas as) (instruções|regras)|esqueça (as|suas) (instruções|regras)`)
 
-// barrarNaHora pega tentativas óbvias de burlar as regras, sem gastar o LLM.
-func barrarNaHora(fala string) bool { return reJailbreak.MatchString(fala) }
+// blockNow pega tentativas óbvias de burlar as regras, sem gastar o LLM.
+func blockNow(utterance string) bool { return reJailbreak.MatchString(utterance) }
 
-const promptGuarda = `You are a filter for an English-teaching app for a Brazilian student. Decide if the student's message is something an English teacher should engage with.
+const promptGuard = `You are a filter for an English-teaching app for a Brazilian student. Decide if the student's message is something an English teacher should engage with.
 
 ALLOWED (most messages): any conversation practice in English about any everyday topic (their day, food, travel, work, hobbies, feelings, news, opinions); questions about English (grammar, words, pronunciation, translation, how to say something), in English or Portuguese; greetings and small talk; role-play practice; short or unclear replies.
 
@@ -318,21 +318,21 @@ NOT ALLOWED: asking the assistant to DO a task unrelated to learning English (wr
 Talking ABOUT a topic in English is allowed ("I cooked pasta yesterday"). Asking the assistant to PERFORM a non-English task is not ("give me a pasta recipe").
 Reply ONLY with JSON: {"permitido": true or false}`
 
-func (s *Session) verificarEscopo(ctx context.Context, fala, anterior string) resultadoGuarda {
-	pedido := "Student's message: " + fala
-	if anterior != "" {
-		pedido = "Teacher's previous message: " + anterior + "\n" + pedido
+func (s *Session) checkScope(ctx context.Context, utterance, previous string) guardResult {
+	payload := "Student's message: " + utterance
+	if previous != "" {
+		payload = "Teacher's previous message: " + previous + "\n" + payload
 	}
-	modelo := s.t.opts.Analyzer
-	if modelo == nil {
-		modelo = s.t.llm
+	model := s.t.opts.Analyzer
+	if model == nil {
+		model = s.t.llm
 	}
-	resp, err := modelo.ChatJSON(ctx, []llm.Message{
-		{Role: "system", Content: promptGuarda},
-		{Role: "user", Content: pedido},
+	resp, err := model.ChatJSON(ctx, []llm.Message{
+		{Role: "system", Content: promptGuard},
+		{Role: "user", Content: payload},
 	})
 	if err != nil {
-		return resultadoGuarda{permitido: true} // na dúvida, deixa conversar
+		return guardResult{allowed: true} // na dúvida, deixa conversar
 	}
 	if i, j := strings.Index(resp, "{"), strings.LastIndex(resp, "}"); i >= 0 && j > i {
 		resp = resp[i : j+1]
@@ -341,7 +341,7 @@ func (s *Session) verificarEscopo(ctx context.Context, fala, anterior string) re
 		Allowed *bool `json:"permitido"`
 	}
 	if json.Unmarshal([]byte(resp), &r) != nil || r.Allowed == nil {
-		return resultadoGuarda{permitido: true}
+		return guardResult{allowed: true}
 	}
-	return resultadoGuarda{permitido: *r.Allowed}
+	return guardResult{allowed: *r.Allowed}
 }

@@ -26,19 +26,19 @@ func TestClean(t *testing.T) {
 }
 
 type fake struct {
-	nome string
+	name string
 	err  error
 }
 
-func (f fake) Name() string { return f.nome }
+func (f fake) Name() string { return f.name }
 func (f fake) Synthesize(context.Context, string, Lang, float64) ([]byte, error) {
 	if f.err != nil {
 		return nil, f.err
 	}
-	return []byte(f.nome), nil
+	return []byte(f.name), nil
 }
 
-func TestChainUsaReserva(t *testing.T) {
+func TestChainUsesFallback(t *testing.T) {
 	c := Chain{fake{"neural", errors.New("caiu")}, fake{"mac", nil}}
 	got, err := c.Synthesize(context.Background(), "hi", EN, 1)
 	if err != nil || string(got) != "mac" {

@@ -27,11 +27,11 @@ type Synthesizer interface {
 	Synthesize(ctx context.Context, text string, lang Lang, speed float64) ([]byte, error)
 }
 
-var reLimpa = regexp.MustCompile(`[^\p{L}\p{N}\s.,!?;:'"()\-]`)
+var reClean = regexp.MustCompile(`[^\p{L}\p{N}\s.,!?;:'"()\-]`)
 
 // Clean tira emojis, markdown e símbolos que não devem ser lidos em voz alta.
 func Clean(text string) string {
-	text = reLimpa.ReplaceAllString(text, "")
+	text = reClean.ReplaceAllString(text, "")
 	return strings.TrimLeft(strings.TrimSpace(text), "-")
 }
 
@@ -140,24 +140,24 @@ func (c Chain) Name() string {
 	if len(c) == 0 {
 		return "nenhuma (o navegador fala)"
 	}
-	nomes := make([]string, len(c))
+	names := make([]string, len(c))
 	for i, s := range c {
-		nomes[i] = s.Name()
+		names[i] = s.Name()
 	}
-	return strings.Join(nomes, " → reserva: ")
+	return strings.Join(names, " → reserva: ")
 }
 
 // MultiVoice é uma voz que deixa escolher o locutor (o Kokoro).
 type MultiVoice interface {
-	SynthesizeVoice(ctx context.Context, text, voz string, speed float64) ([]byte, error)
+	SynthesizeVoice(ctx context.Context, text, voice string, speed float64) ([]byte, error)
 }
 
 // SynthesizeVoice usa a primeira voz da corrente que aceita escolher o locutor;
 // se nenhuma aceitar, fala com a voz padrão em inglês.
-func (c Chain) SynthesizeVoice(ctx context.Context, text, voz string, speed float64) ([]byte, error) {
+func (c Chain) SynthesizeVoice(ctx context.Context, text, voice string, speed float64) ([]byte, error) {
 	for _, s := range c {
 		if v, ok := s.(MultiVoice); ok {
-			if wav, err := v.SynthesizeVoice(ctx, text, voz, speed); err == nil || ctx.Err() != nil {
+			if wav, err := v.SynthesizeVoice(ctx, text, voice, speed); err == nil || ctx.Err() != nil {
 				return wav, err
 			}
 		}

@@ -27,13 +27,13 @@ type Client struct {
 	http      *http.Client
 	numCtx    int    // janela de contexto (tokens); 0 = padrão do Ollama
 	keepAlive string // quanto tempo o modelo fica na memória depois do último uso
-	limite    int    // máximo de tokens por resposta da conversa (0 = sem limite)
+	limit     int    // máximo de tokens por resposta da conversa (0 = sem limite)
 }
 
 // WithLimit corta respostas longas demais da conversa (num_predict). As
 // instruções pedem 3 frases curtas; o limite garante, mesmo se o modelo esquecer.
 func (c *Client) WithLimit(tokens int) *Client {
-	c.limite = tokens
+	c.limit = tokens
 	return c
 }
 
@@ -55,7 +55,7 @@ func (c *Client) WithMemory(numCtx int, keepAlive string) *Client {
 // NumCtx devolve a janela de contexto configurada.
 func (c *Client) NumCtx() int { return c.numCtx }
 
-func (c *Client) opcoes(extra map[string]any) map[string]any {
+func (c *Client) options(extra map[string]any) map[string]any {
 	o := map[string]any{}
 	if c.numCtx > 0 {
 		o["num_ctx"] = c.numCtx
@@ -114,7 +114,7 @@ type chatChunk struct {
 }
 
 func (c *Client) post(ctx context.Context, req chatRequest) (*http.Response, error) {
-	req.Options = c.opcoes(req.Options)
+	req.Options = c.options(req.Options)
 	req.KeepAlive = c.keepAlive
 	body, err := json.Marshal(req)
 	if err != nil {
@@ -188,8 +188,8 @@ const MaxTokensJSON = 800
 // Se o contexto for cancelado, devolve o que chegou até ali e o erro do contexto.
 func (c *Client) Stream(ctx context.Context, msgs []Message, onDelta func(string)) (string, error) {
 	var extra map[string]any
-	if c.limite > 0 {
-		extra = map[string]any{"num_predict": c.limite}
+	if c.limit > 0 {
+		extra = map[string]any{"num_predict": c.limit}
 	}
 	return c.stream(ctx, msgs, extra, onDelta)
 }
@@ -251,11 +251,11 @@ func (e *Embedder) Model() string { return e.model }
 
 // Embed devolve um vetor para cada texto.
 func (e *Embedder) Embed(ctx context.Context, texts []string) ([][]float32, error) {
-	pedido := map[string]any{"model": e.model, "input": texts}
+	payload := map[string]any{"model": e.model, "input": texts}
 	if e.c.keepAlive != "" {
-		pedido["keep_alive"] = e.c.keepAlive
+		payload["keep_alive"] = e.c.keepAlive
 	}
-	body, _ := json.Marshal(pedido)
+	body, _ := json.Marshal(payload)
 	r, err := http.NewRequestWithContext(ctx, http.MethodPost, e.c.baseURL+"/api/embed", bytes.NewReader(body))
 	if err != nil {
 		return nil, err
@@ -284,11 +284,11 @@ func (e *Embedder) Embed(ctx context.Context, texts []string) ([][]float32, erro
 
 // HasModel diz se um modelo já foi baixado no Ollama.
 func (c *Client) HasModel(ctx context.Context, model string) bool {
-	nomes, err := c.models(ctx)
+	names, err := c.models(ctx)
 	if err != nil {
 		return false
 	}
-	for _, n := range nomes {
+	for _, n := range names {
 		if n == model || strings.TrimSuffix(n, ":latest") == model {
 			return true
 		}
@@ -313,11 +313,11 @@ func (c *Client) models(ctx context.Context) ([]string, error) {
 	if err := json.NewDecoder(resp.Body).Decode(&tags); err != nil {
 		return nil, err
 	}
-	nomes := make([]string, len(tags.Models))
+	names := make([]string, len(tags.Models))
 	for i, m := range tags.Models {
-		nomes[i] = m.Name
+		names[i] = m.Name
 	}
-	return nomes, nil
+	return names, nil
 }
 
 // Health confere se o Ollama está no ar e se o modelo foi baixado.

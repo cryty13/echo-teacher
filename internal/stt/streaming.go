@@ -71,7 +71,7 @@ func (s *Streaming) Close() {
 type Utterance struct {
 	s      *Streaming
 	stream *sherpa.OnlineStream
-	texto  string
+	text   string
 }
 
 // NewUtterance começa a transcrever uma fala.
@@ -82,27 +82,27 @@ func (s *Streaming) NewUtterance() *Utterance {
 }
 
 // Accept recebe mais áudio (16 kHz) e devolve o texto até agora e se ele mudou.
-func (f *Utterance) Accept(amostras []float32) (string, bool) {
-	if len(amostras) == 0 || f.stream == nil {
-		return f.texto, false
+func (f *Utterance) Accept(samples []float32) (string, bool) {
+	if len(samples) == 0 || f.stream == nil {
+		return f.text, false
 	}
 	f.s.mu.Lock()
 	defer f.s.mu.Unlock()
-	f.stream.AcceptWaveform(16000, amostras)
-	return f.decodificar()
+	f.stream.AcceptWaveform(16000, samples)
+	return f.decode()
 }
 
 // Finish avisa que a fala acabou e devolve o texto final.
 func (f *Utterance) Finish() string {
 	if f.stream == nil {
-		return f.texto
+		return f.text
 	}
 	f.s.mu.Lock()
 	defer f.s.mu.Unlock()
 	f.stream.AcceptWaveform(16000, make([]float32, 16000*3/10)) // um pouco de silêncio ajuda a fechar a última palavra
 	f.stream.InputFinished()
-	f.decodificar()
-	return f.texto
+	f.decode()
+	return f.text
 }
 
 // Close libera a fala.
@@ -113,26 +113,26 @@ func (f *Utterance) Close() {
 	}
 }
 
-func (f *Utterance) decodificar() (string, bool) {
+func (f *Utterance) decode() (string, bool) {
 	for f.s.rec.IsReady(f.stream) {
 		f.s.rec.Decode(f.stream)
 	}
-	novo := Tidy(f.s.rec.GetResult(f.stream).Text)
-	mudou := novo != f.texto
-	f.texto = novo
-	return novo, mudou
+	fresh := Tidy(f.s.rec.GetResult(f.stream).Text)
+	changed := fresh != f.text
+	f.text = fresh
+	return fresh, changed
 }
 
 // Tidy deixa o texto do modelo online (tudo em maiúsculas, sem pontuação)
 // com cara de frase: minúsculas, "I" maiúsculo e a primeira letra maiúscula.
 func Tidy(t string) string {
-	palavras := strings.Fields(strings.ToLower(t))
-	for i, p := range palavras {
+	wordList := strings.Fields(strings.ToLower(t))
+	for i, p := range wordList {
 		if p == "i" || strings.HasPrefix(p, "i'") {
-			palavras[i] = "I" + p[1:]
+			wordList[i] = "I" + p[1:]
 		}
 	}
-	s := strings.Join(palavras, " ")
+	s := strings.Join(wordList, " ")
 	if s == "" {
 		return ""
 	}

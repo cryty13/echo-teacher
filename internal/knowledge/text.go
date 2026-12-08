@@ -17,8 +17,8 @@ import (
 var Formats = []string{".txt", ".md", ".pdf"}
 
 // Accepts diz se o arquivo tem um formato que dá para ler.
-func Accepts(nome string) bool {
-	ext := strings.ToLower(filepath.Ext(nome))
+func Accepts(name string) bool {
+	ext := strings.ToLower(filepath.Ext(name))
 	for _, f := range Formats {
 		if ext == f {
 			return true
@@ -28,37 +28,37 @@ func Accepts(nome string) bool {
 }
 
 // ExtractText tira o texto de um arquivo .txt, .md ou .pdf.
-func ExtractText(nome string, dados []byte) (string, error) {
-	var texto string
-	switch strings.ToLower(filepath.Ext(nome)) {
+func ExtractText(name string, data []byte) (string, error) {
+	var text string
+	switch strings.ToLower(filepath.Ext(name)) {
 	case ".txt", ".md":
-		if !utf8.Valid(dados) {
+		if !utf8.Valid(data) {
 			return "", errors.New("o arquivo não está em UTF-8")
 		}
-		texto = string(dados)
+		text = string(data)
 	case ".pdf":
-		t, err := textoPDF(dados)
+		t, err := pdfText(data)
 		if err != nil {
 			return "", fmt.Errorf("não consegui ler o PDF (%v); se for um PDF escaneado (imagem), exporte como texto", err)
 		}
-		texto = t
+		text = t
 	default:
 		return "", fmt.Errorf("formato não suportado: use %s", strings.Join(Formats, ", "))
 	}
-	texto = limpar(texto)
-	if len([]rune(texto)) < 20 {
+	text = cleanup(text)
+	if len([]rune(text)) < 20 {
 		return "", errors.New("não encontrei texto no arquivo (PDF escaneado? exporte como texto)")
 	}
-	return texto, nil
+	return text, nil
 }
 
-func textoPDF(dados []byte) (s string, err error) {
+func pdfText(data []byte) (s string, err error) {
 	defer func() { // a biblioteca de PDF entra em pânico com alguns arquivos estranhos
 		if r := recover(); r != nil {
 			err = fmt.Errorf("PDF inválido: %v", r)
 		}
 	}()
-	r, err := pdf.NewReader(bytes.NewReader(dados), int64(len(dados)))
+	r, err := pdf.NewReader(bytes.NewReader(data), int64(len(data)))
 	if err != nil {
 		return "", err
 	}
@@ -71,18 +71,18 @@ func textoPDF(dados []byte) (s string, err error) {
 }
 
 var (
-	reEspacos = regexp.MustCompile(`[ \t\r\f\v]+`)
-	reLinhas  = regexp.MustCompile(`\n{3,}`)
+	reSpaces     = regexp.MustCompile(`[ \t\r\f\v]+`)
+	reBlankLines = regexp.MustCompile(`\n{3,}`)
 )
 
-func limpar(t string) string {
+func cleanup(t string) string {
 	t = StripControl(t)
-	t = reEspacos.ReplaceAllString(t, " ")
-	linhas := strings.Split(t, "\n")
-	for i, l := range linhas {
-		linhas[i] = strings.TrimSpace(l)
+	t = reSpaces.ReplaceAllString(t, " ")
+	lines := strings.Split(t, "\n")
+	for i, l := range lines {
+		lines[i] = strings.TrimSpace(l)
 	}
-	return strings.TrimSpace(reLinhas.ReplaceAllString(strings.Join(linhas, "\n"), "\n\n"))
+	return strings.TrimSpace(reBlankLines.ReplaceAllString(strings.Join(lines, "\n"), "\n\n"))
 }
 
 // StripControl tira o que não é texto: bytes inválidos, o caractere nulo
@@ -109,58 +109,58 @@ func StripControl(t string) string {
 // SplitText quebra o texto em trechos de até ~tam caracteres, respeitando
 // parágrafos e frases, com um pouco de sobreposição entre um trecho e o próximo
 // (para uma ideia que cruza a divisa não se perder).
-func SplitText(texto string, tam, sobra int) []string {
-	var pedacos []string
-	for _, par := range strings.Split(texto, "\n\n") {
+func SplitText(text string, size, overlap int) []string {
+	var pieces []string
+	for _, par := range strings.Split(text, "\n\n") {
 		par = strings.TrimSpace(strings.ReplaceAll(par, "\n", " "))
 		if par == "" {
 			continue
 		}
-		if len(par) <= tam {
-			pedacos = append(pedacos, par)
+		if len(par) <= size {
+			pieces = append(pieces, par)
 			continue
 		}
-		pedacos = append(pedacos, frases(par, tam)...)
+		pieces = append(pieces, sentences(par, size)...)
 	}
 
-	var trechos []string
-	atual := ""
-	for _, p := range pedacos {
-		if atual != "" && len(atual)+1+len(p) > tam {
-			trechos = append(trechos, atual)
-			atual = rabo(atual, sobra)
+	var chunks []string
+	current := ""
+	for _, p := range pieces {
+		if current != "" && len(current)+1+len(p) > size {
+			chunks = append(chunks, current)
+			current = tail(current, overlap)
 		}
-		if atual == "" {
-			atual = p
+		if current == "" {
+			current = p
 		} else {
-			atual += "\n" + p
+			current += "\n" + p
 		}
 	}
-	if strings.TrimSpace(atual) != "" {
-		trechos = append(trechos, atual)
+	if strings.TrimSpace(current) != "" {
+		chunks = append(chunks, current)
 	}
-	return trechos
+	return chunks
 }
 
 // frases quebra um parágrafo grande por fim de frase (e, se preciso, por tamanho).
-func frases(par string, tam int) []string {
+func sentences(par string, size int) []string {
 	var out []string
-	inicio := 0
+	start := 0
 	for i := 0; i < len(par); i++ {
-		fim := strings.ContainsRune(".!?", rune(par[i])) && (i+1 == len(par) || par[i+1] == ' ')
-		if fim || i-inicio >= tam {
-			out = append(out, strings.TrimSpace(par[inicio:i+1]))
-			inicio = i + 1
+		end := strings.ContainsRune(".!?", rune(par[i])) && (i+1 == len(par) || par[i+1] == ' ')
+		if end || i-start >= size {
+			out = append(out, strings.TrimSpace(par[start:i+1]))
+			start = i + 1
 		}
 	}
-	if r := strings.TrimSpace(par[inicio:]); r != "" {
+	if r := strings.TrimSpace(par[start:]); r != "" {
 		out = append(out, r)
 	}
 	return out
 }
 
 // rabo devolve o final do texto (até n caracteres), começando numa palavra inteira.
-func rabo(s string, n int) string {
+func tail(s string, n int) string {
 	if n <= 0 || len(s) <= n {
 		return ""
 	}

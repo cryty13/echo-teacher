@@ -8,22 +8,22 @@ import (
 	"testing"
 )
 
-func TestExtraiSoOQuePrecisa(t *testing.T) {
+func TestExtractsOnlyWhatIsNeeded(t *testing.T) {
 	var buf bytes.Buffer
 	tw := tar.NewWriter(&buf)
-	for _, f := range []struct{ nome, conteudo string }{
+	for _, f := range []struct{ name, content string }{
 		{"pacote/model.onnx", "modelo"},
 		{"pacote/README.md", "ignorar"},
 		{"pacote/sub/tokens.txt", "tokens"},
 	} {
-		_ = tw.WriteHeader(&tar.Header{Name: f.nome, Mode: 0o644, Size: int64(len(f.conteudo)), Typeflag: tar.TypeReg})
-		_, _ = tw.Write([]byte(f.conteudo))
+		_ = tw.WriteHeader(&tar.Header{Name: f.name, Mode: 0o644, Size: int64(len(f.content)), Typeflag: tar.TypeReg})
+		_, _ = tw.Write([]byte(f.content))
 	}
 	tw.Close()
 
 	dir := t.TempDir()
 	// extrair espera bzip2; aqui testamos a parte do tar chamando direto o leitor interno
-	if err := extrairTar(tar.NewReader(&buf), dir, []string{"model.onnx", "tokens.txt"}); err != nil {
+	if err := extractTar(tar.NewReader(&buf), dir, []string{"model.onnx", "tokens.txt"}); err != nil {
 		t.Fatal(err)
 	}
 	if b, _ := os.ReadFile(filepath.Join(dir, "model.onnx")); string(b) != "modelo" {

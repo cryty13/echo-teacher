@@ -70,7 +70,7 @@ func Load(args []string) (Config, error) {
 	fs.StringVar(&c.Addr, "addr", "localhost:8080", "endereço do servidor web")
 	fs.BoolVar(&c.OpenBrowser, "open", true, "abrir o navegador ao iniciar (modo web)")
 
-	fs.StringVar(&c.OllamaURL, "ollama", envOu("OLLAMA_URL", "http://localhost:11434"), "URL do Ollama (padrão: $OLLAMA_URL)")
+	fs.StringVar(&c.OllamaURL, "ollama", envOr("OLLAMA_URL", "http://localhost:11434"), "URL do Ollama (padrão: $OLLAMA_URL)")
 	fs.StringVar(&c.Model, "model", "llama3.1:8b", "modelo do Ollama")
 	fs.IntVar(&c.NumCtx, "num-ctx", 16384, "janela de contexto do Ollama em tokens (num_ctx); cada 8k usa ~1 GB de RAM a mais")
 	fs.StringVar(&c.KeepAliveFor, "keep-alive", "60m", "quanto tempo o Ollama mantém o modelo carregado (ex.: 30m, 2h, -1 = sempre)")
@@ -114,14 +114,14 @@ func Load(args []string) (Config, error) {
 	if err := fs.Parse(args); err != nil {
 		return Config{}, err // flag.ErrHelp quando o pedido foi -h
 	}
-	if err := c.validar(); err != nil {
+	if err := c.validate(); err != nil {
 		return Config{}, err
 	}
 	return c, nil
 }
 
 // validar confere as combinações que as flags sozinhas não garantem.
-func (c Config) validar() error {
+func (c Config) validate() error {
 	if c.Mode != "web" && c.Mode != "terminal" {
 		return fmt.Errorf("modo inválido %q: use web ou terminal", c.Mode)
 	}
@@ -147,9 +147,9 @@ func (c Config) validar() error {
 	return nil
 }
 
-func envOu(nome, padrao string) string {
-	if v := os.Getenv(nome); v != "" {
+func envOr(name, fallback string) string {
+	if v := os.Getenv(name); v != "" {
 		return v
 	}
-	return padrao
+	return fallback
 }

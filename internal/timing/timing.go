@@ -19,23 +19,23 @@ const (
 	FirstVoice                 // o áudio da primeira frase ficou pronto
 	LastChunk                  // o Llama terminou de escrever
 	Analyzed                   // a análise das correções chegou
-	numEtapas
+	numStages
 )
 
 // Round guarda os momentos de uma rodada. Pode ser marcada de várias goroutines.
 type Round struct {
-	mu     sync.Mutex
-	inicio time.Time
-	marcas [numEtapas]time.Time
-	agora  func() time.Time
+	mu    sync.Mutex
+	start time.Time
+	marks [numStages]time.Time
+	now   func() time.Time
 }
 
 // New começa a contar agora.
 func New() *Round { return NewWith(time.Now) }
 
 // NewWith usa outro relógio (para testes).
-func NewWith(agora func() time.Time) *Round {
-	return &Round{inicio: agora(), agora: agora}
+func NewWith(now func() time.Time) *Round {
+	return &Round{start: now(), now: now}
 }
 
 // Mark registra a etapa na primeira vez (as próximas são ignoradas).
@@ -45,8 +45,8 @@ func (r *Round) Mark(e Stage) {
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if r.marcas[e].IsZero() {
-		r.marcas[e] = r.agora()
+	if r.marks[e].IsZero() {
+		r.marks[e] = r.now()
 	}
 }
 
@@ -57,7 +57,7 @@ func (r *Round) MarkAlways(e Stage) {
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.marcas[e] = r.agora()
+	r.marks[e] = r.now()
 }
 
 // Measures são as durações, em milissegundos (0 = a etapa não aconteceu).
@@ -76,25 +76,25 @@ type Measures struct {
 func (r *Round) Measure() Measures {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	m := r.marcas
-	ms := func(de, ate time.Time) int64 {
-		if de.IsZero() || ate.IsZero() || ate.Before(de) {
+	m := r.marks
+	ms := func(de, upTo time.Time) int64 {
+		if de.IsZero() || upTo.IsZero() || upTo.Before(de) {
 			return 0
 		}
-		return ate.Sub(de).Milliseconds()
+		return upTo.Sub(de).Milliseconds()
 	}
 	baseLLM := m[Transcribed]
 	if baseLLM.IsZero() {
-		baseLLM = r.inicio // texto digitado: não teve Whisper
+		baseLLM = r.start // texto digitado: não teve Whisper
 	}
 	return Measures{
-		Listen:   ms(r.inicio, m[Transcribed]),
+		Listen:   ms(r.start, m[Transcribed]),
 		Think:    ms(baseLLM, m[FirstChunk]),
 		Sentence: ms(m[FirstChunk], m[FirstSentence]),
 		Voice:    ms(m[FirstSentence], m[FirstVoice]),
-		ToVoice:  ms(r.inicio, m[FirstVoice]),
+		ToVoice:  ms(r.start, m[FirstVoice]),
 		Writing:  ms(m[FirstChunk], m[LastChunk]),
-		Reply:    ms(r.inicio, m[LastChunk]),
+		Reply:    ms(r.start, m[LastChunk]),
 		Correct:  ms(baseLLM, m[Analyzed]),
 	}
 }
@@ -107,15 +107,15 @@ func (r *Round) HasMeasures() bool {
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	return !r.marcas[Transcribed].IsZero() || !r.marcas[FirstChunk].IsZero()
+	return !r.marks[Transcribed].IsZero() || !r.marks[FirstChunk].IsZero()
 }
 
 // String resume numa linha: "ouvir 0,8 s · pensar 1,2 s · frase 0,3 s · voz 0,4 s · até a voz 2,7 s".
 func (m Measures) String() string {
-	var partes []string
-	add := func(nome string, v int64) {
+	var parts []string
+	add := func(name string, v int64) {
 		if v > 0 {
-			partes = append(partes, fmt.Sprintf("%s %s", nome, segundos(v)))
+			parts = append(parts, fmt.Sprintf("%s %s", name, seconds(v)))
 		}
 	}
 	add("ouvir", m.Listen)
@@ -124,9 +124,9 @@ func (m Measures) String() string {
 	add("frase", m.Sentence)
 	add("voz", m.Voice)
 	add("até a voz", m.ToVoice)
-	return strings.Join(partes, " · ")
+	return strings.Join(parts, " · ")
 }
 
-func segundos(ms int64) string {
+func seconds(ms int64) string {
 	return strings.Replace(fmt.Sprintf("%.1f s", float64(ms)/1000), ".", ",", 1)
 }

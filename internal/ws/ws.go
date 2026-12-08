@@ -24,9 +24,9 @@ const (
 const MaxMessage = 32 << 20
 
 const (
-	prazoEscrita   = 30 * time.Second
-	intervaloPing  = 30 * time.Second
-	prazoRespostaP = 10 * time.Second
+	writeTimeout = 30 * time.Second
+	pingInterval = 30 * time.Second
+	pongTimeout  = 10 * time.Second
 )
 
 // ErrClosed é devolvido quando a conexão foi fechada.
@@ -55,22 +55,22 @@ func Upgrade(w http.ResponseWriter, r *http.Request) (*Conn, error) {
 	// só se quem chamou quiser; quem encerra é o Close.
 	ctx, cancel := context.WithCancel(context.Background())
 	conn := &Conn{c: c, ctx: ctx, cancel: cancel}
-	go conn.manterViva()
+	go conn.keepAlive()
 	return conn, nil
 }
 
-// manterViva manda um ping de tempos em tempos. Sem resposta, fecha a conexão,
+// keepAlive manda um ping de tempos em tempos. Sem resposta, fecha a conexão,
 // e o Read de quem está lendo devolve erro. O pong só chega enquanto alguém
 // estiver chamando Read, que é o caso do servidor.
-func (c *Conn) manterViva() {
-	t := time.NewTicker(intervaloPing)
+func (c *Conn) keepAlive() {
+	t := time.NewTicker(pingInterval)
 	defer t.Stop()
 	for {
 		select {
 		case <-c.ctx.Done():
 			return
 		case <-t.C:
-			ctx, cancel := context.WithTimeout(c.ctx, prazoRespostaP)
+			ctx, cancel := context.WithTimeout(c.ctx, pongTimeout)
 			err := c.c.Ping(ctx)
 			cancel()
 			if err != nil {
@@ -84,14 +84,14 @@ func (c *Conn) manterViva() {
 // Read devolve a próxima mensagem de dados (Text ou Binary). Pings e
 // fechamentos são tratados pela biblioteca.
 func (c *Conn) Read() (int, []byte, error) {
-	tipo, dados, err := c.c.Read(c.ctx)
+	kind, data, err := c.c.Read(c.ctx)
 	if err != nil {
 		if c.ctx.Err() != nil || websocket.CloseStatus(err) != -1 {
 			return 0, nil, ErrClosed
 		}
 		return 0, nil, err
 	}
-	return int(tipo), dados, nil
+	return int(kind), data, nil
 }
 
 // WriteText envia uma mensagem de texto.
@@ -118,7 +118,7 @@ func (c *Conn) WriteMany(msgs ...Message) error {
 		return ErrClosed
 	}
 	for _, m := range msgs {
-		ctx, cancel := context.WithTimeout(c.ctx, prazoEscrita)
+		ctx, cancel := context.WithTimeout(c.ctx, writeTimeout)
 		err := c.c.Write(ctx, websocket.MessageType(m.Type), m.Data)
 		cancel()
 		if err != nil {

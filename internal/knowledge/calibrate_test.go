@@ -8,15 +8,15 @@ import (
 	"github.com/cryty13/echo-teacher/internal/llm"
 )
 
-func TestCalibrar(t *testing.T) {
-	b, _ := novaBase(t)
+func TestCalibrate(t *testing.T) {
+	b, _ := newBase(t)
 	ctx := context.Background()
-	for nome, texto := range map[string]string{"unit3.txt": materialPassado, "unit5.md": materialComida} {
-		if _, err := b.Add(ctx, nome, []byte(texto)); err != nil {
+	for name, text := range map[string]string{"unit3.txt": pastMaterial, "unit5.md": foodMaterial} {
+		if _, err := b.Add(ctx, name, []byte(text)); err != nil {
 			t.Fatal(err)
 		}
 	}
-	exemplos := []Example{
+	examples := []Example{
 		{Utterance: "Yesterday I went to the beach and saw a movie", Material: "unit3.txt"},
 		{Utterance: "Irregular verbs like go went, see saw, buy bought", Material: "unit3.txt"},
 		{Teacher: "We use the past simple for finished actions. Do you remember the irregular verbs?", Utterance: "Yes", Material: "unit3.txt"},
@@ -27,7 +27,7 @@ func TestCalibrar(t *testing.T) {
 		{Utterance: "I need to fix my bike tomorrow morning"},
 		{Utterance: "Yes."},
 	}
-	rel, err := b.Calibrate(ctx, exemplos)
+	rel, err := b.Calibrate(ctx, examples)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -53,14 +53,14 @@ func TestCalibrar(t *testing.T) {
 		t.Fatalf("ajustes: %+v %v", a, ok)
 	}
 
-	if _, err := b.Calibrate(ctx, exemplos[:2]); err == nil || !strings.Contains(err.Error(), "poucos exemplos") {
+	if _, err := b.Calibrate(ctx, examples[:2]); err == nil || !strings.Contains(err.Error(), "poucos exemplos") {
 		t.Fatalf("com poucos exemplos deveria reclamar: %v", err)
 	}
 }
 
-type fakeGerador struct{ fakeResumo }
+type fakeGenerator struct{ fakeSummary }
 
-func (fakeGerador) ChatJSON(_ context.Context, msgs []llm.Message) (string, error) {
+func (fakeGenerator) ChatJSON(_ context.Context, msgs []llm.Message) (string, error) {
 	sys := msgs[0].Content
 	switch {
 	case strings.Contains(sys, "NOTHING to do"):
@@ -69,36 +69,36 @@ func (fakeGerador) ChatJSON(_ context.Context, msgs []llm.Message) (string, erro
 		return "Sure:\n" + `{"falas": ["Yesterday I went to the beach", "I saw a movie last week", "", "She ate pizza"],
 			"trocas": [{"professor": "Did you go out yesterday?", "fala": "Yes, I did"}, {"professor": "", "fala": "x"}]}`, nil
 	}
-	return fakeResumo{}.ChatJSON(context.Background(), msgs)
+	return fakeSummary{}.ChatJSON(context.Background(), msgs)
 }
 
-func TestGerarExemplos(t *testing.T) {
-	b, _ := novaBase(t)
-	b.llm = fakeGerador{}
+func TestGenerateExamples(t *testing.T) {
+	b, _ := newBase(t)
+	b.llm = fakeGenerator{}
 	ctx := context.Background()
 	if _, err := b.GenerateExamples(ctx, 6, nil); err == nil {
 		t.Fatal("sem materiais deveria reclamar")
 	}
-	if _, err := b.Add(ctx, "unit3.txt", []byte(materialPassado)); err != nil {
+	if _, err := b.Add(ctx, "unit3.txt", []byte(pastMaterial)); err != nil {
 		t.Fatal(err)
 	}
-	var passos []string
-	ex, err := b.GenerateExamples(ctx, 6, func(s string) { passos = append(passos, s) })
+	var stepList []string
+	ex, err := b.GenerateExamples(ctx, 6, func(s string) { stepList = append(stepList, s) })
 	if err != nil {
 		t.Fatal(err)
 	}
-	var pos, neg, troca int
+	var pos, neg, swap int
 	for _, e := range ex {
 		switch {
 		case e.Material == "unit3.txt" && e.Teacher != "":
-			troca++
+			swap++
 		case e.Material == "unit3.txt":
 			pos++
 		case e.Material == "":
 			neg++
 		}
 	}
-	if pos != 3 || troca != 1 || neg != 2+len(falasVazias) || len(passos) != 2 {
-		t.Fatalf("exemplos: %d falas, %d trocas, %d negativos, passos %v\n%+v", pos, troca, neg, passos, ex)
+	if pos != 3 || swap != 1 || neg != 2+len(emptyUtterances) || len(stepList) != 2 {
+		t.Fatalf("exemplos: %d falas, %d trocas, %d negativos, passos %v\n%+v", pos, swap, neg, stepList, ex)
 	}
 }

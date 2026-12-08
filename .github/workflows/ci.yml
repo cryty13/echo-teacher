@@ -59,7 +59,7 @@ jobs:
       - name: Knowledge store against a real Postgres
         env:
           PROFESSOR_TEST_PG: postgres://professor:professor@localhost:5432/professor
-        run: go test -count=1 -run 'Armazen|BaseEmCada|Importar' ./internal/knowledge/
+        run: go test -count=1 -run 'Stores|BaseOnEachStore|ImportFromJSON' ./internal/knowledge/
 
   lint:
     name: lint

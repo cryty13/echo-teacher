@@ -20,14 +20,14 @@ type Store interface {
 	Load(ctx context.Context) (State, error)
 	// SwitchModel apaga materiais e trechos (vetores de modelos diferentes não
 	// se comparam) e passa a usar o modelo novo. O perfil fica.
-	SwitchModel(ctx context.Context, modelo string) error
+	SwitchModel(ctx context.Context, model string) error
 	SaveProfile(ctx context.Context, p Profile) error
 	SaveTuning(ctx context.Context, a Tuning) error
-	AddMaterial(ctx context.Context, m Material, trechos []Chunk) error
+	AddMaterial(ctx context.Context, m Material, chunks []Chunk) error
 	RemoveMaterial(ctx context.Context, id string) error
 	// Candidates devolve os n trechos mais parecidos com o vetor (normalizado),
 	// do mais parecido para o menos, sem corte nenhum: quem corta é a Base.
-	Candidates(ctx context.Context, vetor []float32, n int) ([]Candidate, error)
+	Candidates(ctx context.Context, vector []float32, n int) ([]Candidate, error)
 	// Chunks devolve todos os trechos com vetor (para importar de um armazém para outro).
 	Chunks(ctx context.Context) ([]Chunk, error)
 	Close() error
@@ -72,43 +72,43 @@ type Tuning struct {
 // Postgres) na primeira vez: só se o destino estiver vazio e o JSON tiver algo.
 // Devolve quantos materiais vieram e se houve importação.
 func ImportFromJSON(ctx context.Context, de *JSONStore, para Store) (int, bool, error) {
-	origem, err := de.Load(ctx)
+	source, err := de.Load(ctx)
 	if err != nil {
 		return 0, false, err
 	}
-	if origem.Profile == (Profile{}) && len(origem.Materials) == 0 {
+	if source.Profile == (Profile{}) && len(source.Materials) == 0 {
 		return 0, false, nil
 	}
-	destino, err := para.Load(ctx)
+	dest, err := para.Load(ctx)
 	if err != nil {
 		return 0, false, err
 	}
-	if destino.Profile != (Profile{}) || len(destino.Materials) > 0 {
+	if dest.Profile != (Profile{}) || len(dest.Materials) > 0 {
 		return 0, false, nil // o banco já tem dados: não mistura
 	}
-	if err := para.SwitchModel(ctx, origem.Model); err != nil {
+	if err := para.SwitchModel(ctx, source.Model); err != nil {
 		return 0, false, err
 	}
-	if err := para.SaveProfile(ctx, origem.Profile); err != nil {
+	if err := para.SaveProfile(ctx, source.Profile); err != nil {
 		return 0, false, err
 	}
-	if origem.Tuning.Threshold > 0 {
-		if err := para.SaveTuning(ctx, origem.Tuning); err != nil {
+	if source.Tuning.Threshold > 0 {
+		if err := para.SaveTuning(ctx, source.Tuning); err != nil {
 			return 0, false, err
 		}
 	}
-	trechos, err := de.Chunks(ctx)
+	chunks, err := de.Chunks(ctx)
 	if err != nil {
 		return 0, false, err
 	}
-	porMaterial := map[string][]Chunk{}
-	for _, t := range trechos {
-		porMaterial[t.Material] = append(porMaterial[t.Material], t)
+	perMaterial := map[string][]Chunk{}
+	for _, t := range chunks {
+		perMaterial[t.Material] = append(perMaterial[t.Material], t)
 	}
-	for _, m := range origem.Materials {
-		if err := para.AddMaterial(ctx, m, porMaterial[m.ID]); err != nil {
+	for _, m := range source.Materials {
+		if err := para.AddMaterial(ctx, m, perMaterial[m.ID]); err != nil {
 			return 0, false, fmt.Errorf("importando %s: %w", m.Name, err)
 		}
 	}
-	return len(origem.Materials), true, nil
+	return len(source.Materials), true, nil
 }

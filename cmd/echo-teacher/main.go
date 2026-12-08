@@ -38,7 +38,7 @@ func main() {
 	err := run()
 	switch {
 	case err == nil, errors.Is(err, flag.ErrHelp):
-	case errors.As(err, new(erroDeUso)):
+	case errors.As(err, new(usageError)):
 		fmt.Fprintln(os.Stderr, "✗", err)
 		os.Exit(2)
 	default:
@@ -52,15 +52,15 @@ func run() error {
 	if len(args) > 0 && args[0] == "calibrate" {
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 		defer stop()
-		return calibrar(ctx, args[1:])
+		return calibrate(ctx, args[1:])
 	}
-	soModelos := len(args) > 0 && args[0] == "models"
-	if soModelos {
+	onlyModels := len(args) > 0 && args[0] == "models"
+	if onlyModels {
 		args = args[1:]
 	}
 	cfg, err := config.Load(args)
 	if err != nil {
-		return usoErrado(err)
+		return usageErr(err)
 	}
 	log := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelInfo}))
 
@@ -70,16 +70,16 @@ func run() error {
 	// 1. Modelos de fala: baixa na primeira vez.
 	whisperM, kokoroM, vadM := models.Whisper(cfg.Whisper), models.Kokoro(cfg.KokoroLight), models.VAD()
 	streamM := models.Streaming(stt.StreamingFiles())
-	baixar := []models.Model{whisperM, kokoroM, vadM}
+	toDownload := []models.Model{whisperM, kokoroM, vadM}
 	if cfg.Live {
-		baixar = append(baixar, streamM)
+		toDownload = append(toDownload, streamM)
 	}
-	for _, m := range baixar {
+	for _, m := range toDownload {
 		if err := models.Ensure(ctx, cfg.ModelsDir, m, os.Stdout); err != nil {
 			return err
 		}
 	}
-	if soModelos {
+	if onlyModels {
 		fmt.Println("✓ Modelos prontos em", cfg.ModelsDir)
 		return nil
 	}
@@ -91,19 +91,19 @@ func run() error {
 	}
 	// Model só para a análise das correções (opcional). Sendo outro modelo,
 	// o Ollama roda a análise de verdade em paralelo com a conversa.
-	var analisador *llm.Client
+	var analyzer *llm.Client
 	if cfg.AnalysisModel != "" && cfg.AnalysisModel != cfg.Model {
-		analisador = llm.New(cfg.OllamaURL, cfg.AnalysisModel).WithMemory(8192, cfg.KeepAliveFor)
-		if err := analisador.Health(ctx); err != nil {
+		analyzer = llm.New(cfg.OllamaURL, cfg.AnalysisModel).WithMemory(8192, cfg.KeepAliveFor)
+		if err := analyzer.Health(ctx); err != nil {
 			return err
 		}
 	}
 
 	// Carrega os modelos em paralelo com o Whisper e o Kokoro.
-	aquecido := make(chan error, 2)
-	go func() { aquecido <- chat.Warm(ctx) }()
-	if analisador != nil {
-		go func() { aquecido <- analisador.Warm(ctx) }()
+	warmed := make(chan error, 2)
+	go func() { warmed <- chat.Warm(ctx) }()
+	if analyzer != nil {
+		go func() { warmed <- analyzer.Warm(ctx) }()
 	}
 	if cfg.Unload {
 		defer func() {
@@ -112,48 +112,48 @@ func run() error {
 			if chat.Unload(c) == nil {
 				fmt.Println("Llama descarregado da memória.")
 			}
-			if analisador != nil {
-				_ = analisador.Unload(c)
+			if analyzer != nil {
+				_ = analyzer.Unload(c)
 			}
 		}()
 	}
 
 	// 3. Ouvido (Whisper) e voz (Kokoro), dentro do programa.
-	inicio := time.Now()
-	ouvido, err := stt.New(stt.Options{
+	start := time.Now()
+	ear, err := stt.New(stt.Options{
 		Dir: whisperM.Dir(cfg.ModelsDir), Size: cfg.Whisper, Threads: cfg.Threads, Provider: cfg.Provider,
 	})
 	if err != nil {
 		return err
 	}
-	defer ouvido.Close()
-	var filtro *vad.Filter
+	defer ear.Close()
+	var filter *vad.Filter
 	if cfg.VAD {
-		filtro, err = vad.New(vad.Opcoes{
+		filter, err = vad.New(vad.Options{
 			Model:     filepath.Join(vadM.Dir(cfg.ModelsDir), "silero_vad.onnx"),
 			Threshold: float32(cfg.VADThreshold), Threads: 1,
 		})
 		if err != nil {
 			return err
 		}
-		defer filtro.Close()
-		ouvido.WithVAD(filtro)
+		defer filter.Close()
+		ear.WithVAD(filter)
 	}
-	var aoVivo *stt.Streaming
+	var live *stt.Streaming
 	if cfg.Live {
-		if aoVivo, err = stt.NewStreaming(streamM.Dir(cfg.ModelsDir), 2, cfg.Provider); err != nil {
+		if live, err = stt.NewStreaming(streamM.Dir(cfg.ModelsDir), 2, cfg.Provider); err != nil {
 			return err
 		}
-		defer aoVivo.Close()
+		defer live.Close()
 	}
 
-	dir, limpar, err := tts.TempDir()
+	dir, cleanup, err := tts.TempDir()
 	if err != nil {
 		return err
 	}
-	defer limpar()
+	defer cleanup()
 
-	var vozes tts.Chain
+	var voices tts.Chain
 	if !cfg.NoNeural {
 		k, err := tts.NewKokoro(tts.KokoroOptions{
 			Dir: kokoroM.Dir(cfg.ModelsDir), Model: models.KokoroFile(cfg.KokoroLight),
@@ -164,20 +164,20 @@ func run() error {
 			return err
 		}
 		defer k.Close()
-		vozes = append(vozes, k)
+		voices = append(voices, k)
 	}
 	if say, err := tts.NewSay(cfg.MacVoice, cfg.MacVoicePT, cfg.MacRate, dir); err == nil {
-		vozes = append(vozes, say) // reserva (só existe no macOS)
+		voices = append(voices, say) // reserva (só existe no macOS)
 	}
 	var synth tts.Synthesizer
-	if len(vozes) > 0 {
-		synth = vozes
+	if len(voices) > 0 {
+		synth = voices
 	}
 
 	// 4. O que você já estudou (RAG): perfil + materiais.
-	estudos, motivo := abrirEstudos(ctx, cfg, chat)
-	if estudos != nil {
-		defer estudos.Close()
+	studies, reason := openStudies(ctx, cfg, chat)
+	if studies != nil {
+		defer studies.Close()
 	}
 
 	// 5. O cérebro.
@@ -190,52 +190,52 @@ func run() error {
 		Guardrail:   cfg.Guardrail,
 		Log:         log.Warn,
 	}
-	if estudos != nil {
-		opts.Knowledge = estudos
+	if studies != nil {
+		opts.Knowledge = studies
 	}
-	if analisador != nil {
-		opts.Analyzer = analisador
+	if analyzer != nil {
+		opts.Analyzer = analyzer
 	}
-	professor := tutor.New(chat, ouvido, opts)
+	teacher := tutor.New(chat, ear, opts)
 
-	for range 1 + btoi(analisador != nil) {
-		if err := <-aquecido; err != nil {
+	for range 1 + btoi(analyzer != nil) {
+		if err := <-warmed; err != nil {
 			fmt.Println("⚠ Não consegui pré-carregar um modelo (a primeira resposta vai demorar mais):", err)
 		}
 	}
 	fmt.Printf("Modelo: %s (contexto %d tokens, fica na memória por %s) · Whisper: %s · Voz: %s (tudo carregado em %.1fs)\n",
-		chat.Model(), cfg.NumCtx, cfg.KeepAliveFor, cfg.Whisper, vozes.Name(), time.Since(inicio).Seconds())
+		chat.Model(), cfg.NumCtx, cfg.KeepAliveFor, cfg.Whisper, voices.Name(), time.Since(start).Seconds())
 
 	// 6. O modo escolhido.
 	switch cfg.Mode {
 	case "terminal":
-		return terminal.Run(ctx, professor, synth, dir)
+		return terminal.Run(ctx, teacher, synth, dir)
 	default:
-		srv := server.New(professor, synth, cfg.Timeout, log).WithStudies(estudos, motivo).WithPrefetch(cfg.Prefetch).WithDialogue(chat)
-		if filtro != nil {
-			srv.WithHandsFree(filtro, float32(cfg.Pause), aoVivo, cfg.Transcription == "live")
+		srv := server.New(teacher, synth, cfg.Timeout, log).WithStudies(studies, reason).WithPrefetch(cfg.Prefetch).WithDialogue(chat)
+		if filter != nil {
+			srv.WithHandsFree(filter, float32(cfg.Pause), live, cfg.Transcription == "live")
 		}
 		return srv.Run(ctx, cfg.Addr, func(url string) {
 			fmt.Printf("Professor no ar em %s  (Ctrl+C para sair)\n", url)
 			if cfg.OpenBrowser {
-				abrirNavegador(url)
+				openBrowser(url)
 			}
 		})
 	}
 }
 
-// abrirEstudos liga o RAG se o modelo de embeddings estiver no Ollama e lê os
+// openStudies liga o RAG se o modelo de embeddings estiver no Ollama e lê os
 // materiais novos da pasta. Sem ele, o professor funciona igual, só não usa os materiais.
-func abrirEstudos(ctx context.Context, cfg config.Config, chat *llm.Client) (*knowledge.Base, string) {
+func openStudies(ctx context.Context, cfg config.Config, chat *llm.Client) (*knowledge.Base, string) {
 	if cfg.Embed == "" {
 		return nil, "desligado pela flag -embed"
 	}
 	if !chat.HasModel(ctx, cfg.Embed) {
-		motivo := fmt.Sprintf("rode 'ollama pull %s' e reinicie", cfg.Embed)
-		fmt.Println("⚠ Seus estudos (RAG) estão desligados:", motivo)
-		return nil, motivo
+		reason := fmt.Sprintf("rode 'ollama pull %s' e reinicie", cfg.Embed)
+		fmt.Println("⚠ Seus estudos (RAG) estão desligados:", reason)
+		return nil, reason
 	}
-	arm, onde, err := abrirArmazem(ctx, cfg)
+	arm, where, err := openStore(ctx, cfg)
 	if err != nil {
 		fmt.Println("⚠ Seus estudos (RAG) estão desligados:", err)
 		return nil, err.Error()
@@ -250,23 +250,23 @@ func abrirEstudos(ctx context.Context, cfg config.Config, chat *llm.Client) (*kn
 	if err := base.Sync(ctx, os.Stdout); err != nil {
 		fmt.Println("⚠ Não consegui ler a pasta de materiais:", err)
 	}
-	fmt.Printf("Seus estudos: %d materiais (pasta %s/) · guardados em %s\n", len(base.Materials()), cfg.MaterialsDir, onde)
-	fmt.Println("Busca nos materiais:", descreverBusca(base))
+	fmt.Printf("Seus estudos: %d materiais (pasta %s/) · guardados em %s\n", len(base.Materials()), cfg.MaterialsDir, where)
+	fmt.Println("Busca nos materiais:", describeSearch(base))
 	return base, ""
 }
 
-// erroDeUso marca um erro de flags ou configuração: o programa sai com o
+// usageError marca um erro de flags ou configuração: o programa sai com o
 // código 2, como é o costume em linha de comando.
-type erroDeUso struct{ error }
+type usageError struct{ error }
 
-func (e erroDeUso) Unwrap() error { return e.error }
+func (e usageError) Unwrap() error { return e.error }
 
-// usoErrado embrulha o erro da configuração; a ajuda (-h) passa direto.
-func usoErrado(err error) error {
+// usageErr embrulha o erro da configuração; a ajuda (-h) passa direto.
+func usageErr(err error) error {
 	if errors.Is(err, flag.ErrHelp) {
 		return err
 	}
-	return erroDeUso{err}
+	return usageError{err}
 }
 
 func btoi(b bool) int {
@@ -276,7 +276,7 @@ func btoi(b bool) int {
 	return 0
 }
 
-func abrirNavegador(url string) {
+func openBrowser(url string) {
 	var cmd *exec.Cmd
 	switch runtime.GOOS {
 	case "darwin":

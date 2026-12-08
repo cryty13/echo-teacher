@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-func TestLoadPadroes(t *testing.T) {
+func TestLoadDefaults(t *testing.T) {
 	c, err := Load(nil)
 	if err != nil {
 		t.Fatal(err)
@@ -27,8 +27,8 @@ func TestLoadFlags(t *testing.T) {
 	}
 }
 
-func TestLoadInvalido(t *testing.T) {
-	casos := map[string][]string{
+func TestLoadInvalid(t *testing.T) {
+	cases := map[string][]string{
 		"modo":        {"-mode", "celular"},
 		"contexto":    {"-num-ctx", "100"},
 		"manter":      {"-keep-alive", "sempre"},
@@ -37,8 +37,8 @@ func TestLoadInvalido(t *testing.T) {
 		"whisper":     {"-whisper", "gigante"},
 		"flag":        {"-nao-existe"},
 	}
-	for nome, args := range casos {
-		t.Run(nome, func(t *testing.T) {
+	for name, args := range cases {
+		t.Run(name, func(t *testing.T) {
 			_, err := Load(args)
 			if err == nil {
 				t.Fatalf("%v deveria dar erro", args)
@@ -53,7 +53,7 @@ func TestLoadInvalido(t *testing.T) {
 	}
 }
 
-func TestLoadAjuda(t *testing.T) {
+func TestLoadHelp(t *testing.T) {
 	if _, err := Load([]string{"-h"}); !errors.Is(err, flag.ErrHelp) {
 		t.Fatalf("esperava flag.ErrHelp, veio %v", err)
 	}

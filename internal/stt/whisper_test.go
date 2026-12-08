@@ -13,16 +13,16 @@ import (
 // Teste com o modelo de verdade:
 //
 //	PROFESSOR_MODELOS=/caminho/modelos PROFESSOR_WHISPER=tiny PROFESSOR_WAV_EN=fala.wav go test ./internal/stt/
-func TestWhisperTranscreve(t *testing.T) {
-	raiz, wavPath := os.Getenv("PROFESSOR_MODELOS"), os.Getenv("PROFESSOR_WAV_EN")
-	if raiz == "" || wavPath == "" {
+func TestWhisperTranscribes(t *testing.T) {
+	root, wavPath := os.Getenv("PROFESSOR_MODELOS"), os.Getenv("PROFESSOR_WAV_EN")
+	if root == "" || wavPath == "" {
 		t.Skip("defina PROFESSOR_MODELOS e PROFESSOR_WAV_EN para testar com o modelo de verdade")
 	}
-	tam := os.Getenv("PROFESSOR_WHISPER")
-	if tam == "" {
-		tam = "small"
+	size := os.Getenv("PROFESSOR_WHISPER")
+	if size == "" {
+		size = "small"
 	}
-	w, err := New(Options{Dir: filepath.Join(raiz, "whisper-"+tam), Size: tam, Threads: 2})
+	w, err := New(Options{Dir: filepath.Join(root, "whisper-"+size), Size: size, Threads: 2})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -46,22 +46,22 @@ func TestWhisperTranscreve(t *testing.T) {
 	}
 }
 
-func TestSemRepeticao(t *testing.T) {
-	casos := map[string]string{
+func TestDedupe(t *testing.T) {
+	cases := map[string]string{
 		"Yesterday, I go to the beach. Yesterday, I go to the beach. Yesterday, I go": "Yesterday, I go to the beach.",
 		"I think so. I think so.":               "I think so.",
 		"I go, I go.":                           "I go, I go.", // curto demais para mexer
 		"Hello there, how are you?":             "Hello there, how are you?",
 		"The cat sat. The dog ran. The cat sat": "The cat sat. The dog ran. The cat sat",
 	}
-	for in, want := range casos {
-		if got := semRepeticao(in); got != want {
+	for in, want := range cases {
+		if got := dedupe(in); got != want {
 			t.Errorf("%q: veio %q, esperava %q", in, got, want)
 		}
 	}
 }
 
-func TestArrumar(t *testing.T) {
+func TestTidy(t *testing.T) {
 	if got := Tidy("YESTERDAY I GO TO THE BEACH I'M HAPPY"); got != "Yesterday I go to the beach I'm happy" {
 		t.Fatalf("veio %q", got)
 	}
@@ -71,7 +71,7 @@ func TestArrumar(t *testing.T) {
 }
 
 // PROFESSOR_STREAMING=/pasta/do/modelo PROFESSOR_WAV_EN=fala.wav go test ./internal/stt/
-func TestStreamingDeVerdade(t *testing.T) {
+func TestRealStreaming(t *testing.T) {
 	dir, wavPath := os.Getenv("PROFESSOR_STREAMING"), os.Getenv("PROFESSOR_WAV_EN")
 	if dir == "" || wavPath == "" {
 		t.Skip("defina PROFESSOR_STREAMING e PROFESSOR_WAV_EN")
@@ -82,22 +82,22 @@ func TestStreamingDeVerdade(t *testing.T) {
 	}
 	defer s.Close()
 	wav, _ := os.ReadFile(wavPath)
-	amostras, taxa, err := audio.DecodeWAV(wav)
+	samples, rate, err := audio.DecodeWAV(wav)
 	if err != nil {
 		t.Fatal(err)
 	}
-	amostras = audio.Resample(amostras, taxa, 16000)
+	samples = audio.Resample(samples, rate, 16000)
 	f := s.NewUtterance()
 	defer f.Close()
-	var parciais []string
-	for i := 0; i < len(amostras); i += 1600 { // pedaços de 100 ms, como o microfone
-		if txt, mudou := f.Accept(amostras[i:min(i+1600, len(amostras))]); mudou {
-			parciais = append(parciais, txt)
+	var partials []string
+	for i := 0; i < len(samples); i += 1600 { // pedaços de 100 ms, como o microfone
+		if txt, changed := f.Accept(samples[i:min(i+1600, len(samples))]); changed {
+			partials = append(partials, txt)
 		}
 	}
 	final := f.Finish()
-	t.Logf("parciais: %d, última: %q, final: %q", len(parciais), parciais[len(parciais)-1], final)
-	if len(parciais) < 2 || len(strings.Fields(final)) < 3 {
-		t.Fatalf("streaming não funcionou: %v / %q", parciais, final)
+	t.Logf("parciais: %d, última: %q, final: %q", len(partials), partials[len(partials)-1], final)
+	if len(partials) < 2 || len(strings.Fields(final)) < 3 {
+		t.Fatalf("streaming não funcionou: %v / %q", partials, final)
 	}
 }

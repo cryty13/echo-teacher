@@ -52,7 +52,7 @@ db-stop:
 	docker compose down
 
 test-db: db
-	PROFESSOR_TEST_PG=$(DB_URL) go test -count=1 -v -run 'Armazen|BaseEmCada|Importar' ./internal/knowledge/
+	PROFESSOR_TEST_PG=$(DB_URL) go test -count=1 -v -run 'Stores|BaseOnEachStore|ImportFromJSON' ./internal/knowledge/
 
 test:
 	go vet ./...

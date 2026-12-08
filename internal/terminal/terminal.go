@@ -55,32 +55,32 @@ func Run(ctx context.Context, t *tutor.Tutor, synth tts.Synthesizer, dir string)
 			sess.StopDrill()
 			continue
 		case "m":
-			lista := tutor.Modes()
-			for i, m := range lista {
+			list := tutor.Modes()
+			for i, m := range list {
 				fmt.Printf("  %d. %s — %s\n", i+1, m.Name, m.Description)
 			}
 			fmt.Print("Escolha o número > ")
-			escolha, _ := stdin.ReadString('\n')
+			choice, _ := stdin.ReadString('\n')
 			var n int
-			if _, e := fmt.Sscan(strings.TrimSpace(escolha), &n); e != nil || n < 1 || n > len(lista) {
+			if _, e := fmt.Sscan(strings.TrimSpace(choice), &n); e != nil || n < 1 || n > len(list) {
 				fmt.Println("✗ número inválido")
 				continue
 			}
-			err = sess.StartMode(ctx, lista[n-1].ID, ev)
+			err = sess.StartMode(ctx, list[n-1].ID, ev)
 		default:
 			var wav []byte
 			wav, err = rec.RecordUntilEnter(stdin)
 			if err == nil {
 				fmt.Println()
-				ev.rodada = timing.New()
+				ev.round = timing.New()
 				err = sess.HandleAudio(ctx, wav, ev)
 			}
 		}
 		ev.endLine()
-		if ev.rodada.HasMeasures() {
-			fmt.Println("  ⏱", ev.rodada.Measure())
+		if ev.round.HasMeasures() {
+			fmt.Println("  ⏱", ev.round.Measure())
 		}
-		ev.rodada = nil
+		ev.round = nil
 		if err != nil && ctx.Err() == nil {
 			fmt.Println("✗", err)
 		}
@@ -90,17 +90,17 @@ func Run(ctx context.Context, t *tutor.Tutor, synth tts.Synthesizer, dir string)
 
 // events mostra no terminal e fala na hora (uma frase por vez).
 type events struct {
-	ctx        context.Context
-	synth      tts.Synthesizer
-	player     *audio.Player
-	escrevendo bool
-	rodada     *timing.Round
+	ctx     context.Context
+	synth   tts.Synthesizer
+	player  *audio.Player
+	writing bool
+	round   *timing.Round
 }
 
 func (e *events) endLine() {
-	if e.escrevendo {
+	if e.writing {
 		fmt.Println()
-		e.escrevendo = false
+		e.writing = false
 	}
 }
 
@@ -109,14 +109,14 @@ func (e *events) Status(stage string) {
 	case tutor.StageTranscribing:
 		fmt.Println("  (transcrevendo...)")
 	case tutor.StageThinking:
-		if !e.escrevendo {
+		if !e.writing {
 			fmt.Println("  (pensando...)")
 		}
 	}
 }
 
 func (e *events) Transcript(text, language string, suspects []string) {
-	e.rodada.Mark(timing.Transcribed)
+	e.round.Mark(timing.Transcribed)
 	fmt.Println("Você:", text)
 	if len(suspects) > 0 {
 		fmt.Printf("  ⚠ pronúncia a conferir: %s\n", strings.Join(suspects, ", "))
@@ -124,11 +124,11 @@ func (e *events) Transcript(text, language string, suspects []string) {
 }
 
 func (e *events) Delta(text string) {
-	e.rodada.Mark(timing.FirstChunk)
-	e.rodada.MarkAlways(timing.LastChunk)
-	if !e.escrevendo {
+	e.round.Mark(timing.FirstChunk)
+	e.round.MarkAlways(timing.LastChunk)
+	if !e.writing {
 		fmt.Print("Professor: ")
-		e.escrevendo = true
+		e.writing = true
 	}
 	fmt.Print(text)
 }
@@ -137,13 +137,13 @@ func (e *events) Speak(text string, lang tts.Lang, speed float64) {
 	if text == "" || e.ctx.Err() != nil {
 		return
 	}
-	e.rodada.Mark(timing.FirstSentence)
+	e.round.Mark(timing.FirstSentence)
 	wav, err := e.synth.Synthesize(e.ctx, text, lang, speed)
 	if err != nil {
 		fmt.Printf("\n✗ voz: %v\n", err)
 		return
 	}
-	e.rodada.Mark(timing.FirstVoice)
+	e.round.Mark(timing.FirstVoice)
 	if err := e.player.Play(e.ctx, wav); err != nil {
 		fmt.Printf("\n✗ %v\n", err)
 	}
@@ -155,7 +155,7 @@ func (e *events) DrillSentence(sentence string, attempt, max int) {
 }
 
 func (e *events) Corrections(c tutor.Correction) {
-	e.rodada.Mark(timing.Analyzed)
+	e.round.Mark(timing.Analyzed)
 	if len(c.Mistakes) == 0 {
 		fmt.Println("  ✓ sem erros")
 		return
@@ -166,8 +166,8 @@ func (e *events) Corrections(c tutor.Correction) {
 	fmt.Println("  Frase corrigida:", c.Corrected)
 }
 
-func (e *events) Sources(materiais []string) {
-	fmt.Printf("  📚 usando seus materiais: %s\n", strings.Join(materiais, ", "))
+func (e *events) Sources(materials []string) {
+	fmt.Printf("  📚 usando seus materiais: %s\n", strings.Join(materials, ", "))
 }
 
 func (e *events) DrillResult(r tutor.DrillResult) {

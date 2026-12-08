@@ -8,10 +8,10 @@ import (
 	"testing"
 )
 
-func TestMontarConsulta(t *testing.T) {
+func TestBuildQuery(t *testing.T) {
 	prof := "Nice! Have you ever been to the beach in Rio? What did you do there?"
-	casos := []struct {
-		professor, fala, quer string
+	cases := []struct {
+		teacher, utterance, want string
 	}{
 		// fala com assunto: vai sozinha
 		{prof, "Yesterday I went to the beach with my friends and we played volleyball", "Yesterday I went to the beach with my friends and we played volleyball"},
@@ -24,38 +24,38 @@ func TestMontarConsulta(t *testing.T) {
 		{"", "yes, okay, thanks", ""},
 		{"", "   ", ""},
 	}
-	for _, c := range casos {
-		if got := BuildQuery(c.professor, c.fala); got != c.quer {
-			t.Errorf("MontarConsulta(%q, %q) = %q, queria %q", c.professor, c.fala, got, c.quer)
+	for _, c := range cases {
+		if got := BuildQuery(c.teacher, c.utterance); got != c.want {
+			t.Errorf("MontarConsulta(%q, %q) = %q, queria %q", c.teacher, c.utterance, got, c.want)
 		}
 	}
 	// professor muito longo: fica o fim (onde está a pergunta)
-	longo := ""
-	for len(longo) < 1000 {
-		longo += "blah blah blah. "
+	long := ""
+	for len(long) < 1000 {
+		long += "blah blah blah. "
 	}
-	longo += "What is your favorite food?"
-	got := BuildQuery(longo, "pizza")
+	long += "What is your favorite food?"
+	got := BuildQuery(long, "pizza")
 	if len([]rune(got)) > 420 || got[len(got)-len("What is your favorite food?\npizza"):] != "What is your favorite food?\npizza" {
 		t.Fatalf("corte do professor: %q", got)
 	}
 }
 
-func TestPalavrasUteis(t *testing.T) {
-	for frase, quer := range map[string]int{
+func TestUsefulWords(t *testing.T) {
+	for sentence, want := range map[string]int{
 		"Yes":                                 0,
 		"I don't know":                        0,
 		"Yeah, I think so":                    0,
 		"I went to the beach":                 2, // went, beach
 		"My favorite food is pizza and sushi": 4, // favorite food pizza sushi
 	} {
-		if got := UsefulWords(frase); got != quer {
-			t.Errorf("PalavrasUteis(%q) = %d, queria %d", frase, got, quer)
+		if got := UsefulWords(sentence); got != want {
+			t.Errorf("PalavrasUteis(%q) = %d, queria %d", sentence, got, want)
 		}
 	}
 }
 
-func TestSelecionar(t *testing.T) {
+func TestSelectChunks(t *testing.T) {
 	c := []Candidate{
 		{Material: "a", Order: 3, Text: "a3", Score: 0.70},
 		{Material: "a", Order: 4, Text: "a4 (vizinho do a3)", Score: 0.69},
@@ -64,42 +64,42 @@ func TestSelecionar(t *testing.T) {
 		{Material: "c", Order: 0, Text: "c0 (longe do melhor)", Score: 0.55},
 		{Material: "d", Order: 0, Text: "d0 (abaixo do limiar)", Score: 0.40},
 	}
-	textos := func(cs []Candidate) []string {
+	texts := func(cs []Candidate) []string {
 		var out []string
 		for _, x := range cs {
 			out = append(out, x.Text)
 		}
 		return out
 	}
-	got := textos(selecionar(c, 3, 0.45, 0.10))
+	got := texts(selectChunks(c, 3, 0.45, 0.10))
 	if len(got) != 3 || got[0] != "a3" || got[1] != "b0" || got[2] != "a9" {
 		t.Fatalf("seleção: %v", got)
 	}
-	if got := selecionar(c, 3, 0.75, 0.10); got != nil {
-		t.Fatalf("melhor abaixo do limiar: nada deveria passar, veio %v", textos(got))
+	if got := selectChunks(c, 3, 0.75, 0.10); got != nil {
+		t.Fatalf("melhor abaixo do limiar: nada deveria passar, veio %v", texts(got))
 	}
-	if got := textos(selecionar(c, 5, 0.45, 0.30)); len(got) != 4 || got[3] != "c0 (longe do melhor)" {
+	if got := texts(selectChunks(c, 5, 0.45, 0.30)); len(got) != 4 || got[3] != "c0 (longe do melhor)" {
 		t.Fatalf("margem larga: %v", got)
 	}
-	if got := selecionar(c, 0, 0.45, 0.1); got != nil {
+	if got := selectChunks(c, 0, 0.45, 0.1); got != nil {
 		t.Fatal("k=0 não devolve nada")
 	}
 	// fora de ordem na entrada: ordena antes
 	inv := []Candidate{c[2], c[0]}
-	if got := textos(selecionar(inv, 2, 0.45, 0.1)); got[0] != "a3" {
+	if got := texts(selectChunks(inv, 2, 0.45, 0.1)); got[0] != "a3" {
 		t.Fatalf("ordem: %v", got)
 	}
 }
 
-func TestAjustesCalibradosValemNaBusca(t *testing.T) {
-	b, _ := novaBase(t)
+func TestCalibratedTuningAppliesToSearch(t *testing.T) {
+	b, _ := newBase(t)
 	ctx := context.Background()
-	if _, err := b.Add(ctx, "unit3.txt", []byte(materialPassado)); err != nil {
+	if _, err := b.Add(ctx, "unit3.txt", []byte(pastMaterial)); err != nil {
 		t.Fatal(err)
 	}
-	a, calibrado := b.Tuning()
-	if calibrado || a.Threshold != DefaultThreshold || a.Margin != DefaultMargin {
-		t.Fatalf("sem calibração deveria usar o padrão: %+v %v", a, calibrado)
+	a, calibrated := b.Tuning()
+	if calibrated || a.Threshold != DefaultThreshold || a.Margin != DefaultMargin {
+		t.Fatalf("sem calibração deveria usar o padrão: %+v %v", a, calibrated)
 	}
 	if res, _ := b.Search(ctx, "yesterday I went to the beach", 2); len(res) == 0 {
 		t.Fatal("com o padrão deveria achar")
@@ -121,22 +121,22 @@ func TestAjustesCalibradosValemNaBusca(t *testing.T) {
 	}
 }
 
-func TestRemoverMandaParaALixeira(t *testing.T) {
-	b, dir := novaBase(t)
-	m, err := b.Add(context.Background(), "unit3.txt", []byte(materialPassado))
+func TestRemoveMovesToTrash(t *testing.T) {
+	b, dir := newBase(t)
+	m, err := b.Add(context.Background(), "unit3.txt", []byte(pastMaterial))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if err := b.Remove(m.ID); err != nil {
 		t.Fatal(err)
 	}
-	pasta := filepath.Join(dir, "materiais")
-	if _, err := os.Stat(filepath.Join(pasta, "unit3.txt")); err == nil {
+	folder := filepath.Join(dir, "materiais")
+	if _, err := os.Stat(filepath.Join(folder, "unit3.txt")); err == nil {
 		t.Fatal("o arquivo deveria ter saído da pasta")
 	}
-	lixo, _ := os.ReadDir(filepath.Join(pasta, ".lixeira"))
-	if len(lixo) != 1 {
-		t.Fatalf("o arquivo deveria estar na lixeira: %v", lixo)
+	trashed, _ := os.ReadDir(filepath.Join(folder, ".lixeira"))
+	if len(trashed) != 1 {
+		t.Fatalf("o arquivo deveria estar na lixeira: %v", trashed)
 	}
 	// A sincronização ignora a lixeira (pasta escondida).
 	if err := b.Sync(context.Background(), os.Stderr); err != nil || len(b.Materials()) != 0 {
@@ -144,7 +144,7 @@ func TestRemoverMandaParaALixeira(t *testing.T) {
 	}
 }
 
-func TestSemControle(t *testing.T) {
+func TestStripControl(t *testing.T) {
 	// Text de PDF em UTF-16: um 0x00 entre cada letra.
 	if got := StripControl("\x00A\x00u\x00l\x00a\x00 \x001"); got != "Aula 1" {
 		t.Fatalf("nulos: %q", got)
@@ -152,8 +152,8 @@ func TestSemControle(t *testing.T) {
 	if got := StripControl("linha 1\r\nlinha\t2\x07fim\xff"); got != "linha 1\n\nlinha\t2 fim" {
 		t.Fatalf("controle: %q", got)
 	}
-	texto, err := ExtractText("aula.txt", []byte("\x00Y\x00e\x00s\x00t\x00e\x00r\x00d\x00a\x00y I went to the beach and saw my friends."))
-	if err != nil || strings.ContainsRune(texto, 0) || !strings.HasPrefix(texto, "Yesterday") {
-		t.Fatalf("extrair: %q %v", texto, err)
+	text, err := ExtractText("aula.txt", []byte("\x00Y\x00e\x00s\x00t\x00e\x00r\x00d\x00a\x00y I went to the beach and saw my friends."))
+	if err != nil || strings.ContainsRune(text, 0) || !strings.HasPrefix(text, "Yesterday") {
+		t.Fatalf("extrair: %q %v", text, err)
 	}
 }
