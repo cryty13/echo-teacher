@@ -12,6 +12,10 @@ Sem nuvem, sem conta, e o seu áudio não sai da máquina.
 Feito para quem fala português e está aprendendo inglês: as explicações, as
 traduções e a interface são em português.
 
+![Uma frase digitada é corrigida, o professor continua a conversa e o aluno pergunta como dizer algo](docs/demo.gif)
+
+*Demonstração da página com respostas roteirizadas (aqui digitando; de verdade é por voz).*
+
 ## O que ele faz
 
 - **Responde rápido.** A resposta é falada frase por frase enquanto ainda está

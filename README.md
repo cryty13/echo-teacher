@@ -15,6 +15,10 @@ cloud, no account, no audio leaving your machine.
 It is built for Portuguese speakers learning English: explanations,
 translations and the interface are in Portuguese.
 
+![A typed sentence is corrected, the teacher keeps the conversation going, and the student asks how to say something](docs/demo.gif)
+
+*Demo of the page with scripted answers (typed here; the real thing is spoken).*
+
 ## What it does
 
 - **Talks back fast.** The answer is spoken sentence by sentence while it is
