@@ -234,3 +234,23 @@
   .revisao .botoes .errei { background: var(--warn-bg); color: var(--warn); }
   .revisao .fechar { background: none; border: none; color: var(--muted); cursor: pointer; font-size: 13px; }
 }
+
+/* Progress screen. */
+.lesson {
+  .progresso { width: min(640px, 100%); max-height: calc(100dvh - 32px); overflow-y: auto; }
+  .progresso .numeros { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+  .progresso .numero { background: var(--bg); border-radius: 14px; padding: 12px; }
+  .progresso .numero b { display: block; font-family: var(--ui); font-size: 24px; font-weight: 700; }
+  .progresso .numero span { font-size: 12px; color: var(--muted); }
+  .progresso h4 { margin: 8px 0 0; font-size: 13px; font-family: var(--ui); color: var(--muted); font-weight: 650; }
+  .progresso .barras { display: grid; grid-template-columns: repeat(8, 1fr); gap: 6px; align-items: end; height: 120px; }
+  .progresso .coluna { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; gap: 3px; }
+  .progresso .barra { width: 100%; border-radius: 6px 6px 2px 2px; background: var(--brand); min-height: 2px; }
+  .progresso .barra.vazia { background: var(--soft); }
+  .progresso .barra.erros { background: var(--warn); }
+  .progresso .valor { font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .progresso .rotulos { display: grid; grid-template-columns: repeat(8, 1fr); gap: 6px; font-size: 10.5px; color: var(--muted); text-align: center; }
+  .progresso .tipos { display: flex; gap: 8px; flex-wrap: wrap; font-size: 13px; }
+  .progresso .tipos span { background: var(--bg); border-radius: 999px; padding: 4px 11px; }
+  @media (max-width: 640px) { .progresso .numeros { grid-template-columns: repeat(2, 1fr); } }
+}

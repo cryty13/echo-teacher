@@ -18,6 +18,9 @@ const srv = http.createServer((req, res) => {
   const u = new URL(req.url, "http://x");
   const json = (o, c = 200) => { res.writeHead(c, { "Content-Type": "application/json" }); res.end(JSON.stringify(o)); };
   if (u.pathname === "/api/estudos") return json({ ativo: true, perfil: { nivel: "B1", objetivo: "viajar" }, materiais: [{ id: "a", nome: "Aula 1.pdf", resumo: "Past simple.", palavras: ["went", "saw"], trechos: 12, criado: "2026-12-07T10:00:00Z" }] });
+  if (u.pathname === "/api/memory/progress") return json({ lessons: 9, minutes: 132, turns: 80, mistakes: 21, streak: 3,
+    weeks: [0, 0, 10, 25, 0, 40, 22, 35].map((m, i) => ({ start: new Date(Date.UTC(2026, 9, 19 + 7 * i)).toISOString(), lessons: m ? 2 : 0, minutes: m, turns: m, mistakes: Math.round(m / 6) })),
+    kinds: { gramatica: 12, vocabulario: 5 }, reviews: { total: 14, due: 2, learned: 4 } });
   if (u.pathname === "/api/memory/reviews") return json({ total: 5, due: [
     { id: 1, kind: "mistake", front: "I go yesterday", back: "I went yesterday", detail: "passado", sentence: "I went to the beach yesterday.", dueAt: "2026-12-08T09:00:00Z", stage: 0, reviews: 0, lapses: 0 },
     { id: 2, kind: "word", front: "praia", back: "beach", dueAt: "2026-12-08T09:00:00Z", stage: 0, reviews: 0, lapses: 0 }] });

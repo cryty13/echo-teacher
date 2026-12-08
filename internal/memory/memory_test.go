@@ -278,3 +278,64 @@ func TestSpacedRepetition(t *testing.T) {
 		t.Fatalf("ceiling: %+v", it)
 	}
 }
+
+func TestProgress(t *testing.T) {
+	m, store := newMemory(t, &fakeLLM{})
+	ctx := context.Background()
+	// Wednesday 9 December 2026, 10:00.
+	now := time.Date(2026, 12, 9, 10, 0, 0, 0, time.UTC)
+	m.now = func() time.Time { return now }
+
+	save := func(end time.Time, minutes, turns int, mistakes ...Mistake) {
+		t.Helper()
+		if _, err := store.SaveLesson(ctx, Lesson{StartedAt: end.Add(-time.Duration(minutes) * time.Minute), EndedAt: end, Turns: turns, Mistakes: mistakes}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	gram := func(at time.Time) Mistake { return Mistake{Wrong: "go", Right: "went", Kind: "gramatica", At: at} }
+	save(now.Add(-1*time.Hour), 10, 6, gram(now.Add(-time.Hour)))                                                               // today (this week)
+	save(now.AddDate(0, 0, -1), 20, 8, gram(now.AddDate(0, 0, -1)), Mistake{Wrong: "a", Right: "b", At: now.AddDate(0, 0, -1)}) // yesterday (this week)
+	save(now.AddDate(0, 0, -2), 5, 2)                                                                                           // Monday (this week)
+	save(now.AddDate(0, 0, -4), 15, 4)                                                                                          // Saturday (last week): breaks the streak
+	save(now.AddDate(0, 0, -100), 30, 10, gram(now.AddDate(0, 0, -100)))                                                        // too old for the chart
+
+	p, err := m.Progress(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.Lessons != 5 || p.Minutes != 80 || p.Turns != 30 || p.Mistakes != 4 {
+		t.Fatalf("totals: %+v", p)
+	}
+	if p.Streak != 3 {
+		t.Fatalf("streak: want 3 (Mon, Tue, Wed), got %d", p.Streak)
+	}
+	if len(p.Weeks) != 8 {
+		t.Fatalf("weeks: %d", len(p.Weeks))
+	}
+	this, last := p.Weeks[7], p.Weeks[6]
+	if this.Start != time.Date(2026, 12, 7, 0, 0, 0, 0, time.UTC) || this.Lessons != 3 || this.Minutes != 35 || this.Mistakes != 3 {
+		t.Fatalf("this week: %+v", this)
+	}
+	if last.Lessons != 1 || last.Minutes != 15 || last.Mistakes != 0 {
+		t.Fatalf("last week: %+v", last)
+	}
+	if p.Kinds["gramatica"] != 2 || p.Kinds["outros"] != 1 {
+		t.Fatalf("kinds: %+v", p.Kinds)
+	}
+}
+
+func TestStreakCountsFromYesterdayWhenTodayIsEmpty(t *testing.T) {
+	m, store := newMemory(t, &fakeLLM{})
+	ctx := context.Background()
+	now := time.Date(2026, 12, 9, 8, 0, 0, 0, time.UTC)
+	m.now = func() time.Time { return now }
+	for _, back := range []int{1, 2} {
+		end := now.AddDate(0, 0, -back)
+		if _, err := store.SaveLesson(ctx, Lesson{StartedAt: end.Add(-5 * time.Minute), EndedAt: end, Turns: 1}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if p, _ := m.Progress(ctx); p.Streak != 2 {
+		t.Fatalf("streak: %d", p.Streak)
+	}
+}

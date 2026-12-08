@@ -3,6 +3,7 @@ import { errorMessage } from "../lib/api";
 import { Message } from "./Messages";
 import { SelectionTranslate } from "./SelectionTranslate";
 import { LessonSession } from "./session";
+import { ProgressPanel } from "./ProgressPanel";
 import { ReviewPanel } from "./ReviewPanel";
 import { StudiesPanel } from "./StudiesPanel";
 import "./lesson.css";
@@ -19,6 +20,7 @@ export function LessonPage() {
   const version = useSyncExternalStore(session.subscribe, session.snapshot);
   const [studiesOpen, setStudiesOpen] = useState(false);
   const [reviewOpen, setReviewOpen] = useState<false | "due" | "early">(false);
+  const [progressOpen, setProgressOpen] = useState(false);
   const [startError, setStartError] = useState("");
   const log = useRef<HTMLElement>(null);
   const mic = useRef<HTMLButtonElement>(null);
@@ -91,6 +93,7 @@ export function LessonPage() {
             🔁 Revisar ({s.dueReviews})
           </button>
         )}
+        {s.memoryOn && <button className="sec" type="button" onClick={() => setProgressOpen(true)}>Progresso</button>}
         <button className="sec" type="button" onClick={() => setStudiesOpen((o) => !o)}>Meus estudos</button>
         <span className="pill" title="Conexão com o professor">
           <span className={"dot" + (s.connected ? " on" : "")} />
@@ -194,6 +197,7 @@ export function LessonPage() {
 
       {studiesOpen && <StudiesPanel onClose={() => setStudiesOpen(false)} onReview={() => { setStudiesOpen(false); setReviewOpen("early"); }} />}
       {reviewOpen && <ReviewPanel session={s} early={reviewOpen === "early"} onClose={() => { setReviewOpen(false); void s.refreshDue(); }} />}
+      {progressOpen && <ProgressPanel onClose={() => setProgressOpen(false)} />}
       <SelectionTranslate />
 
       {!s.started && (

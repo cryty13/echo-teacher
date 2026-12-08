@@ -74,3 +74,9 @@ export interface ReviewItem {
   dueAt: string; stage: number; reviews: number; lapses: number;
 }
 export interface Reviews { due: ReviewItem[]; total: number }
+export interface ProgressWeek { start: string; lessons: number; minutes: number; turns: number; mistakes: number }
+export interface Progress {
+  lessons: number; minutes: number; turns: number; mistakes: number; streak: number;
+  weeks: ProgressWeek[]; kinds: Record<string, number>;
+  reviews: { total: number; due: number; learned: number };
+}

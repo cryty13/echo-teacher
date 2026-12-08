@@ -40,6 +40,18 @@ func (s *Server) routesMemory(mux *http.ServeMux) {
 		}
 		w.WriteHeader(http.StatusNoContent)
 	}))
+	mux.HandleFunc("GET /api/memory/progress", func(w http.ResponseWriter, r *http.Request) {
+		if s.memory == nil {
+			writeError(w, http.StatusNotFound, "a memória entre aulas está desligada")
+			return
+		}
+		p, err := s.memory.Progress(r.Context())
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, err.Error())
+			return
+		}
+		writeJSON(w, http.StatusOK, p)
+	})
 	mux.HandleFunc("GET /api/memory/reviews", func(w http.ResponseWriter, r *http.Request) {
 		if s.memory == nil {
 			writeJSON(w, http.StatusOK, map[string]any{"due": []memory.ReviewItem{}, "total": 0})

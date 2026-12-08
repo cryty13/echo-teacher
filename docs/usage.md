@@ -150,3 +150,7 @@ Tudo fica no seu computador: no Postgres (tabelas `lessons`, `lesson_mistakes`, 
 Cada erro corrigido e cada palavra traduzida viram um cartão de revisão. O cartão volta no dia seguinte; se você lembrar, volta em 3 dias, depois 7, 14, 30 e 60. Se errar (ou cometer o mesmo erro numa aula), recomeça do dia seguinte.
 
 Quando há cartões na hora, aparece **🔁 Revisar (N)** no topo. Você vê o que disse errado (ou a palavra em português), fala a resposta em voz alta, confere, ouve a frase certa e marca **Lembrei** ou **Errei**. Para praticar antes da hora: Meus estudos → Revisão espaçada → "Revisar agora, sem esperar".
+
+### Progresso
+
+O botão **Progresso** no topo mostra: dias seguidos com aula, total de aulas, tempo de conversa, minutos e correções por semana (últimas 8), em que tipo de coisa você mais erra e como está a revisão espaçada. Os números vêm das aulas guardadas.

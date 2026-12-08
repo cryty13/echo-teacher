@@ -83,6 +83,12 @@ await page.waitForFunction(() => document.querySelector(".revisao .frente")?.tex
 check(log.includes("grade:1") && log.includes("grade:2"), "revisão: notas enviadas");
 await page.screenshot({ path: new URL("./2c-review.png", import.meta.url).pathname });
 await clickText("Voltar para a aula");
+await clickText("Progresso");
+await page.waitForSelector(".progresso .numero");
+check((await page.$$eval(".progresso .numero b", (e) => e.map((x) => x.textContent).join("|"))) === "3|9|2,2 h|80", "progresso: números");
+check((await page.$$eval(".progresso .barra:not(.vazia)", (e) => e.length)) === 10, "progresso: barras das semanas");
+await page.screenshot({ path: new URL("./2d-progress.png", import.meta.url).pathname });
+await clickText("Fechar");
 await clickText("Meus estudos");
 await page.waitForSelector("#painel .material");
 check((await txt("#painel .material b")) === "Aula 1.pdf" && (await page.$eval("#nivel", (e) => e.value)) === "B1", "meus estudos");

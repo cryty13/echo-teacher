@@ -88,6 +88,19 @@ func TestEndLessonSendsReportAndRemembers(t *testing.T) {
 	}
 	bad.Body.Close()
 
+	prog, err := http.Get(ts.URL + "/api/memory/progress")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var pr memory.Progress
+	if err := json.NewDecoder(prog.Body).Decode(&pr); err != nil {
+		t.Fatal(err)
+	}
+	prog.Body.Close()
+	if pr.Lessons != 1 || pr.Turns != 2 || pr.Streak != 1 || len(pr.Weeks) != 8 {
+		t.Fatalf("progress: %+v", pr)
+	}
+
 	// The student can see and erase what is kept.
 	resp, err := http.Get(ts.URL + "/api/memory")
 	if err != nil {
