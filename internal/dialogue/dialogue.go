@@ -28,27 +28,27 @@ type Streamer interface {
 
 // Character é quem fala no diálogo.
 type Character struct {
-	Name   string `json:"nome"`
-	Role   string `json:"papel"`
-	Gender string `json:"genero"` // "f", "m" ou ""
-	Voice  string `json:"voz"`    // voz do Kokoro
+	Name   string `json:"name"`
+	Role   string `json:"role"`
+	Gender string `json:"gender"` // "f", "m" ou ""
+	Voice  string `json:"voice"`  // voz do Kokoro
 }
 
 // Utterance é uma linha do diálogo.
 type Utterance struct {
-	Index int    `json:"indice"`
-	Who   string `json:"quem"`
-	Text  string `json:"texto"`
+	Index int    `json:"index"`
+	Who   string `json:"who"`
+	Text  string `json:"text"`
 }
 
 // Script é o diálogo inteiro até agora.
 type Script struct {
 	mu sync.Mutex // as falas chegam numa goroutine e a voz é gerada em outra
 
-	Topic      string      `json:"tema"`
-	Level      string      `json:"nivel"`
-	Cast       []Character `json:"elenco"`
-	Utterances []Utterance `json:"falas"`
+	Topic      string      `json:"topic"`
+	Level      string      `json:"level"`
+	Cast       []Character `json:"cast"`
+	Utterances []Utterance `json:"lines"`
 
 	lines int
 }

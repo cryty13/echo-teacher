@@ -62,14 +62,14 @@ func (r *Round) MarkAlways(e Stage) {
 
 // Measures são as durações, em milissegundos (0 = a etapa não aconteceu).
 type Measures struct {
-	Listen   int64 `json:"ouvir"`    // início → texto do Whisper
-	Think    int64 `json:"pensar"`   // texto → primeiro pedaço do Llama
-	Sentence int64 `json:"frase"`    // primeiro pedaço → primeira frase completa
-	Voice    int64 `json:"voz"`      // primeira frase → áudio pronto (Kokoro)
-	ToVoice  int64 `json:"ateAVoz"`  // início → primeira voz pronta (o que você sente)
-	Writing  int64 `json:"escrita"`  // primeiro → último pedaço do Llama
-	Reply    int64 `json:"resposta"` // início → Llama terminou
-	Correct  int64 `json:"corrigir"` // texto → análise das correções pronta
+	Listen   int64 `json:"listen"`   // início → texto do Whisper
+	Think    int64 `json:"think"`    // texto → primeiro pedaço do Llama
+	Sentence int64 `json:"sentence"` // primeiro pedaço → primeira frase completa
+	Voice    int64 `json:"voice"`    // primeira frase → áudio pronto (Kokoro)
+	ToVoice  int64 `json:"toVoice"`  // início → primeira voz pronta (o que você sente)
+	Writing  int64 `json:"writing"`  // primeiro → último pedaço do Llama
+	Reply    int64 `json:"reply"`    // início → Llama terminou
+	Correct  int64 `json:"correct"`  // texto → análise das correções pronta
 }
 
 // Measure calcula as durações.

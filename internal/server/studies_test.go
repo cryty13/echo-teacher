@@ -76,7 +76,7 @@ func request(t *testing.T, method, url, kind string, body io.Reader, source stri
 func multipartFile(name, content string) (string, *bytes.Buffer) {
 	var b bytes.Buffer
 	w := multipart.NewWriter(&b)
-	f, _ := w.CreateFormFile("arquivo", name)
+	f, _ := w.CreateFormFile("file", name)
 	_, _ = f.Write([]byte(content))
 	w.Close()
 	return w.FormDataContentType(), &b
@@ -86,30 +86,30 @@ func TestStudiesProfileAndMaterials(t *testing.T) {
 	ts, base := serverWithStudies(t)
 	source := ts.URL
 
-	resp, _ := request(t, "PUT", ts.URL+"/api/perfil", "application/json",
-		strings.NewReader(`{"tempoEstudo":"2 anos","nivel":"B1","objetivo":"viajar"}`), source)
+	resp, _ := request(t, "PUT", ts.URL+"/api/profile", "application/json",
+		strings.NewReader(`{"studyTime":"2 anos","level":"B1","goal":"viajar"}`), source)
 	if resp.StatusCode != 200 || base.Profile().Level != "B1" {
 		t.Fatalf("perfil: %s %+v", resp.Status, base.Profile())
 	}
 
 	kind, body := multipartFile("unit3.txt", "Past simple: yesterday I went to the beach and saw my friends.")
-	resp, m := request(t, "POST", ts.URL+"/api/materiais", kind, body, source)
-	if resp.StatusCode != 201 || m["resumo"] != "Past simple." {
+	resp, m := request(t, "POST", ts.URL+"/api/materials", kind, body, source)
+	if resp.StatusCode != 201 || m["summary"] != "Past simple." {
 		t.Fatalf("upload: %s %v", resp.Status, m)
 	}
 	id := m["id"].(string)
 
 	kind, body = multipartFile("foto.jpg", "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx")
-	if resp, _ := request(t, "POST", ts.URL+"/api/materiais", kind, body, source); resp.StatusCode != 400 {
+	if resp, _ := request(t, "POST", ts.URL+"/api/materials", kind, body, source); resp.StatusCode != 400 {
 		t.Fatalf("formato inválido deveria dar 400: %s", resp.Status)
 	}
 
-	resp, m = request(t, "GET", ts.URL+"/api/estudos", "", nil, "")
-	if m["ativo"] != true || len(m["materiais"].([]any)) != 1 {
+	resp, m = request(t, "GET", ts.URL+"/api/studies", "", nil, "")
+	if m["enabled"] != true || len(m["materials"].([]any)) != 1 {
 		t.Fatalf("listar: %v", m)
 	}
 
-	if resp, _ := request(t, "DELETE", ts.URL+"/api/materiais/"+id, "", nil, source); resp.StatusCode != 204 {
+	if resp, _ := request(t, "DELETE", ts.URL+"/api/materials/"+id, "", nil, source); resp.StatusCode != 204 {
 		t.Fatalf("remover: %s", resp.Status)
 	}
 	if len(base.Materials()) != 0 {
@@ -119,7 +119,7 @@ func TestStudiesProfileAndMaterials(t *testing.T) {
 
 func TestStudiesRejectOtherSite(t *testing.T) {
 	ts, _ := serverWithStudies(t)
-	resp, _ := request(t, "PUT", ts.URL+"/api/perfil", "application/json", strings.NewReader(`{"nivel":"C2"}`), "https://site-malicioso.com")
+	resp, _ := request(t, "PUT", ts.URL+"/api/profile", "application/json", strings.NewReader(`{"level":"C2"}`), "https://site-malicioso.com")
 	if resp.StatusCode != http.StatusForbidden {
 		t.Fatalf("esperava 403, veio %s", resp.Status)
 	}
@@ -127,12 +127,12 @@ func TestStudiesRejectOtherSite(t *testing.T) {
 
 func TestStudiesOff(t *testing.T) {
 	ts := newServer(t, 0)
-	_, m := request(t, "GET", ts.URL+"/api/estudos", "", nil, "")
-	if m["ativo"] != false {
+	_, m := request(t, "GET", ts.URL+"/api/studies", "", nil, "")
+	if m["enabled"] != false {
 		t.Fatalf("deveria estar desligado: %v", m)
 	}
 	kind, body := multipartFile("a.txt", "texto qualquer com mais de vinte letras")
-	if resp, _ := request(t, "POST", ts.URL+"/api/materiais", kind, body, ts.URL); resp.StatusCode != http.StatusServiceUnavailable {
+	if resp, _ := request(t, "POST", ts.URL+"/api/materials", kind, body, ts.URL); resp.StatusCode != http.StatusServiceUnavailable {
 		t.Fatalf("esperava 503, veio %s", resp.Status)
 	}
 }
@@ -151,7 +151,7 @@ func TestSayOneSentenceAgain(t *testing.T) {
 func uploadWithSteps(t *testing.T, ts *httptest.Server, name, content string) []map[string]any {
 	t.Helper()
 	kind, body := multipartFile(name, content)
-	req, _ := http.NewRequest("POST", ts.URL+"/api/materiais", body)
+	req, _ := http.NewRequest("POST", ts.URL+"/api/materials", body)
 	req.Header.Set("Content-Type", kind)
 	req.Header.Set("Origin", ts.URL)
 	req.Header.Set("Accept", "application/x-ndjson")
@@ -181,7 +181,7 @@ func TestUploadShowsSteps(t *testing.T) {
 	lines := uploadWithSteps(t, ts, "unit3.txt", text)
 	var steps []string
 	for _, l := range lines[:len(lines)-1] {
-		steps = append(steps, l["etapa"].(string))
+		steps = append(steps, l["step"].(string))
 	}
 	all := strings.Join(steps, " | ")
 	for _, want := range []string{"lendo o texto", "trechos para indexar", "gerando os vetores da busca", "resumindo", "guardando"} {
@@ -190,19 +190,19 @@ func TestUploadShowsSteps(t *testing.T) {
 		}
 	}
 	end := lines[len(lines)-1]
-	if end["pronto"] == nil || len(base.Materials()) != 1 {
+	if end["done"] == nil || len(base.Materials()) != 1 {
 		t.Fatalf("fim: %v", end)
 	}
 
 	// O mesmo arquivo de novo: avisa e não duplica.
 	lines = uploadWithSteps(t, ts, "unit3.txt", text)
-	if !strings.Contains(lines[0]["etapa"].(string), "já estava") || lines[len(lines)-1]["pronto"] == nil || len(base.Materials()) != 1 {
+	if !strings.Contains(lines[0]["step"].(string), "já estava") || lines[len(lines)-1]["done"] == nil || len(base.Materials()) != 1 {
 		t.Fatalf("repetido: %v", lines)
 	}
 
 	// File sem texto: o erro vem na última linha.
 	lines = uploadWithSteps(t, ts, "vazio.txt", "   \n  ")
-	if e, _ := lines[len(lines)-1]["erro"].(string); !strings.Contains(e, "texto no arquivo") {
+	if e, _ := lines[len(lines)-1]["error"].(string); !strings.Contains(e, "texto no arquivo") {
 		t.Fatalf("sem texto: %v", lines)
 	}
 }

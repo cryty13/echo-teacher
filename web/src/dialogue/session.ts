@@ -53,7 +53,7 @@ export class DialogueSession {
   // ----------------------------------------------------------------- connection
   connect(): void {
     this.closed = false;
-    const ws = new WebSocket(wsURL("/dialogo/ws"));
+    const ws = new WebSocket(wsURL("/dialogue/ws"));
     ws.binaryType = "blob";
     this.ws = ws;
     ws.onopen = () => { this.connected = true; this.statusText = "conectado"; this.changed(); };
@@ -70,14 +70,14 @@ export class DialogueSession {
       switch (m.type) {
         case "ready":
           this.serverAudio = !!m.audio;
-          this.statusText = m.vozes ? "conectado · uma voz por personagem" : "conectado";
+          this.statusText = m.voices ? "conectado · uma voz por personagem" : "conectado";
           break;
         case "cast":
-          this.cast = m.elenco ?? [];
-          this.topic = m.tema ?? "";
+          this.cast = m.cast ?? [];
+          this.topic = m.topic ?? "";
           break;
         case "line":
-          if (m.fala) this.newLine(m.fala);
+          if (m.line) this.newLine(m.line);
           break;
         case "audio":
           this.pendingMeta = m;
@@ -130,7 +130,7 @@ export class DialogueSession {
     this.topic = t;
     this.stage = "playing";
     this.writing = "escrevendo o diálogo…";
-    this.send({ type: "start", gen: this.gen, tema: t, nivel: level, linhas: lines, speed: this.speed });
+    this.send({ type: "start", gen: this.gen, topic: t, level, lines, speed: this.speed });
     this.changed();
   }
 
@@ -140,7 +140,7 @@ export class DialogueSession {
     this.gen++;
     // the old lines stay valid: the new generation only appends
     this.writing = "continuando a conversa…";
-    this.send({ type: "continue", gen: this.gen, linhas: 8 });
+    this.send({ type: "continue", gen: this.gen, lines: 8 });
     if (this.paused && this.next >= this.lines.length) this.paused = false;
     this.changed();
   }
@@ -169,18 +169,18 @@ export class DialogueSession {
   // ----------------------------------------------------------------- cast and lines
   /** Which side of the screen (and colour) a speaker gets. */
   sideOf(who: string): "a" | "b" {
-    let i = this.cast.findIndex((p) => p.nome === who);
+    let i = this.cast.findIndex((p) => p.name === who);
     if (i < 0) {
-      this.cast.push({ nome: who });
+      this.cast.push({ name: who });
       i = this.cast.length - 1;
     }
     return i % 2 ? "b" : "a";
   }
 
   private newLine(line: Line): void {
-    if (this.lines[line.indice]) return;
-    this.sideOf(line.quem);
-    this.lines[line.indice] = { line, gen: this.gen, audio: null, revealed: false };
+    if (this.lines[line.index]) return;
+    this.sideOf(line.who);
+    this.lines[line.index] = { line, gen: this.gen, audio: null, revealed: false };
     if (!this.serverAudio) this.browserPlayNext();
   }
 
@@ -195,8 +195,8 @@ export class DialogueSession {
     item.translating = true;
     this.changed();
     try {
-      const d = await api<{ traducao: string }>("POST", "/api/traduzir-fala", { texto: item.line.texto });
-      item.translation = { text: d.traducao, hidden: false };
+      const d = await api<{ translation: string }>("POST", "/api/translate-speech", { text: item.line.text });
+      item.translation = { text: d.translation, hidden: false };
     } catch (e) {
       this.error("Tradução: " + errorMessage(e));
     }
@@ -285,13 +285,13 @@ export class DialogueSession {
   private browserSpeak(line: Line, speed: number, onEnd?: () => void): void {
     if (!("speechSynthesis" in window)) return;
     speechSynthesis.cancel();
-    const u = new SpeechSynthesisUtterance(line.texto);
+    const u = new SpeechSynthesisUtterance(line.text);
     u.lang = "en-US";
     const voices = speechSynthesis.getVoices().filter((v) => v.lang.startsWith("en"));
-    const side = this.sideOf(line.quem) === "a" ? 0 : 1;
+    const side = this.sideOf(line.who) === "a" ? 0 : 1;
     if (voices.length) u.voice = voices[Math.min(side * 3, voices.length - 1)];
     u.rate = (speed || 1) * this.speed;
-    u.onstart = () => this.mark(line.indice);
+    u.onstart = () => this.mark(line.index);
     u.onend = () => { this.mark(-1); onEnd?.(); };
     speechSynthesis.speak(u);
   }

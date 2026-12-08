@@ -109,7 +109,7 @@ check((await txt(".relatorio .numeros")) === "12 min · 2 falas suas · 1 corre�
 check(log.includes("end_lesson") && (await txt("#status"))?.startsWith("Aula encerrada"), "aula encerrada");
 await page.screenshot({ path: new URL("./2-lesson.png", import.meta.url).pathname });
 
-await page.goto("http://localhost:8099/dialogo", { waitUntil: "networkidle0" });
+await page.goto("http://localhost:8099/dialogue", { waitUntil: "networkidle0" });
 check((await txt(".dlg h1")) === "🎧 Diálogos", "página de diálogos");
 await page.type("#inicio input", "entrevista de TI");
 await clickText("Criar diálogo");

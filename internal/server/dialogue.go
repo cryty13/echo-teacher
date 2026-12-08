@@ -15,12 +15,12 @@ import (
 )
 
 // Módulo de diálogos: o aluno escolhe um tema e dois personagens encenam a
-// conversa, cada um com a sua voz. A página é /dialogo e conversa por /dialogo/ws.
+// conversa, cada um com a sua voz. A página é /dialogue e conversa por /dialogue/ws.
 //
 // Cliente → servidor
 //
-//	{"type":"start","tema":"entrevista de emprego de TI","nivel":"","linhas":12,"speed":0.9}
-//	{"type":"continue","linhas":8}   mais falas no mesmo diálogo
+//	{"type":"start","topic":"entrevista de emprego de TI","level":"","lines":12,"speed":0.9}
+//	{"type":"continue","lines":8}   mais falas no mesmo diálogo
 //	{"type":"stop"}                  para de escrever e de gerar voz
 //	{"type":"speak","index":3,"speed":0.7}  fala uma linha de novo (ex.: devagar)
 //	{"type":"settings","speed":0.9}
@@ -31,9 +31,9 @@ import (
 //	line (fala), audio (index, gen, replay) + WAV binário, done (gen), error
 type dialogueIn struct {
 	Type  string  `json:"type"`
-	Topic string  `json:"tema"`
-	Level string  `json:"nivel"`
-	Lines int     `json:"linhas"`
+	Topic string  `json:"topic"`
+	Level string  `json:"level"`
+	Lines int     `json:"lines"`
 	Speed float64 `json:"speed"`
 	Index int     `json:"index"`
 	Gen   int     `json:"gen"` // número escolhido pela página, volta nas mensagens dessa geração
@@ -42,15 +42,15 @@ type dialogueIn struct {
 type dialogueOut struct {
 	Type      string               `json:"type"`
 	Gen       int                  `json:"gen,omitempty"`
-	Topic     string               `json:"tema,omitempty"`
-	Cast      []dialogue.Character `json:"elenco,omitempty"`
-	Utterance *dialogue.Utterance  `json:"fala,omitempty"`
-	Voice     string               `json:"voz,omitempty"`
+	Topic     string               `json:"topic,omitempty"`
+	Cast      []dialogue.Character `json:"cast,omitempty"`
+	Utterance *dialogue.Utterance  `json:"line,omitempty"`
+	Voice     string               `json:"voice,omitempty"`
 	Index     int                  `json:"index"`
 	Replay    bool                 `json:"replay,omitempty"`
-	Voices    bool                 `json:"vozes,omitempty"`
+	Voices    bool                 `json:"voices,omitempty"`
 	Audio     bool                 `json:"audio,omitempty"` // o servidor gera a voz (senão, o navegador fala)
-	Level     string               `json:"nivel,omitempty"`
+	Level     string               `json:"level,omitempty"`
 	Message   string               `json:"message,omitempty"`
 	Ms        int64                `json:"ms,omitempty"`
 }
@@ -62,10 +62,10 @@ func (s *Server) WithDialogue(l dialogue.Streamer) *Server {
 }
 
 func (s *Server) routesDialogue(mux *http.ServeMux, page fs.FS) {
-	mux.HandleFunc("GET /dialogo", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("GET /dialogue", func(w http.ResponseWriter, r *http.Request) {
 		http.ServeFileFS(w, r, page, "index.html") // a mesma página; ela escolhe a tela pelo caminho
 	})
-	mux.HandleFunc("GET /dialogo/ws", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("GET /dialogue/ws", func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Origin") != "" && !sameOrigin(r) {
 			http.Error(w, "origem não permitida", http.StatusForbidden)
 			return

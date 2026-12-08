@@ -37,14 +37,14 @@ function Mine({ item, session }: { item: MeItem; session: LessonSession }) {
 function CorrectionBox({ c, session }: { c: Correction; session: LessonSession }) {
   return (
     <div className="correcao">
-      {(c.erros ?? []).map((e, i) => (
+      {(c.mistakes ?? []).map((e, i) => (
         <div className="item" key={i}>
-          <del>{e.errado}</del> → <ins>{e.certo}</ins>
-          {e.explicacao && <span className="expl"> · {e.explicacao}</span>}
+          <del>{e.wrong}</del> → <ins>{e.right}</ins>
+          {e.explanation && <span className="expl"> · {e.explanation}</span>}
         </div>
       ))}
-      <div className="expl" style={{ marginTop: 6 }}>Frase corrigida: <b>{c.corrigida}</b></div>
-      <ListenButtons session={session} text={c.corrigida} turn={null} />
+      <div className="expl" style={{ marginTop: 6 }}>Frase corrigida: <b>{c.corrected}</b></div>
+      <ListenButtons session={session} text={c.corrected} turn={null} />
     </div>
   );
 }
@@ -97,12 +97,12 @@ function Suggestions({ card, session }: { card: SuggestionCard; session: LessonS
       <div className="label">💡 Como responder</div>
       {card.items.map((sg, i) => (
         <div className="opcao" key={i}>
-          <div className="en">{sg.ingles}</div>
-          <div className="pt">{SUGGESTION_NAMES[i] ? SUGGESTION_NAMES[i] + " · " : ""}{sg.portugues ?? ""}</div>
+          <div className="en">{sg.english}</div>
+          <div className="pt">{SUGGESTION_NAMES[i] ? SUGGESTION_NAMES[i] + " · " : ""}{sg.portuguese ?? ""}</div>
           <div className="acoes">
-            <button type="button" onClick={() => session.sayAgain(sg.ingles, 1)}>▶ Ouvir</button>
-            <button type="button" onClick={() => session.sayAgain(sg.ingles, 0.7)}>🐢 Devagar</button>
-            <button type="button" onClick={() => session.useSuggestion(sg.ingles)}>✍️ Usar</button>
+            <button type="button" onClick={() => session.sayAgain(sg.english, 1)}>▶ Ouvir</button>
+            <button type="button" onClick={() => session.sayAgain(sg.english, 0.7)}>🐢 Devagar</button>
+            <button type="button" onClick={() => session.useSuggestion(sg.english)}>✍️ Usar</button>
           </div>
         </div>
       ))}

@@ -17,40 +17,40 @@ const maxMaterial = 70 << 20 // 70 MB por arquivo
 
 // routesStudies expõe o perfil e os materiais (RAG) para a página.
 //
-//	GET    /api/estudos            perfil + materiais
-//	PUT    /api/perfil             salva o perfil
-//	POST   /api/materiais          envia um arquivo (multipart, campo "arquivo")
-//	DELETE /api/materiais/{id}     remove um material
+//	GET    /api/studies            perfil + materiais
+//	PUT    /api/profile            salva o perfil
+//	POST   /api/materials         envia um arquivo (multipart, campo "file")
+//	DELETE /api/materials/{id}     remove um material
 func (s *Server) routesStudies(mux *http.ServeMux) {
-	mux.HandleFunc("GET /api/estudos", func(w http.ResponseWriter, _ *http.Request) {
+	mux.HandleFunc("GET /api/studies", func(w http.ResponseWriter, _ *http.Request) {
 		if s.studies == nil {
-			writeJSON(w, http.StatusOK, map[string]any{"ativo": false, "motivo": s.noStudiesReason})
+			writeJSON(w, http.StatusOK, map[string]any{"enabled": false, "reason": s.noStudiesReason})
 			return
 		}
 		writeJSON(w, http.StatusOK, map[string]any{
-			"ativo":     true,
-			"perfil":    s.studies.Profile(),
-			"materiais": s.studies.Materials(),
+			"enabled":   true,
+			"profile":   toProfileDTO(s.studies.Profile()),
+			"materials": toMaterialDTOs(s.studies.Materials()),
 			"formatos":  knowledge.Formats,
 		})
 	})
 
-	mux.HandleFunc("PUT /api/perfil", s.sameOriginOnly(func(w http.ResponseWriter, r *http.Request) {
-		var p knowledge.Profile
+	mux.HandleFunc("PUT /api/profile", s.sameOriginOnly(func(w http.ResponseWriter, r *http.Request) {
+		var p profileDTO
 		if err := json.NewDecoder(io.LimitReader(r.Body, 64<<10)).Decode(&p); err != nil {
 			writeError(w, http.StatusBadRequest, "perfil inválido")
 			return
 		}
-		if err := s.studies.SaveProfile(p); err != nil {
+		if err := s.studies.SaveProfile(p.profile()); err != nil {
 			writeError(w, http.StatusInternalServerError, err.Error())
 			return
 		}
-		writeJSON(w, http.StatusOK, s.studies.Profile())
+		writeJSON(w, http.StatusOK, toProfileDTO(s.studies.Profile()))
 	}))
 
-	mux.HandleFunc("POST /api/materiais", s.sameOriginOnly(func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("POST /api/materials", s.sameOriginOnly(func(w http.ResponseWriter, r *http.Request) {
 		r.Body = http.MaxBytesReader(w, r.Body, maxMaterial+1<<20)
-		f, h, err := r.FormFile("arquivo")
+		f, h, err := r.FormFile("file")
 		if err != nil {
 			writeError(w, http.StatusBadRequest, "envie o arquivo no campo 'arquivo' (até 70 MB)")
 			return
@@ -78,7 +78,7 @@ func (s *Server) routesStudies(mux *http.ServeMux) {
 				return
 			}
 			s.log.Info("material guardado", "arquivo", h.Filename, "trechos", m.Chunks, "segundos", int(time.Since(start).Seconds()))
-			writeJSON(w, http.StatusCreated, m)
+			writeJSON(w, http.StatusCreated, toMaterialDTO(m))
 			return
 		}
 		w.Header().Set("Content-Type", "application/x-ndjson")
@@ -94,18 +94,18 @@ func (s *Server) routesStudies(mux *http.ServeMux) {
 		}
 		m, err := s.studies.AddWith(r.Context(), h.Filename, data, func(step string) {
 			s.log.Info("material", "arquivo", h.Filename, "etapa", step)
-			line(map[string]any{"etapa": step, "segundos": int(time.Since(start).Seconds())})
+			line(map[string]any{"step": step, "seconds": int(time.Since(start).Seconds())})
 		})
 		if err != nil {
 			s.log.Warn("material falhou", "arquivo", h.Filename, "erro", err)
-			line(map[string]any{"erro": err.Error()})
+			line(map[string]any{"error": err.Error()})
 			return
 		}
 		s.log.Info("material guardado", "arquivo", h.Filename, "trechos", m.Chunks, "segundos", int(time.Since(start).Seconds()))
-		line(map[string]any{"pronto": m, "segundos": int(time.Since(start).Seconds())})
+		line(map[string]any{"done": toMaterialDTO(m), "seconds": int(time.Since(start).Seconds())})
 	}))
 
-	mux.HandleFunc("DELETE /api/materiais/{id}", s.sameOriginOnly(func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("DELETE /api/materials/{id}", s.sameOriginOnly(func(w http.ResponseWriter, r *http.Request) {
 		err := s.studies.Remove(r.PathValue("id"))
 		switch {
 		case errors.Is(err, os.ErrNotExist):
@@ -120,16 +120,16 @@ func (s *Server) routesStudies(mux *http.ServeMux) {
 
 // routeTranslation traduz uma palavra ou expressão selecionada na página.
 //
-//	POST /api/traduzir  {"texto":"bill","contexto":"Could we have the bill?"}
+//	POST /api/translate  {"text":"bill","context":"Could we have the bill?"}
 func (s *Server) routeTranslation(mux *http.ServeMux) {
-	mux.HandleFunc("POST /api/traduzir", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("POST /api/translate", func(w http.ResponseWriter, r *http.Request) {
 		if !sameOrigin(r) {
 			writeError(w, http.StatusForbidden, "origem não permitida")
 			return
 		}
 		var p struct {
-			Text    string `json:"texto"`
-			Context string `json:"contexto"`
+			Text    string `json:"text"`
+			Context string `json:"context"`
 		}
 		if err := json.NewDecoder(io.LimitReader(r.Body, 8<<10)).Decode(&p); err != nil {
 			writeError(w, http.StatusBadRequest, "pedido inválido")
@@ -149,15 +149,15 @@ func (s *Server) routeTranslation(mux *http.ServeMux) {
 
 // routeTranslateSpeech traduz uma resposta inteira do professor.
 //
-//	POST /api/traduzir-fala  {"texto":"Where did you go yesterday?"}  →  {"traducao":"Onde você foi ontem?"}
+//	POST /api/translate-speech  {"text":"Where did you go yesterday?"}  →  {"translation":"Onde você foi ontem?"}
 func (s *Server) routeTranslateSpeech(mux *http.ServeMux) {
-	mux.HandleFunc("POST /api/traduzir-fala", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("POST /api/translate-speech", func(w http.ResponseWriter, r *http.Request) {
 		if !sameOrigin(r) {
 			writeError(w, http.StatusForbidden, "origem não permitida")
 			return
 		}
 		var p struct {
-			Text string `json:"texto"`
+			Text string `json:"text"`
 		}
 		if err := json.NewDecoder(io.LimitReader(r.Body, 16<<10)).Decode(&p); err != nil {
 			writeError(w, http.StatusBadRequest, "pedido inválido")
@@ -168,7 +168,7 @@ func (s *Server) routeTranslateSpeech(mux *http.ServeMux) {
 			writeError(w, http.StatusUnprocessableEntity, err.Error())
 			return
 		}
-		writeJSON(w, http.StatusOK, map[string]string{"traducao": tr})
+		writeJSON(w, http.StatusOK, map[string]string{"translation": tr})
 	})
 }
 
@@ -204,5 +204,5 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 }
 
 func writeError(w http.ResponseWriter, status int, msg string) {
-	writeJSON(w, status, map[string]string{"erro": msg})
+	writeJSON(w, status, map[string]string{"error": msg})
 }

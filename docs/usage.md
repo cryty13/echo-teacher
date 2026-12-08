@@ -42,7 +42,7 @@ Também existe o modo de aula **Conversa avançada (sem correção)**: o profess
 
 ### 🎧 Diálogos (só ouvir)
 
-Um módulo separado, em **http://localhost:8080/dialogo** (ou no botão **🎧 Diálogos** no topo da aula). Você escreve um tema, por exemplo "entrevista de emprego de TI para dev backend", e duas pessoas encenam a conversa em inglês, **cada uma com a sua voz**. Por padrão é uma mulher americana (`af_heart`) e um homem americano (`am_michael`); se o elenco tiver duas mulheres ou dois homens, o segundo personagem fala com sotaque britânico (`bf_emma`, `bm_george`).
+Um módulo separado, em **http://localhost:8080/dialogue** (ou no botão **🎧 Diálogos** no topo da aula). Você escreve um tema, por exemplo "entrevista de emprego de TI para dev backend", e duas pessoas encenam a conversa em inglês, **cada uma com a sua voz**. Por padrão é uma mulher americana (`af_heart`) e um homem americano (`am_michael`); se o elenco tiver duas mulheres ou dois homens, o segundo personagem fala com sotaque britânico (`bf_emma`, `bm_george`).
 
 - **Tema** em português ou inglês, com exemplos prontos (entrevista de TI, daily, pedir aumento, hotel, restaurante, médico…).
 - **Nível:** do seu perfil ("Meus estudos"), iniciante, intermediário ou avançado. **Tamanho:** 8, 12 ou 18 falas.
@@ -51,7 +51,7 @@ Um módulo separado, em **http://localhost:8080/dialogo** (ou no botão **🎧 D
 - **⏸ Pausar / ▶ Continuar**, **⏮ Do começo**, velocidade (a mesma da aula) e **Esconder texto**, para treinar o ouvido: o texto fica borrado e aparece quando você passa o mouse.
 - **➕ Mais falas** continua a mesma conversa; **Novo tema** começa outra.
 
-Por baixo: `internal/dialogue` monta o prompt e lê o roteiro linha a linha (`CAST: Sarah (interviewer, woman) | Lucas (candidate, man)` e depois `Sarah: ...`). Já `internal/server/dialogo.go` cuida do WebSocket `/dialogo/ws`: o LLM escreve numa goroutine e a voz de cada fala é gerada em outra, em ordem.
+Por baixo: `internal/dialogue` monta o prompt e lê o roteiro linha a linha (`CAST: Sarah (interviewer, woman) | Lucas (candidate, man)` e depois `Sarah: ...`). Já `internal/server/dialogo.go` cuida do WebSocket `/dialogue/ws`: o LLM escreve numa goroutine e a voz de cada fala é gerada em outra, em ordem.
 
 ### O que acontece por trás de cada fala
 

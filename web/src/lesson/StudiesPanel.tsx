@@ -8,11 +8,11 @@ interface Upload { id: number; name: string; step: string; seconds: number; stat
 /** Reads the upload answer: one JSON line per step, then the stored material. */
 async function upload(file: File, onStep: (text: string) => void): Promise<Material> {
   const fd = new FormData();
-  fd.append("arquivo", file);
-  const r = await fetch("/api/materiais", { method: "POST", body: fd, headers: { Accept: "application/x-ndjson" } });
+  fd.append("file", file);
+  const r = await fetch("/api/materials", { method: "POST", body: fd, headers: { Accept: "application/x-ndjson" } });
   if (!r.ok || !r.body) {
-    const d = (await r.json().catch(() => ({}))) as { erro?: string };
-    throw new Error(d.erro || r.statusText);
+    const d = (await r.json().catch(() => ({}))) as { error?: string };
+    throw new Error(d.error || r.statusText);
   }
   const reader = r.body.getReader();
   const dec = new TextDecoder();
@@ -24,11 +24,11 @@ async function upload(file: File, onStep: (text: string) => void): Promise<Mater
     rest += dec.decode(value, { stream: true });
     let n: number;
     while ((n = rest.indexOf("\n")) >= 0) {
-      const msg = JSON.parse(rest.slice(0, n)) as { etapa?: string; erro?: string; pronto?: Material };
+      const msg = JSON.parse(rest.slice(0, n)) as { step?: string; error?: string; done?: Material };
       rest = rest.slice(n + 1);
-      if (msg.etapa) onStep(msg.etapa);
-      if (msg.erro) throw new Error(msg.erro);
-      if (msg.pronto) done = msg.pronto;
+      if (msg.step) onStep(msg.step);
+      if (msg.error) throw new Error(msg.error);
+      if (msg.done) done = msg.done;
     }
   }
   if (!done) throw new Error("a conexão caiu antes de terminar");
@@ -48,10 +48,10 @@ export function StudiesPanel({ onClose, onReview }: { onClose: () => void; onRev
 
   const load = useCallback(async () => {
     try {
-      const d = await api<Studies>("GET", "/api/estudos");
+      const d = await api<Studies>("GET", "/api/studies");
       setStudies(d);
       setLoadError("");
-      if (d.ativo) setProfile(d.perfil ?? {});
+      if (d.enabled) setProfile(d.profile ?? {});
     } catch (e) {
       setLoadError(errorMessage(e));
     }
@@ -62,9 +62,9 @@ export function StudiesPanel({ onClose, onReview }: { onClose: () => void; onRev
   const saveProfile = async (e: FormEvent) => {
     e.preventDefault();
     try {
-      await api("PUT", "/api/perfil", {
-        tempoEstudo: profile.tempoEstudo ?? "", nivel: profile.nivel ?? "",
-        objetivo: profile.objetivo ?? "", observacoes: profile.observacoes ?? "",
+      await api("PUT", "/api/profile", {
+        studyTime: profile.studyTime ?? "", level: profile.level ?? "",
+        goal: profile.goal ?? "", notes: profile.notes ?? "",
       });
       setSaved("✓ salvo");
       setTimeout(() => setSaved(""), 2500);
@@ -85,8 +85,8 @@ export function StudiesPanel({ onClose, onReview }: { onClose: () => void; onRev
       const clock = setInterval(() => patch({ seconds: elapsed() }), 1000);
       try {
         const m = await upload(f, (step) => patch({ step }));
-        const words = m.palavras?.length ? " · " + m.palavras.slice(0, 6).join(", ") : "";
-        patch({ state: "done", step: `pronto: ${m.trechos} trechos${words}` });
+        const words = m.words?.length ? " · " + m.words.slice(0, 6).join(", ") : "";
+        patch({ state: "done", step: `pronto: ${m.chunks} trechos${words}` });
       } catch (e) {
         patch({ state: "failed", step: errorMessage(e) });
       } finally {
@@ -99,9 +99,9 @@ export function StudiesPanel({ onClose, onReview }: { onClose: () => void; onRev
   };
 
   const remove = async (m: Material) => {
-    if (!confirm(`Remover “${m.nome}”? O arquivo também sai da pasta materiais/.`)) return;
+    if (!confirm(`Remover “${m.name}”? O arquivo também sai da pasta materiais/.`)) return;
     try {
-      await api("DELETE", "/api/materiais/" + encodeURIComponent(m.id));
+      await api("DELETE", "/api/materials/" + encodeURIComponent(m.id));
       void load();
     } catch (e) {
       alert(errorMessage(e));
@@ -109,8 +109,8 @@ export function StudiesPanel({ onClose, onReview }: { onClose: () => void; onRev
   };
 
   const set = (k: keyof Profile) => (e: { target: { value: string } }) => setProfile((p) => ({ ...p, [k]: e.target.value }));
-  const off = loadError || (studies && !studies.ativo ? "Seus estudos estão desligados: " + (studies.motivo ?? "") : "");
-  const materials = studies?.materiais ?? [];
+  const off = loadError || (studies && !studies.enabled ? "Seus estudos estão desligados: " + (studies.reason ?? "") : "");
+  const materials = studies?.materials ?? [];
 
   return (
     <aside id="painel">
@@ -120,21 +120,21 @@ export function StudiesPanel({ onClose, onReview }: { onClose: () => void; onRev
       </div>
       <div className="hint">O professor usa isto para saber o que você já sabe e adaptar a aula.</div>
       {off && <div className="error">{off}</div>}
-      {studies?.ativo && (
+      {studies?.enabled && (
         <div>
           <h3>Sobre você</h3>
           <form autoComplete="off" onSubmit={(e) => void saveProfile(e)}>
             <label htmlFor="tempo">Há quanto tempo estuda inglês?</label>
-            <input id="tempo" placeholder="ex.: 2 anos, desde 2023, 6 meses" value={profile.tempoEstudo ?? ""} onChange={set("tempoEstudo")} />
+            <input id="tempo" placeholder="ex.: 2 anos, desde 2023, 6 meses" value={profile.studyTime ?? ""} onChange={set("studyTime")} />
             <label htmlFor="nivel">Seu nível</label>
-            <select id="nivel" value={profile.nivel ?? ""} onChange={set("nivel")}>
+            <select id="nivel" value={profile.level ?? ""} onChange={set("level")}>
               <option value="">Não sei</option>
               {["A1", "A2", "B1", "B2", "C1", "C2"].map((n) => <option key={n}>{n}</option>)}
             </select>
             <label htmlFor="objetivo">Objetivo</label>
-            <input id="objetivo" placeholder="ex.: viajar, entrevistas de emprego, conversar no trabalho" value={profile.objetivo ?? ""} onChange={set("objetivo")} />
+            <input id="objetivo" placeholder="ex.: viajar, entrevistas de emprego, conversar no trabalho" value={profile.goal ?? ""} onChange={set("goal")} />
             <label htmlFor="obs">Observações</label>
-            <textarea id="obs" placeholder="ex.: tenho dificuldade com o som do th e com phrasal verbs" value={profile.observacoes ?? ""} onChange={set("observacoes")} />
+            <textarea id="obs" placeholder="ex.: tenho dificuldade com o som do th e com phrasal verbs" value={profile.notes ?? ""} onChange={set("notes")} />
             <div className="acoes"><button type="submit">Salvar</button><span className="ok">{saved}</span></div>
           </form>
 
@@ -166,10 +166,10 @@ export function StudiesPanel({ onClose, onReview }: { onClose: () => void; onRev
             {materials.map((m) => (
               <div className="material" key={m.id}>
                 <button className="rm" type="button" onClick={() => void remove(m)}>remover</button>
-                <b>{m.nome}</b>
-                <div className="meta">{m.trechos} trechos · {new Date(m.criado).toLocaleDateString("pt-BR")}</div>
-                <div>{m.resumo ?? ""}</div>
-                {!!m.palavras?.length && <div className="meta">Palavras: {m.palavras.slice(0, 12).join(", ")}</div>}
+                <b>{m.name}</b>
+                <div className="meta">{m.chunks} trechos · {new Date(m.createdAt).toLocaleDateString("pt-BR")}</div>
+                <div>{m.summary ?? ""}</div>
+                {!!m.words?.length && <div className="meta">Palavras: {m.words.slice(0, 12).join(", ")}</div>}
               </div>
             ))}
           </div>

@@ -39,7 +39,7 @@ export function SelectionTranslate() {
   const translate = async () => {
     setResult({ loading: true });
     try {
-      setResult(await api<WordTranslation>("POST", "/api/traduzir", { texto: sel.text, contexto: sel.context }));
+      setResult(await api<WordTranslation>("POST", "/api/translate", { text: sel.text, context: sel.context }));
     } catch (e) {
       setResult({ error: errorMessage(e) });
     }
@@ -52,8 +52,8 @@ export function SelectionTranslate() {
     <div id="traducao" style={pos}>
       {"loading" in result ? "Traduzindo…" : "error" in result ? "✗ " + result.error : (
         <>
-          {result.texto} → <b>{result.traducao}</b>
-          {result.explicacao && <div className="hint">{result.explicacao}</div>}
+          {result.text} → <b>{result.translation}</b>
+          {result.explanation && <div className="hint">{result.explanation}</div>}
         </>
       )}
     </div>

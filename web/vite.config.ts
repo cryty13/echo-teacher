@@ -17,7 +17,7 @@ export default defineConfig({
       "/api": backend,
       "/health": backend,
       "/ws": { target: backend, ws: true },
-      "/dialogo/ws": { target: backend, ws: true },
+      "/dialogue/ws": { target: backend, ws: true },
     },
   },
 });

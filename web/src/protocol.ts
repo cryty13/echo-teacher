@@ -1,12 +1,10 @@
-// Shapes exchanged with the Go server. Keys are the ones on the wire today;
-// several are still in Portuguese (they are shared with saved data and with
-// what the language model fills in).
+// Shapes exchanged with the Go server (JSON over the two WebSockets and the HTTP API).
 
-export interface Mode { id: string; nome: string; descricao?: string }
-export interface Toggles { correcoes?: boolean; filtroIA?: boolean; adiantar?: boolean }
-export interface Mistake { errado: string; certo: string; tipo?: string; explicacao?: string }
-export interface Correction { original?: string; corrigida: string; erros?: Mistake[] }
-export interface Suggestion { ingles: string; portugues?: string }
+export interface Mode { id: string; name: string; description?: string }
+export interface Toggles { corrections?: boolean; aiFilter?: boolean; prefetch?: boolean }
+export interface Mistake { wrong: string; right: string; kind?: string; explanation?: string }
+export interface Correction { original?: string; corrected: string; mistakes?: Mistake[] }
+export interface Suggestion { english: string; portuguese?: string }
 export interface DrillDiff { expected: string; heard?: string }
 export interface DrillResult {
   sentence?: string; heard?: string; score?: number; passed?: boolean;
@@ -14,8 +12,8 @@ export interface DrillResult {
   attempt?: number; max?: number; finished?: boolean;
 }
 export interface Timing {
-  ouvir?: number; pensar?: number; frase?: number; voz?: number;
-  ateAVoz?: number; escrita?: number; resposta?: number; corrigir?: number;
+  listen?: number; think?: number; sentence?: number; voice?: number;
+  toVoice?: number; writing?: number; reply?: number; correct?: number;
 }
 
 /** Server → page, lesson socket (/ws). */
@@ -25,7 +23,7 @@ export interface ServerMsg {
   lang?: string; speed?: number; attempt?: number; max?: number; result?: DrillResult;
   inDrill?: boolean; voice?: string; sources?: string[]; timing?: Timing; on?: boolean;
   modes?: Mode[]; id?: string; suggestions?: Suggestion[]; mode?: string; state?: string;
-  correction?: Correction; message?: string; prepare?: boolean; options?: Toggles;
+  correction?: Correction; message?: string; prefetch?: boolean; options?: Toggles;
   ms?: number; index?: number;
   memory?: boolean; report?: LessonReport;
 }
@@ -39,22 +37,20 @@ export type ClientMsg =
   | { type: "repeat"; speed: number }
   | { type: "speak"; text: string; speed: number }
   | { type: "suggest"; text: string; id: string }
-  | { type: "settings"; speed: number; corrections?: boolean; filterAI?: boolean; prepare?: boolean; level?: string };
+  | { type: "settings"; speed: number; corrections?: boolean; aiFilter?: boolean; prefetch?: boolean; level?: string };
 
-export interface Profile { tempoEstudo?: string; nivel?: string; objetivo?: string; observacoes?: string }
-export interface Material {
-  id: string; nome: string; resumo?: string; palavras?: string[]; trechos: number; criado: string;
-}
-export interface Studies { ativo: boolean; motivo?: string; perfil?: Profile; materiais?: Material[] }
-export interface WordTranslation { texto: string; traducao: string; explicacao?: string }
+export interface Profile { studyTime?: string; level?: string; goal?: string; notes?: string }
+export interface Material { id: string; name: string; summary?: string; words?: string[]; chunks: number; createdAt: string }
+export interface Studies { enabled: boolean; reason?: string; profile?: Profile; materials?: Material[] }
+export interface WordTranslation { text: string; translation: string; explanation?: string }
 
-/** Dialogue socket (/dialogo/ws). */
-export interface Character { nome: string; papel?: string; genero?: string; voz?: string }
-export interface Line { indice: number; quem: string; texto: string }
+/** Dialogue socket (/dialogue/ws). */
+export interface Character { name: string; role?: string; gender?: string; voice?: string }
+export interface Line { index: number; who: string; text: string }
 export interface DialogueMsg {
-  type: string; gen?: number; tema?: string; elenco?: Character[]; fala?: Line;
-  voz?: string; index?: number; replay?: boolean; vozes?: boolean; audio?: boolean;
-  nivel?: string; message?: string; ms?: number;
+  type: string; gen?: number; topic?: string; cast?: Character[]; line?: Line;
+  voice?: string; index?: number; replay?: boolean; voices?: boolean; audio?: boolean;
+  level?: string; message?: string; ms?: number;
 }
 
 // ---- memory between lessons (new API: keys in English)

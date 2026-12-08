@@ -68,17 +68,17 @@ type Events interface {
 
 // Mistake é um erro encontrado na fala do aluno.
 type Mistake struct {
-	Wrong       string `json:"errado"`
-	Right       string `json:"certo"`
-	Kind        string `json:"tipo"` // gramatica, vocabulario, expressao
-	Explanation string `json:"explicacao"`
+	Wrong       string `json:"wrong"`
+	Right       string `json:"right"`
+	Kind        string `json:"kind"` // gramatica, vocabulario, expressao
+	Explanation string `json:"explanation"`
 }
 
 // Correction é o resultado da análise de uma fala.
 type Correction struct {
 	Original  string    `json:"original"`
-	Corrected string    `json:"corrigida"`
-	Mistakes  []Mistake `json:"erros"`
+	Corrected string    `json:"corrected"`
+	Mistakes  []Mistake `json:"mistakes"`
 }
 
 // DrillResult é o resultado de uma tentativa no treino de pronúncia.
@@ -152,8 +152,8 @@ type Session struct {
 
 // Toggles são as chaves que a página liga e desliga durante a aula.
 type Toggles struct {
-	Corrections bool `json:"correcoes"` // corrigir os erros do aluno
-	AIFilter    bool `json:"filtroIA"`  // filtro de assunto por IA (além da trava por regras)
+	Corrections bool `json:"corrections"` // corrigir os erros do aluno
+	AIFilter    bool `json:"aiFilter"`    // filtro de assunto por IA (além da trava por regras)
 }
 
 // Toggles devolve as chaves desta sessão.
@@ -427,8 +427,11 @@ func parseCorrection(utterance, resp string) (*Correction, error) {
 	var raw struct {
 		SentenceCorrect *bool `json:"frase_correta"`
 		Mistakes        []struct {
-			Mistake
-			Severity string `json:"gravidade"`
+			Wrong       string `json:"errado"`
+			Right       string `json:"certo"`
+			Kind        string `json:"tipo"`
+			Explanation string `json:"explicacao"`
+			Severity    string `json:"gravidade"`
 		} `json:"erros"`
 		Corrected string `json:"corrigida"`
 	}
@@ -441,7 +444,7 @@ func parseCorrection(utterance, resp string) (*Correction, error) {
 		raw.Mistakes = nil // o próprio modelo disse que a frase está certa
 	}
 	for _, eg := range raw.Mistakes {
-		e := eg.Mistake
+		e := Mistake{Wrong: eg.Wrong, Right: eg.Right, Kind: eg.Kind, Explanation: eg.Explanation}
 		if strings.EqualFold(strings.TrimSpace(eg.Severity), "estilo") {
 			continue // está certo, só seria outro jeito de dizer
 		}

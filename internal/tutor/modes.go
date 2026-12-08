@@ -15,8 +15,8 @@ import (
 // Mode é um tipo de aula.
 type Mode struct {
 	ID          string `json:"id"`
-	Name        string `json:"nome"`
-	Description string `json:"descricao"`
+	Name        string `json:"name"`
+	Description string `json:"description"`
 	instruction string // vai no system prompt enquanto o modo estiver ativo
 	opening     string // pedido escondido para o professor começar a atividade
 	reminder    string // vai no lembrete de cada rodada
@@ -196,9 +196,9 @@ Reply ONLY with JSON: {"traducao": "short translation", "explicacao": "one short
 
 // Translation é o significado de uma palavra ou expressão.
 type Translation struct {
-	Text        string `json:"texto"`
-	Translation string `json:"traducao"`
-	Explanation string `json:"explicacao"`
+	Text        string `json:"text"`
+	Translation string `json:"translation"`
+	Explanation string `json:"explanation"`
 }
 
 // Translate traduz uma palavra ou expressão (com a frase como contexto). Guarda
@@ -293,8 +293,8 @@ func (t *Tutor) TranslateSpeech(ctx context.Context, text string) (string, error
 
 // Suggestion é uma resposta que o aluno poderia dar.
 type Suggestion struct {
-	English    string `json:"ingles"`
-	Portuguese string `json:"portugues"`
+	English    string `json:"english"`
+	Portuguese string `json:"portuguese"`
 }
 
 const promptSuggestions = `You help a Brazilian student answer their English teacher during a spoken conversation.

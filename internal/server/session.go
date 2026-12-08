@@ -31,10 +31,10 @@ import (
 //   {"type":"speak","text":"...","speed":1}    fala de novo um texto (frase que não entendeu)
 //   {"type":"mode","mode":"restaurante"}       muda o tipo de aula (zera a conversa)
 //   {"type":"suggest","text":"...","id":"x"}   sugestões de como responder a essa fala
-//   {"type":"settings","speed":1,"corrections":false,"filterAI":false,"prepare":false}
+//   {"type":"settings","speed":1,"corrections":false,"aiFilter":false,"prefetch":false}
 //                                              velocidade e chaves (ausente = não mexe)
 //
-// Com o preparo ligado (ready.prepare), depois de cada resposta escrita o
+// Com o preparo ligado (ready.prefetch), depois de cada resposta escrita o
 // servidor manda sozinho: preparing (turn), translation (turn, text|message),
 // suggestion (turn, index, uma sugestão assim que fica pronta) e suggestions
 // (turn, todas|message), com "ms" desde o começo do preparo. O pedido "suggest"
@@ -54,17 +54,17 @@ type inMsg struct {
 
 	// "settings": chaves da página (ausente = não mexe)
 	Corrections *bool `json:"corrections,omitempty"`
-	FilterAI    *bool `json:"filterAI,omitempty"`
-	Prepare     *bool `json:"prepare,omitempty"`
+	FilterAI    *bool `json:"aiFilter,omitempty"`
+	Prepare     *bool `json:"prefetch,omitempty"`
 	// "settings": how hard the teacher's English is ("" = follow the profile)
 	Level *string `json:"level,omitempty"`
 }
 
 // pageToggles são as chaves que a página mostra.
 type pageToggles struct {
-	Corrections bool `json:"correcoes"`
-	AIFilter    bool `json:"filtroIA"`
-	Prefetch    bool `json:"adiantar"`
+	Corrections bool `json:"corrections"`
+	AIFilter    bool `json:"aiFilter"`
+	Prefetch    bool `json:"prefetch"`
 }
 
 type outMsg struct {
@@ -91,7 +91,7 @@ type outMsg struct {
 	State       string             `json:"state,omitempty"`
 	Correction  *tutor.Correction  `json:"correction,omitempty"`
 	Message     string             `json:"message,omitempty"`
-	Prepare     bool               `json:"prepare,omitempty"`
+	Prepare     bool               `json:"prefetch,omitempty"`
 	Options     *pageToggles       `json:"options,omitempty"`
 	Ms          int64              `json:"ms,omitempty"`
 	Index       int                `json:"index,omitempty"`

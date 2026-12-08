@@ -374,7 +374,7 @@ export class LessonSession {
     this.interrupt();
     this.inDrill = false;
     this.mode = id;
-    this.add<NoteItem>({ kind: "divider", text: "Modo: " + (mode?.nome ?? id) });
+    this.add<NoteItem>({ kind: "divider", text: "Modo: " + (mode?.name ?? id) });
     this.send({ type: "mode", mode: id });
     this.changed();
   }
@@ -407,17 +407,17 @@ export class LessonSession {
   }
 
   private applyToggles(o: Toggles): void {
-    this.corrections = o.correcoes !== false;
-    this.aiFilter = o.filtroIA !== false;
-    this.prefetch = o.adiantar !== false && this.prefetchAvailable;
+    this.corrections = o.corrections !== false;
+    this.aiFilter = o.aiFilter !== false;
+    this.prefetch = o.prefetch !== false && this.prefetchAvailable;
   }
 
   private sendToggles(announce: boolean): void {
-    const o = { correcoes: this.corrections, filtroIA: this.aiFilter, adiantar: this.prefetch };
+    const o = { corrections: this.corrections, aiFilter: this.aiFilter, prefetch: this.prefetch };
     saveToggles(o);
-    this.send({ type: "settings", speed: this.speed, corrections: o.correcoes, filterAI: o.filtroIA, prepare: o.adiantar });
+    this.send({ type: "settings", speed: this.speed, ...o });
     if (!announce) return;
-    const on = [o.correcoes && "correções", o.filtroIA && "filtro por IA", o.adiantar && "adiantar"].filter(Boolean);
+    const on = [o.corrections && "correções", o.aiFilter && "filtro por IA", o.prefetch && "adiantar"].filter(Boolean);
     this.setStatus(
       on.length
         ? "Por fala: " + on.join(", ") + " (vale a partir da próxima fala)"
@@ -439,7 +439,7 @@ export class LessonSession {
       // If the server already prepared it (or is preparing), use that; otherwise ask now.
       const ahead = this.prefetches.get(item.turn);
       let text = ahead ? await ahead.translation.promise : null;
-      if (!text) text = (await api<{ traducao: string }>("POST", "/api/traduzir-fala", { texto: item.text.trim() })).traducao;
+      if (!text) text = (await api<{ translation: string }>("POST", "/api/translate-speech", { text: item.text.trim() })).translation;
       item.translation = { text, hidden: false };
     } catch (e) {
       this.setStatus("Tradução: " + errorMessage(e));
@@ -515,7 +515,7 @@ export class LessonSession {
         void this.loadModels();
         if (this.level) this.send({ type: "settings", speed: this.speed, level: this.level });
         this.ending = false;
-        this.prefetchAvailable = !!m.prepare;
+        this.prefetchAvailable = !!m.prefetch;
         const saved = savedToggles();
         if (saved) {
           this.applyToggles(saved);
@@ -655,14 +655,14 @@ export class LessonSession {
 
   private showTiming(turn: number, t: Timing): void {
     const parts: string[] = [];
-    if (t.ouvir) parts.push("ouvir " + seconds(t.ouvir));
-    if (t.pensar) parts.push("pensar " + seconds(t.pensar));
-    if (t.corrigir) parts.push("corrigir " + seconds(t.corrigir));
-    if (t.frase) parts.push("frase " + seconds(t.frase));
-    if (t.voz) parts.push("voz " + seconds(t.voz));
+    if (t.listen) parts.push("ouvir " + seconds(t.listen));
+    if (t.think) parts.push("pensar " + seconds(t.think));
+    if (t.correct) parts.push("corrigir " + seconds(t.correct));
+    if (t.sentence) parts.push("frase " + seconds(t.sentence));
+    if (t.voice) parts.push("voz " + seconds(t.voice));
     const heard = this.heardIn.get(turn);
     if (heard) parts.push("você ouviu em " + seconds(heard));
-    else if (t.ateAVoz) parts.push("até a voz " + seconds(t.ateAVoz));
+    else if (t.toVoice) parts.push("até a voz " + seconds(t.toVoice));
     const text = "⏱ " + parts.join(" · ");
     const bubble = this.bubbles.get(turn);
     if (bubble) bubble.timing = text;
@@ -673,7 +673,7 @@ export class LessonSession {
     const c = m.correction;
     if (!c) return;
     const mine = m.turn ? this.mine.get(m.turn) : undefined;
-    if (!c.erros?.length) {
+    if (!c.mistakes?.length) {
       if (mine) mine.noMistakes = true;
       return;
     }

@@ -93,9 +93,9 @@ export function DialoguePage() {
             <div className="elenco">
               <span className="tema">{s.topic}</span>
               {s.cast.map((p, i) => (
-                <span key={p.nome}>
+                <span key={p.name}>
                   {i > 0 && " · "}
-                  <span className={"pessoa " + (i % 2 ? "b" : "a")}>{p.nome}</span>{p.papel ? " " + p.papel : ""}
+                  <span className={"pessoa " + (i % 2 ? "b" : "a")}>{p.name}</span>{p.role ? " " + p.role : ""}
                 </span>
               ))}
             </div>
@@ -108,10 +108,10 @@ export function DialoguePage() {
                   <div
                     key={i}
                     ref={isPlaying ? playing : i === count - 1 ? last : undefined}
-                    className={`fala ${s.sideOf(item.line.quem)}${isPlaying ? " tocando" : ""}${item.revealed ? " revelada" : ""}`}
+                    className={`fala ${s.sideOf(item.line.who)}${isPlaying ? " tocando" : ""}${item.revealed ? " revelada" : ""}`}
                   >
-                    <div className="quem">{item.line.quem}</div>
-                    <div className="texto" onClick={() => s.reveal(i)}>{item.line.texto}</div>
+                    <div className="quem">{item.line.who}</div>
+                    <div className="texto" onClick={() => s.reveal(i)}>{item.line.text}</div>
                     {tr && !tr.hidden && <div className="traducao">{tr.text}</div>}
                     <div className="acoes">
                       <button type="button" onClick={() => s.playOne(i, 1)}>▶ Ouvir</button>

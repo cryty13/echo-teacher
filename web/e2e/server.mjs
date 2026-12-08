@@ -17,7 +17,7 @@ export const log = [];
 const srv = http.createServer((req, res) => {
   const u = new URL(req.url, "http://x");
   const json = (o, c = 200) => { res.writeHead(c, { "Content-Type": "application/json" }); res.end(JSON.stringify(o)); };
-  if (u.pathname === "/api/estudos") return json({ ativo: true, perfil: { nivel: "B1", objetivo: "viajar" }, materiais: [{ id: "a", nome: "Aula 1.pdf", resumo: "Past simple.", palavras: ["went", "saw"], trechos: 12, criado: "2026-12-07T10:00:00Z" }] });
+  if (u.pathname === "/api/studies") return json({ enabled: true, profile: { level: "B1", goal: "viajar" }, materials: [{ id: "a", name: "Aula 1.pdf", summary: "Past simple.", words: ["went", "saw"], chunks: 12, createdAt: "2026-12-07T10:00:00Z" }] });
   if (u.pathname === "/api/models") return json({ current: "llama3.1:8b", provider: "Ollama", remote: false, models: ["llama3.1:8b", "qwen2.5:7b"] });
   if (u.pathname === "/api/model") { log.push("model"); return json({ current: "qwen2.5:7b", provider: "Ollama", remote: false, models: ["llama3.1:8b", "qwen2.5:7b"] }); }
   if (u.pathname === "/api/memory/progress") return json({ lessons: 9, minutes: 132, turns: 80, mistakes: 21, streak: 3,
@@ -30,10 +30,10 @@ const srv = http.createServer((req, res) => {
   if (u.pathname === "/api/memory") return json({ enabled: true, facts: [{ id: 1, text: "The student works as a nurse.", at: "2026-12-07T10:00:00Z" }],
     lessons: [{ id: 1, startedAt: "2026-12-07T10:00:00Z", endedAt: "2026-12-07T10:12:00Z", mode: "conversa", turns: 8, summary: "Você contou da praia." }],
     mistakes: [{ wrong: "go", right: "went", at: "2026-12-07T10:00:00Z", count: 3 }] });
-  if (u.pathname === "/api/traduzir-fala") return json({ traducao: "Tradução de teste." });
-  if (u.pathname === "/api/traduzir") return json({ texto: "beach", traducao: "praia", explicacao: "lugar com areia" });
-  if (u.pathname === "/api/perfil") return json({});
-  let f = u.pathname === "/" || u.pathname === "/dialogo" ? "/index.html" : u.pathname;
+  if (u.pathname === "/api/translate-speech") return json({ translation: "Tradução de teste." });
+  if (u.pathname === "/api/translate") return json({ text: "beach", translation: "praia", explanation: "lugar com areia" });
+  if (u.pathname === "/api/profile") return json({});
+  let f = u.pathname === "/" || u.pathname === "/dialogue" ? "/index.html" : u.pathname;
   const p = path.join(ROOT, f);
   if (!fs.existsSync(p)) { res.writeHead(404); return res.end("nope"); }
   res.writeHead(200, { "Content-Type": types[path.extname(p)] || "application/octet-stream" });
@@ -41,14 +41,14 @@ const srv = http.createServer((req, res) => {
 });
 const lesson = new WebSocketServer({ noServer: true }), dlg = new WebSocketServer({ noServer: true });
 srv.on("upgrade", (req, sock, head) => {
-  const w = req.url.startsWith("/dialogo/ws") ? dlg : lesson;
+  const w = req.url.startsWith("/dialogue/ws") ? dlg : lesson;
   w.handleUpgrade(req, sock, head, (c) => w.emit("connection", c, req));
 });
 lesson.on("connection", (c) => {
   let turn = 0, pcm = 0;
   const s = (o) => c.send(JSON.stringify(o));
-  s({ type: "ready", memory: true, voice: "neural Kokoro (af_heart)", prepare: true, options: { correcoes: true, filtroIA: true, adiantar: true },
-      modes: [{ id: "conversa", nome: "Conversa livre" }, { id: "restaurante", nome: "No restaurante" }], mode: "conversa" });
+  s({ type: "ready", memory: true, voice: "neural Kokoro (af_heart)", prefetch: true, options: { corrections: true, aiFilter: true, prefetch: true },
+      modes: [{ id: "conversa", name: "Conversa livre" }, { id: "restaurante", name: "No restaurante" }], mode: "conversa" });
   const reply = (spoken) => {
     turn++; const t = turn;
     s({ type: "turn_start", turn: t });
@@ -56,14 +56,14 @@ lesson.on("connection", (c) => {
     s({ type: "status", turn: t, stage: "thinking" });
     s({ type: "sources", turn: t, sources: ["Aula 1.pdf"] });
     for (const d of ["Nice! ", "Did you swim? ", "Tell me more."]) s({ type: "delta", turn: t, text: d });
-    s({ type: "corrections", turn: t, correction: { corrigida: "Yesterday I went to the beach", erros: [{ errado: "go", certo: "went", explicacao: "passado" }] } });
+    s({ type: "corrections", turn: t, correction: { corrected: "Yesterday I went to the beach", mistakes: [{ wrong: "go", right: "went", explanation: "passado" }] } });
     s({ type: "audio", turn: t }); c.send(wav());
-    s({ type: "timing", turn: t, timing: { ouvir: 400, pensar: 900, frase: 300, voz: 500, ateAVoz: 2100 } });
+    s({ type: "timing", turn: t, timing: { listen: 400, think: 900, sentence: 300, voice: 500, toVoice: 2100 } });
     s({ type: "done", turn: t });
     s({ type: "preparing", turn: t });
     s({ type: "translation", turn: t, text: "Legal! Você nadou? Conte mais.", ms: 1200 });
-    s({ type: "suggestion", turn: t, index: 0, suggestions: [{ ingles: "Yes, I did.", portugues: "Sim." }], ms: 2000 });
-    s({ type: "suggestion", turn: t, index: 1, suggestions: [{ ingles: "Yes, I swam a lot.", portugues: "Sim, nadei muito." }] });
+    s({ type: "suggestion", turn: t, index: 0, suggestions: [{ english: "Yes, I did.", portuguese: "Sim." }], ms: 2000 });
+    s({ type: "suggestion", turn: t, index: 1, suggestions: [{ english: "Yes, I swam a lot.", portuguese: "Sim, nadei muito." }] });
     s({ type: "suggestions", turn: t, ms: 3000 });
   };
   c.on("message", (data, bin) => {
@@ -78,18 +78,18 @@ lesson.on("connection", (c) => {
     if (m.type === "listen_start") s({ type: "listening", on: true });
     if (m.type === "listen_stop") s({ type: "listening", on: false });
     if (m.type === "drill") { s({ type: "drill_sentence", text: "I would like a coffee.", attempt: 1, max: 3 }); s({ type: "done", inDrill: true }); }
-    if (m.type === "settings" && m.corrections !== undefined) s({ type: "settings", options: { correcoes: m.corrections, filtroIA: m.filterAI, adiantar: m.prepare } });
+    if (m.type === "settings" && m.corrections !== undefined) s({ type: "settings", options: { corrections: m.corrections, aiFilter: m.aiFilter, prefetch: m.prefetch } });
   });
 });
 dlg.on("connection", (c) => {
   const s = (o) => c.send(JSON.stringify(o));
-  s({ type: "ready", vozes: true, audio: true });
+  s({ type: "ready", voices: true, audio: true });
   c.on("message", (data) => {
     const m = JSON.parse(data.toString()); log.push("dlg:" + m.type);
     if (m.type !== "start") return;
-    s({ type: "cast", gen: m.gen, tema: m.tema, elenco: [{ nome: "Sarah", papel: "interviewer" }, { nome: "Lucas", papel: "candidate" }] });
-    [["Sarah", "Welcome, Lucas."], ["Lucas", "Thank you for having me."]].forEach(([quem, texto], i) => {
-      s({ type: "line", gen: m.gen, index: i, fala: { indice: i, quem, texto } });
+    s({ type: "cast", gen: m.gen, topic: m.topic, cast: [{ name: "Sarah", role: "interviewer" }, { name: "Lucas", role: "candidate" }] });
+    [["Sarah", "Welcome, Lucas."], ["Lucas", "Thank you for having me."]].forEach(([who, text], i) => {
+      s({ type: "line", gen: m.gen, index: i, line: { index: i, who, text } });
       s({ type: "audio", gen: m.gen, index: i }); c.send(wav());
     });
     s({ type: "done", gen: m.gen });

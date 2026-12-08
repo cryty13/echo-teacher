@@ -8,7 +8,7 @@ export async function api<T = Record<string, unknown>>(method: string, url: stri
   }
   const r = await fetch(url, init);
   const data = r.status === 204 ? {} : await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error((data as { erro?: string }).erro || r.statusText);
+  if (!r.ok) throw new Error((data as { error?: string }).error || r.statusText);
   return data as T;
 }
 

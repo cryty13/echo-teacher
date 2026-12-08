@@ -401,8 +401,8 @@ func TestSuggestionsDoNotInterruptTeacher(t *testing.T) {
 
 func TestTranslateWholeSpeech(t *testing.T) {
 	ts := newServer(t, 0)
-	resp, m := request(t, "POST", ts.URL+"/api/traduzir-fala", "application/json", strings.NewReader(`{"texto":"Where did you go?"}`), ts.URL)
-	if resp.StatusCode != 200 || m["traducao"] != "Onde você foi?" {
+	resp, m := request(t, "POST", ts.URL+"/api/translate-speech", "application/json", strings.NewReader(`{"text":"Where did you go?"}`), ts.URL)
+	if resp.StatusCode != 200 || m["translation"] != "Onde você foi?" {
 		t.Fatalf("%s %v", resp.Status, m)
 	}
 }
@@ -463,7 +463,7 @@ func TestDialogueByTopic(t *testing.T) {
 	ts := httptest.NewServer(srv.Handler())
 	t.Cleanup(ts.Close)
 
-	resp, err := http.Get(ts.URL + "/dialogo")
+	resp, err := http.Get(ts.URL + "/dialogue")
 	if err != nil || resp.StatusCode != 200 {
 		t.Fatalf("página do diálogo: %v %v", resp.Status, err)
 	}
@@ -473,12 +473,12 @@ func TestDialogueByTopic(t *testing.T) {
 		t.Fatal("a página do diálogo não veio")
 	}
 
-	c := connectTo(t, ts, "/dialogo/ws")
+	c := connectTo(t, ts, "/dialogue/ws")
 	ready := string(c.readMsg().data)
 	if !strings.Contains(ready, `"ready"`) || !strings.Contains(ready, `"audio":true`) {
 		t.Fatalf("ready: %s", ready)
 	}
-	c.json(map[string]any{"type": "start", "gen": 7, "tema": "entrevista de TI", "linhas": 2})
+	c.json(map[string]any{"type": "start", "gen": 7, "topic": "entrevista de TI", "lines": 2})
 	var cast, lines, audios int
 	for lines < 2 || audios < 2 {
 		r := c.readMsg()
@@ -503,11 +503,11 @@ func TestDialogueByTopic(t *testing.T) {
 	if cast != 1 {
 		t.Fatal("faltou o elenco")
 	}
-	c.json(map[string]any{"type": "continue", "gen": 8, "linhas": 2})
+	c.json(map[string]any{"type": "continue", "gen": 8, "lines": 2})
 	for {
 		r := c.readMsg()
 		if r.op == 1 && strings.Contains(string(r.data), `"Why Go?"`) {
-			if !strings.Contains(string(r.data), `"indice":2`) || !strings.Contains(string(r.data), `"voz":"af_heart"`) {
+			if !strings.Contains(string(r.data), `"index":2`) || !strings.Contains(string(r.data), `"voice":"af_heart"`) {
 				t.Fatalf("continuação: %s", r.data)
 			}
 			break
@@ -528,7 +528,7 @@ func TestTogglesFromPage(t *testing.T) {
 	}
 	c.readUntil("done") // saudação
 
-	c.json(map[string]any{"type": "settings", "speed": 1, "corrections": false, "filterAI": false, "prepare": false})
+	c.json(map[string]any{"type": "settings", "speed": 1, "corrections": false, "aiFilter": false, "prefetch": false})
 	r := c.readUntil("settings")
 	if o := r[len(r)-1].msg.Options; o == nil || o.Corrections || o.AIFilter || o.Prefetch {
 		t.Fatalf("as chaves deveriam ter desligado: %+v", o)

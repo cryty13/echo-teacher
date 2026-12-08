@@ -83,11 +83,11 @@ export function LessonPage() {
       <header>
         <h1><span className="marca" aria-hidden="true"><i /><i /><i /><i /><i /></span>Professor de inglês</h1>
         <select id="modo" title="Tipo de aula" aria-label="Tipo de aula" value={s.mode} onChange={(e) => s.setMode(e.target.value)}>
-          {s.modes.map((m) => <option key={m.id} value={m.id}>{m.nome}</option>)}
+          {s.modes.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
         </select>
         <span className="espaco" />
         <span className="quebra" aria-hidden="true" />
-        <a className="topo-link" href="/dialogo" title="Escolha um tema e ouça duas pessoas conversando">🎧 Diálogos</a>
+        <a className="topo-link" href="/dialogue" title="Escolha um tema e ouça duas pessoas conversando">🎧 Diálogos</a>
         {s.dueReviews > 0 && (
           <button className="sec revisar" type="button" title="Erros e palavras das aulas passadas que estão na hora de rever" onClick={() => setReviewOpen("due")}>
             🔁 Revisar ({s.dueReviews})
