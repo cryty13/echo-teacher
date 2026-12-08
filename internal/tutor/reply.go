@@ -109,9 +109,9 @@ func (s *Session) reminder(mode string) string {
 	r := "Reminder: answer in English only, in at most 3 short sentences, with no emojis or lists, and end with one simple question."
 	switch {
 	case s.correctsNothing():
-		r += " Never correct the student's English."
+		r += " Never correct the student's English or comment on their wording; react to the topic."
 	case s.t.opts.Corrections:
-		r += " Do not correct the student; corrections are handled elsewhere."
+		r += " Do not correct the student or comment on their wording (no \"I think you mean\", no \"the word you want is\"); corrections are handled elsewhere. React to the topic and keep the conversation going."
 	}
 	if m, ok := modes[mode]; ok && m.reminder != "" {
 		r += " " + m.reminder

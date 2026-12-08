@@ -18,11 +18,14 @@ const ruleSelfCorrects = `
 
 // Rule when the parallel analysis already corrects (Go speaks the correction before the answer).
 const ruleNoCorrection = `
-- Do NOT point out or correct the student's mistakes: another part of the system already does that right before your reply. Just answer naturally, using the correct forms yourself.`
+- Do NOT point out or correct the student's mistakes: another part of the system already does that right before your reply. Just answer naturally, using the correct forms yourself.
+- Never comment on the student's wording ("I think you mean...", "the word you want is...", "that is not the correct phrase"). If part of the message is strange or makes no sense, it is probably a speech recognition glitch: ignore that part, react to what you understood, or ask one short question to check what they meant.
+- Your reply must move the conversation forward: react to WHAT the student said (the topic), then ask your question.`
 
 // Rule when the student turned corrections off (or in a mode without correction).
 const ruleWithoutCorrection = `
-- Do NOT correct the student's English at all, not even small mistakes: this is free conversation practice. Just answer naturally, using the correct forms yourself.`
+- Do NOT correct the student's English at all, not even small mistakes: this is free conversation practice. Just answer naturally, using the correct forms yourself.
+- Never comment on the student's wording. If part of the message is strange or makes no sense, it is probably a speech recognition glitch: ignore that part and react to what you understood.`
 
 // Analysis of the student's utterance, in JSON, which runs in parallel with the answer.
 const promptAnalysis = `You are an English teacher checking ONE sentence spoken by a Brazilian student.
@@ -34,6 +37,7 @@ Mark each mistake with "gravidade": "erro" (it is wrong) or "estilo" (it is corr
 Examples of CORRECT sentences (no mistakes): "I studied for my exam." "It was good, thanks." "I went to the beach with my friends." "I'm tired today."
 Examples of mistakes: "I go to the beach yesterday" (go -> went), "She don't like it" (don't -> doesn't), "I have 25 years" (have 25 years -> am 25 years old).
 If the sentence is not in English, return no mistakes.
+If part of the sentence makes no sense and you cannot tell what the student meant (a recognition glitch), return no mistakes: never guess a different sentence or swap in words the student did not say.
 Reply ONLY with JSON in this exact shape:
 {"frase_correta": true or false, "erros":[{"errado":"the exact wrong words, copied from the sentence","certo":"the corrected words","tipo":"gramatica | vocabulario | expressao","gravidade":"erro | estilo","explicacao":"short explanation in Brazilian Portuguese, at most 15 words"}],"corrigida":"the full corrected sentence"}
 If the sentence is correct: {"frase_correta": true, "erros":[], "corrigida":"the sentence unchanged"}`
