@@ -52,7 +52,7 @@ func (s *Server) routesStudies(mux *http.ServeMux) {
 		r.Body = http.MaxBytesReader(w, r.Body, maxMaterial+1<<20)
 		f, h, err := r.FormFile("file")
 		if err != nil {
-			writeError(w, http.StatusBadRequest, "envie o arquivo no campo 'arquivo' (até 70 MB)")
+			writeError(w, http.StatusBadRequest, "envie o arquivo no campo 'file' (até 70 MB)")
 			return
 		}
 		defer f.Close()

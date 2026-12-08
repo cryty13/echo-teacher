@@ -6,6 +6,9 @@ Um professor de inglês por voz que roda **inteiro no seu computador**. Você
 fala, ele ouve, responde em voz alta e corrige sua gramática e sua pronúncia.
 Sem nuvem, sem conta, e o seu áudio não sai da máquina.
 
+> Versão inicial (0.1). Funciona no Mac do autor e tem testes automáticos, mas
+> modelos locais erram: espere arestas e, por favor, relate o que encontrar.
+
 Feito para quem fala português e está aprendendo inglês: as explicações, as
 traduções e a interface são em português.
 
@@ -21,7 +24,15 @@ traduções e a interface são em português.
 - **Sabe o que você estudou.** Envie seus PDFs e anotações; ele busca os
   trechos certos durante a aula (RAG).
 - **Ajuda quando você trava:** tradução de uma palavra ou da resposta inteira,
-  e três sugestões de como responder.
+  sugestões de como responder e "escreva em português, receba em inglês".
+- **Lembra de você.** Erros, vocabulário, um resumo de cada aula e o que você
+  contou sobre você vão para a aula seguinte, tudo guardado no seu computador.
+- **Revisão espaçada e progresso.** Seus erros e palavras novas voltam para
+  revisão depois de 1, 3, 7... dias, e uma tela mostra como você está indo.
+- **Níveis e modelos.** Iniciante, intermediário ou avançado; qualquer modelo
+  que você tenha no Ollama, ou uma API compatível com a OpenAI.
+- **Ouça a sua voz.** Cada fala guarda a sua gravação, para comparar com o
+  professor.
 - **Treino de escuta:** diálogos gerados com duas vozes.
 
 ## Como é feito
@@ -32,7 +43,7 @@ de linguagem roda no Ollama.
 | Parte | O quê |
 |---|---|
 | Fala para texto | Whisper pelo [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx), Silero VAD |
-| Modelo de linguagem | Llama 3.1 8B no [Ollama](https://ollama.com) |
+| Modelo de linguagem | Llama 3.1 8B no [Ollama](https://ollama.com) por padrão; qualquer modelo do Ollama ou uma API compatível com a OpenAI |
 | Texto para fala | Kokoro (neural), com a voz `say` do macOS de reserva |
 | Conhecimento (RAG) | embeddings `nomic-embed-text` no Postgres + pgvector, ou um arquivo JSON |
 | Interface | página web por WebSocket, ou o terminal |
@@ -41,7 +52,8 @@ de linguagem roda no Ollama.
 
 Requisitos: macOS com Apple Silicon (16 GB de RAM recomendados),
 [Homebrew](https://brew.sh), [Ollama](https://ollama.com/download) aberto e
-Docker para o banco. Também roda no Linux; veja [Como rodar](docs/getting-started.md).
+Docker para o banco. No Linux ele compila e passa nos testes do CI, mas ainda
+não foi usado de verdade por lá; veja [Como rodar](docs/getting-started.md).
 
 ```sh
 git clone https://github.com/cryty13/echo-teacher.git
@@ -56,7 +68,13 @@ ouvido para o professor não ouvir a própria voz.
 
 Sem Docker? O `make run-nodb` usa um arquivo JSON no lugar do Postgres.
 
+Por padrão tudo fica no seu computador. Se você apontar para uma API compatível
+com a OpenAI (`-api-url`), o texto da conversa vai para esse servidor; o áudio
+nunca vai.
+
 ## Documentação
+
+Os guias estão em inglês.
 
 | Guia | |
 |---|---|
