@@ -408,6 +408,18 @@ func TestTranslateWholeSpeech(t *testing.T) {
 	}
 }
 
+func TestHowToSay(t *testing.T) {
+	ts := newServer(t, 0)
+	resp, m := request(t, "POST", ts.URL+"/api/how-to-say", "application/json", strings.NewReader(`{"text":"eu nadei no mar","context":"What did you do?"}`), ts.URL)
+	if resp.StatusCode != 200 || m["english"] != "I thought so." {
+		t.Fatalf("%s %v", resp.Status, m)
+	}
+	resp, _ = request(t, "POST", ts.URL+"/api/how-to-say", "application/json", strings.NewReader(`{"text":"  "}`), ts.URL)
+	if resp.StatusCode != http.StatusUnprocessableEntity {
+		t.Fatalf("empty text: %s", resp.Status)
+	}
+}
+
 func TestPrefetchesTranslationAndSuggestions(t *testing.T) {
 	tu := tutor.New(fakeLLM{}, fakeSTT{}, tutor.Options{Threshold: .5})
 	srv := New(tu, fakeVoice{}, 10*time.Second, slog.New(slog.NewTextHandler(io.Discard, nil))).WithPrefetch(true)

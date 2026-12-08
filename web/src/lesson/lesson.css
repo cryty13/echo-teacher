@@ -61,6 +61,12 @@
     .suggestions .pt { color: var(--muted); font-size: 12.5px; }
     .suggestions .actions { margin-top: 2px; }
     .suggestions .actions button:hover { background: var(--card); }
+    .how-to-say { border-top: 1px solid color-mix(in srgb, var(--brand) 18%, transparent); margin-top: 6px; padding-top: 8px; display: flex; flex-direction: column; gap: 4px; }
+    .how-to-say label { font-size: 12.5px; color: var(--muted); }
+    .how-to-say-row { display: flex; gap: 6px; flex-wrap: wrap; }
+    .how-to-say input { flex: 1; min-width: 180px; background: var(--card); color: var(--ink); border: 1px solid var(--line); border-radius: 999px; padding: 6px 12px; font-size: 14px; }
+    .how-to-say button { background: var(--brand); color: var(--brand-ink); border: 0; border-radius: 999px; padding: 6px 14px; font-size: 13px; font-weight: 600; cursor: pointer; }
+    .how-to-say button:disabled { opacity: .55; cursor: default; }
 
     /* treino de pronúncia */
     .card { background: var(--card); border-radius: var(--radius); padding: 18px 20px; align-self: stretch; box-shadow: var(--shadow); }

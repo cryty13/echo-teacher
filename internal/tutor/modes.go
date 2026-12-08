@@ -307,6 +307,58 @@ func (t *Tutor) TranslateSpeech(ctx context.Context, text string) (string, error
 	return out, nil
 }
 
+const promptHowToSay = `A Brazilian student of English is in a spoken conversation with their teacher and does not know how to say something. They wrote it in Portuguese.
+%s
+Write how the student would say it in natural spoken English, in the first person, as one answer they can say out loud to the teacher. Keep their meaning exactly: do not add or remove ideas. Use words that fit their level. At most 30 words.
+Reply ONLY with the English sentence: no notes, no translation back, no quotes around it.`
+
+// HowToSay turns what the student wants to say, written in Portuguese, into
+// English they can say out loud. teacherLine is the line being answered ("" if none).
+func (t *Tutor) HowToSay(ctx context.Context, portuguese, teacherLine string) (string, error) {
+	portuguese = strings.TrimSpace(portuguese)
+	if portuguese == "" {
+		return "", errors.New("escreva o que você quer dizer")
+	}
+	if r := []rune(portuguese); len(r) > 400 {
+		portuguese = string(r[:400])
+	}
+	level := "The student is at an intermediate level."
+	if k := t.opts.Knowledge; k != nil {
+		if c := k.Context(); c != "" {
+			level = c
+		}
+	}
+	user := "What the student wants to say (in Portuguese): " + portuguese
+	if teacherLine = strings.TrimSpace(teacherLine); teacherLine != "" {
+		user = "The teacher said: " + teacherLine + "\n\n" + user
+	}
+	msgs := []llm.Message{
+		{Role: "system", Content: fmt.Sprintf(promptHowToSay, level)},
+		{Role: "user", Content: user},
+	}
+	for attempt := 1; attempt <= 2; attempt++ {
+		var resp string
+		var err error
+		if l, ok := t.analyzer().(freeStreamer); ok {
+			resp, err = l.StreamFree(ctx, msgs, 0.3, 120, func(string) {})
+		} else {
+			resp, err = t.analyzer().Chat(ctx, msgs, 0.3)
+		}
+		if err != nil {
+			if attempt == 2 || ctx.Err() != nil {
+				return "", err
+			}
+			continue
+		}
+		// One line only, without labels or quotes; never Portuguese back.
+		english := cleanSuggestion(strings.SplitN(strings.TrimSpace(resp), "\n", 2)[0])
+		if english != "" && hasLetter(english) && !looksPortuguese(english) {
+			return english, nil
+		}
+	}
+	return "", errors.New("não consegui montar a frase agora")
+}
+
 // translatePlain asks for the translation as plain text ("" if it fails).
 func (t *Tutor) translatePlain(ctx context.Context, text string) string {
 	msgs := []llm.Message{

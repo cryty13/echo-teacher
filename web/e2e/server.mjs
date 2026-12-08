@@ -30,6 +30,7 @@ const srv = http.createServer((req, res) => {
   if (u.pathname === "/api/memory") return json({ enabled: true, facts: [{ id: 1, text: "The student works as a nurse.", at: "2026-12-07T10:00:00Z" }],
     lessons: [{ id: 1, startedAt: "2026-12-07T10:00:00Z", endedAt: "2026-12-07T10:12:00Z", mode: "conversa", turns: 8, summary: "Você contou da praia." }],
     mistakes: [{ wrong: "go", right: "went", at: "2026-12-07T10:00:00Z", count: 3 }] });
+  if (u.pathname === "/api/how-to-say") return json({ english: "I was at the beach and I swam." });
   if (u.pathname === "/api/translate-speech") return json({ translation: "Tradução de teste." });
   if (u.pathname === "/api/translate") return json({ text: "beach", translation: "praia", explanation: "lugar com areia" });
   if (u.pathname === "/api/profile") return json({});

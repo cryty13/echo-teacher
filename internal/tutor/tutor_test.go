@@ -679,6 +679,22 @@ func TestReplyIsAskedAgainWhenTheModelFails(t *testing.T) {
 	}
 }
 
+func TestHowToSay(t *testing.T) {
+	// The first answer comes back in Portuguese: it is asked again.
+	l := &fakeLLM{chat: []string{"Eu nadei no mar.", `EN: "I swam in the sea."` + "\n(explicação)"}}
+	tu := New(l, fakeSTT{}, Options{})
+	got, err := tu.HowToSay(context.Background(), "eu nadei no mar", "What did you do at the beach?")
+	if err != nil || got != "I swam in the sea." {
+		t.Fatalf("%q %v", got, err)
+	}
+	if !strings.Contains(l.lastMsgs[1].Content, "The teacher said: What did you do at the beach?") || !strings.Contains(l.lastMsgs[1].Content, "eu nadei no mar") {
+		t.Fatalf("pedido sem o contexto: %q", l.lastMsgs[1].Content)
+	}
+	if _, err := tu.HowToSay(context.Background(), "  ", ""); err == nil {
+		t.Fatal("texto vazio deveria dar erro")
+	}
+}
+
 func TestLooksPortuguese(t *testing.T) {
 	for _, in := range []string{
 		`Eu gosto de dizer "My favorite food is pizza" porque estudei em minha última aula de inglês.`,

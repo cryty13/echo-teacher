@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useState, type FormEvent, type ReactNode } from "react";
 import type { Correction, DrillResult, LessonReport } from "../protocol";
 import type { Item, LessonSession, MeItem, SuggestionCard, TeacherItem } from "./session";
 
@@ -86,12 +86,12 @@ function Teacher({ item, session }: { item: TeacherItem; session: LessonSession 
         )}
         {item.prefetch && <div className="timings">{item.prefetch}</div>}
       </div>
-      {item.card && !item.card.hidden && <Suggestions card={item.card} session={session} />}
+      {item.card && !item.card.hidden && <Suggestions card={item.card} item={item} session={session} />}
     </>
   );
 }
 
-function Suggestions({ card, session }: { card: SuggestionCard; session: LessonSession }) {
+function Suggestions({ card, item, session }: { card: SuggestionCard; item: TeacherItem; session: LessonSession }) {
   return (
     <div className="suggestions">
       <div className="label">💡 Como responder</div>
@@ -107,7 +107,41 @@ function Suggestions({ card, session }: { card: SuggestionCard; session: LessonS
         </div>
       ))}
       {card.waiting && <div className="hint">{card.waiting}</div>}
+      {(card.own ?? []).map((own, i) => (
+        <div className="option own" key={"own" + i}>
+          <div className="en">{own.english}</div>
+          <div className="pt">Sua frase · {own.portuguese}</div>
+          <div className="actions">
+            <button type="button" onClick={() => session.sayAgain(own.english, 1)}>▶ Ouvir</button>
+            <button type="button" onClick={() => session.sayAgain(own.english, 0.7)}>🐢 Devagar</button>
+            <button type="button" onClick={() => session.useSuggestion(own.english)}>✍️ Usar</button>
+          </div>
+        </div>
+      ))}
+      <HowToSay card={card} item={item} session={session} />
     </div>
+  );
+}
+
+/** The student writes what they want to say in Portuguese and gets it in English. */
+function HowToSay({ card, item, session }: { card: SuggestionCard; item: TeacherItem; session: LessonSession }) {
+  const [text, setText] = useState("");
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (await session.howToSay(card, item, text)) setText("");
+  };
+  return (
+    <form className="how-to-say" onSubmit={(e) => void submit(e)}>
+      <label htmlFor={"say" + item.key}>Quer dizer outra coisa? Escreva em português:</label>
+      <div className="how-to-say-row">
+        <input
+          id={"say" + item.key} value={text} onChange={(e) => setText(e.target.value)} maxLength={400}
+          placeholder="ex.: eu estava na praia e nadei" autoComplete="off" disabled={card.asking}
+        />
+        <button type="submit" disabled={card.asking || !text.trim()}>{card.asking ? "pensando…" : "Como digo em inglês?"}</button>
+      </div>
+      {card.askError && <div className="hint">{card.askError}</div>}
+    </form>
   );
 }
 

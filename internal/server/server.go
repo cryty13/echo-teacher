@@ -100,6 +100,7 @@ func (s *Server) Handler() http.Handler {
 	s.routesStudies(mux)
 	s.routeTranslation(mux)
 	s.routeTranslateSpeech(mux)
+	s.routeHowToSay(mux)
 	s.routesDialogue(mux, page)
 	s.routesMemory(mux)
 	s.routesModels(mux)

@@ -172,6 +172,33 @@ func (s *Server) routeTranslateSpeech(mux *http.ServeMux) {
 	})
 }
 
+// routeHowToSay turns what the student wants to say, written in Portuguese,
+// into English to listen to and say.
+//
+//	POST /api/how-to-say  {"text":"eu nadei no mar","context":"What did you do at the beach?"}  →  {"english":"I swam in the sea."}
+func (s *Server) routeHowToSay(mux *http.ServeMux) {
+	mux.HandleFunc("POST /api/how-to-say", func(w http.ResponseWriter, r *http.Request) {
+		if !sameOrigin(r) {
+			writeError(w, http.StatusForbidden, "origem não permitida")
+			return
+		}
+		var p struct {
+			Text    string `json:"text"`
+			Context string `json:"context"`
+		}
+		if err := json.NewDecoder(io.LimitReader(r.Body, 16<<10)).Decode(&p); err != nil {
+			writeError(w, http.StatusBadRequest, "pedido inválido")
+			return
+		}
+		english, err := s.tutor.HowToSay(r.Context(), p.Text, p.Context)
+		if err != nil {
+			writeError(w, http.StatusUnprocessableEntity, err.Error())
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]string{"english": english})
+	})
+}
+
 // sameOriginOnly only lets its own page change data (another site open
 // in the browser cannot touch your studies), and only when RAG is on.
 func (s *Server) sameOriginOnly(h http.HandlerFunc) http.HandlerFunc {

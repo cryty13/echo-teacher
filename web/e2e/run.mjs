@@ -39,6 +39,10 @@ check((await txt(".msg.prof .translation")) === "Legal! Você nadou? Conte mais.
 await clickText("💡 Como responder?");
 await page.waitForSelector(".suggestions .option");
 check((await page.$$eval(".suggestions .option", (e) => e.length)) === 2, "2 sugestões adiantadas");
+await page.type(".how-to-say input", "eu estava na praia e nadei");
+await page.keyboard.press("Enter");
+await page.waitForSelector(".suggestions .option.own");
+check((await txt(".suggestions .option.own .en")) === "I was at the beach and I swam." && (await page.$eval(".how-to-say input", (e) => e.value)) === "", "como digo em inglês");
 await clickText("✍️ Usar");
 check((await page.$eval("#form input", (e) => e.value)) === "Yes, I did.", "Usar preenche a caixa");
 

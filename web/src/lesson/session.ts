@@ -11,6 +11,11 @@ export interface SuggestionCard {
   /** Text shown while more ideas may arrive, or the final message when none came. */
   waiting: string | null;
   hidden: boolean;
+  /** Sentences the student wrote in Portuguese and got back in English. */
+  own?: { portuguese: string; english: string }[];
+  /** True while one of those is being worked out; a message when it failed. */
+  asking?: boolean;
+  askError?: string;
 }
 
 export interface MeItem {
@@ -481,6 +486,26 @@ export class LessonSession {
     }
     this.askSuggestions(card, item);
     this.changed();
+  }
+
+  /** "How do I say this?": the student writes in Portuguese and gets English to say. */
+  async howToSay(card: SuggestionCard, item: TeacherItem, portuguese: string): Promise<boolean> {
+    const text = portuguese.trim();
+    if (!text || card.asking) return false;
+    card.asking = true;
+    card.askError = undefined;
+    this.changed();
+    try {
+      const r = await api<{ english: string }>("POST", "/api/how-to-say", { text, context: item.text.trim() });
+      (card.own ??= []).push({ portuguese: text, english: r.english });
+      return true;
+    } catch (e) {
+      card.askError = errorMessage(e);
+      return false;
+    } finally {
+      card.asking = false;
+      this.changed();
+    }
   }
 
   private askSuggestions(card: SuggestionCard, item: TeacherItem): void {
