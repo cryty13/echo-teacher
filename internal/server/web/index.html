@@ -159,6 +159,12 @@
   #soltar { border: 1.5px dashed var(--line); border-radius: 16px; padding: 22px; text-align: center; font-size: 13.5px; color: var(--muted); cursor: pointer; }
   #soltar.sobre { border-color: var(--brand); color: var(--brand); background: var(--brand-soft); }
   .ok { color: var(--ok); font-size: 13px; }
+  .envio { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; background: var(--brand-soft); border-radius: 14px; padding: 10px 13px; margin: 8px 0; font-size: 13px; }
+  .envio b { font-size: 13.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .envio .etapa { grid-column: 1; color: var(--muted); }
+  .envio .seg { grid-column: 2; grid-row: 1; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .envio.feito { background: var(--ok-bg); } .envio.feito .etapa { color: var(--ok); }
+  .envio.falhou { background: var(--warn-bg); } .envio.falhou .etapa { color: var(--bad); }
 
   /* tradução de uma palavra selecionada */
   #traduzirBtn, #traducao { position: fixed; z-index: 6; background: var(--card); border: none; border-radius: 12px; box-shadow: 0 8px 28px rgba(28,36,48,.2); font-size: 13px; }
@@ -1048,19 +1054,50 @@ $("perfil").onsubmit = async (e) => {
   } catch (err) { $("perfilOk").textContent = "✗ " + err.message; }
 };
 
+// Envia cada arquivo e mostra as etapas ao vivo (o servidor manda uma linha
+// JSON por etapa: ler, dividir, vetores 16 de 42..., resumir, guardar).
+const enviando = new Set();
 async function enviarArquivos(arquivos) {
   for (const f of arquivos) {
+    if (enviando.has(f.name)) continue; // já está sendo lido
+    enviando.add(f.name);
     const linha = document.createElement("div");
-    linha.className = "hint";
-    linha.textContent = `Lendo ${f.name}… a IA está resumindo e indexando (pode levar um minuto).`;
+    linha.className = "envio";
+    linha.innerHTML = `<b></b><span class="etapa">enviando…</span><span class="seg"></span>`;
+    linha.querySelector("b").textContent = f.name;
     $("envios").appendChild(linha);
+    const inicio = Date.now();
+    const relogio = setInterval(() => { linha.querySelector(".seg").textContent = Math.round((Date.now() - inicio) / 1000) + " s"; }, 1000);
+    const etapa = (t) => { linha.querySelector(".etapa").textContent = t; };
     const fd = new FormData();
     fd.append("arquivo", f);
     try {
-      await api("POST", "/api/materiais", fd);
-      linha.className = "ok"; linha.textContent = `✓ ${f.name}`;
+      const r = await fetch("/api/materiais", { method: "POST", body: fd, headers: { Accept: "application/x-ndjson" } });
+      if (!r.ok) { const d = await r.json().catch(() => ({})); throw new Error(d.erro || r.statusText); }
+      const leitor = r.body.getReader(), dec = new TextDecoder();
+      let resto = "", fim = null;
+      for (;;) {
+        const { value, done } = await leitor.read();
+        if (done) break;
+        resto += dec.decode(value, { stream: true });
+        let n;
+        while ((n = resto.indexOf("\n")) >= 0) {
+          const msg = JSON.parse(resto.slice(0, n)); resto = resto.slice(n + 1);
+          if (msg.etapa) etapa(msg.etapa);
+          if (msg.erro) throw new Error(msg.erro);
+          if (msg.pronto) fim = msg.pronto;
+        }
+      }
+      if (!fim) throw new Error("a conexão caiu antes de terminar");
+      linha.classList.add("feito");
+      etapa(`pronto: ${fim.trechos} trechos${fim.palavras && fim.palavras.length ? " · " + fim.palavras.slice(0, 6).join(", ") : ""}`);
     } catch (e) {
-      linha.className = "error"; linha.textContent = `✗ ${f.name}: ${e.message}`;
+      linha.classList.add("falhou");
+      etapa(e.message);
+    } finally {
+      clearInterval(relogio);
+      linha.querySelector(".seg").textContent = Math.round((Date.now() - inicio) / 1000) + " s";
+      enviando.delete(f.name);
     }
     carregarEstudos();
   }

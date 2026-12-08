@@ -203,6 +203,21 @@ func (b *Base) Materiais() []Material {
 // Adicionar lê um material, gera os trechos com embeddings e o resumo, e grava
 // o arquivo na pasta de materiais. Se o mesmo arquivo já existir, não repete.
 func (b *Base) Adicionar(ctx context.Context, nome string, dados []byte) (Material, error) {
+	return b.AdicionarCom(ctx, nome, dados, nil)
+}
+
+// Progresso conta em que etapa a leitura de um material está (para a página
+// e o terminal mostrarem que está andando).
+type Progresso func(etapa string)
+
+// AdicionarCom é o Adicionar avisando cada etapa: ler o texto, dividir,
+// gerar os vetores (com a contagem), resumir e guardar.
+func (b *Base) AdicionarCom(ctx context.Context, nome string, dados []byte, prog Progresso) (Material, error) {
+	avisar := func(format string, args ...any) {
+		if prog != nil {
+			prog(fmt.Sprintf(format, args...))
+		}
+	}
 	nome = filepath.Base(strings.TrimSpace(nome))
 	if nome == "" || nome == "." || nome == string(filepath.Separator) {
 		return Material{}, errors.New("nome de arquivo inválido")
@@ -210,20 +225,34 @@ func (b *Base) Adicionar(ctx context.Context, nome string, dados []byte) (Materi
 	soma := sha256.Sum256(dados)
 	hash := hex.EncodeToString(soma[:])
 	if m, ok := b.porHash(hash); ok {
+		avisar("este arquivo já estava nos seus estudos")
 		return m, nil
 	}
 
+	avisar("lendo o texto do arquivo")
 	texto, err := ExtrairTexto(nome, dados)
 	if err != nil {
 		return Material{}, err
 	}
 	pedacos := Dividir(texto, TamanhoTrecho, Sobreposicao)
+	if len(pedacos) == 0 {
+		return Material{}, errors.New("não achei texto no arquivo (PDF escaneado, só com imagens? exporte como texto)")
+	}
+	avisar("texto lido: %d trechos para indexar", len(pedacos))
 
-	vetores, err := b.vetores(ctx, pedacos, "search_document: ")
+	vetores, err := b.vetoresCom(ctx, pedacos, "search_document: ", func(feitos, total int) {
+		avisar("gerando os vetores da busca: %d de %d trechos", feitos, total)
+	})
 	if err != nil {
 		return Material{}, err
 	}
+	avisar("a IA está resumindo o que o material ensina")
 	resumo, palavras := b.resumir(ctx, nome, texto)
+	if m, ok := b.porHash(hash); ok { // enviado duas vezes ao mesmo tempo: fica o primeiro
+		avisar("este arquivo já estava nos seus estudos")
+		return m, nil
+	}
+	avisar("guardando")
 
 	arquivo, err := b.gravarArquivo(nome, hash, dados)
 	if err != nil {
@@ -449,6 +478,10 @@ func (b *Base) Vocabulario(n int) []string {
 }
 
 func (b *Base) vetores(ctx context.Context, textos []string, prefixo string) ([][]float32, error) {
+	return b.vetoresCom(ctx, textos, prefixo, nil)
+}
+
+func (b *Base) vetoresCom(ctx context.Context, textos []string, prefixo string, feitos func(feitos, total int)) ([][]float32, error) {
 	if !strings.Contains(b.emb.Model(), "nomic") {
 		prefixo = "" // só os modelos nomic usam prefixo
 	}
@@ -465,6 +498,9 @@ func (b *Base) vetores(ctx context.Context, textos []string, prefixo string) ([]
 		}
 		for _, v := range vs {
 			out = append(out, normalizar(v))
+		}
+		if feitos != nil {
+			feitos(len(out), len(textos))
 		}
 	}
 	return out, nil
