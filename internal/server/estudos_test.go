@@ -43,12 +43,12 @@ func (resumoSimples) ChatJSON(context.Context, []llm.Message) (string, error) {
 func servidorComEstudos(t *testing.T) (*httptest.Server, *knowledge.Base) {
 	t.Helper()
 	dir := t.TempDir()
-	base, err := knowledge.Abrir(filepath.Join(dir, "dados"), filepath.Join(dir, "materiais"), embSimples{}, resumoSimples{})
+	base, err := knowledge.Open(filepath.Join(dir, "dados"), filepath.Join(dir, "materiais"), embSimples{}, resumoSimples{})
 	if err != nil {
 		t.Fatal(err)
 	}
 	tu := tutor.New(fakeLLM{}, fakeSTT{}, tutor.Options{Knowledge: base})
-	srv := New(tu, fakeVoz{}, 10*time.Second, slog.New(slog.NewTextHandler(io.Discard, nil))).ComEstudos(base, "")
+	srv := New(tu, fakeVoz{}, 10*time.Second, slog.New(slog.NewTextHandler(io.Discard, nil))).WithStudies(base, "")
 	ts := httptest.NewServer(srv.Handler())
 	t.Cleanup(ts.Close)
 	return ts, base
@@ -88,8 +88,8 @@ func TestEstudosPerfilEMateriais(t *testing.T) {
 
 	resp, _ := pedir(t, "PUT", ts.URL+"/api/perfil", "application/json",
 		strings.NewReader(`{"tempoEstudo":"2 anos","nivel":"B1","objetivo":"viajar"}`), origem)
-	if resp.StatusCode != 200 || base.Perfil().Nivel != "B1" {
-		t.Fatalf("perfil: %s %+v", resp.Status, base.Perfil())
+	if resp.StatusCode != 200 || base.Profile().Level != "B1" {
+		t.Fatalf("perfil: %s %+v", resp.Status, base.Profile())
 	}
 
 	tipo, corpo := multipartArquivo("unit3.txt", "Past simple: yesterday I went to the beach and saw my friends.")
@@ -112,7 +112,7 @@ func TestEstudosPerfilEMateriais(t *testing.T) {
 	if resp, _ := pedir(t, "DELETE", ts.URL+"/api/materiais/"+id, "", nil, origem); resp.StatusCode != 204 {
 		t.Fatalf("remover: %s", resp.Status)
 	}
-	if len(base.Materiais()) != 0 {
+	if len(base.Materials()) != 0 {
 		t.Fatal("não removeu")
 	}
 }
@@ -190,17 +190,17 @@ func TestEnvioMostraAsEtapas(t *testing.T) {
 		}
 	}
 	fim := linhas[len(linhas)-1]
-	if fim["pronto"] == nil || len(base.Materiais()) != 1 {
+	if fim["pronto"] == nil || len(base.Materials()) != 1 {
 		t.Fatalf("fim: %v", fim)
 	}
 
 	// O mesmo arquivo de novo: avisa e não duplica.
 	linhas = enviarComEtapas(t, ts, "unit3.txt", texto)
-	if !strings.Contains(linhas[0]["etapa"].(string), "já estava") || linhas[len(linhas)-1]["pronto"] == nil || len(base.Materiais()) != 1 {
+	if !strings.Contains(linhas[0]["etapa"].(string), "já estava") || linhas[len(linhas)-1]["pronto"] == nil || len(base.Materials()) != 1 {
 		t.Fatalf("repetido: %v", linhas)
 	}
 
-	// Arquivo sem texto: o erro vem na última linha.
+	// File sem texto: o erro vem na última linha.
 	linhas = enviarComEtapas(t, ts, "vazio.txt", "   \n  ")
 	if e, _ := linhas[len(linhas)-1]["erro"].(string); !strings.Contains(e, "texto no arquivo") {
 		t.Fatalf("sem texto: %v", linhas)

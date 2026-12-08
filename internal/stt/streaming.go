@@ -20,7 +20,7 @@ type Streaming struct {
 	rec *sherpa.OnlineRecognizer
 }
 
-// Arquivos do modelo online, dentro da pasta.
+// Files do modelo online, dentro da pasta.
 const (
 	streamEncoder = "encoder-epoch-99-avg-1-chunk-16-left-128.int8.onnx"
 	streamDecoder = "decoder-epoch-99-avg-1-chunk-16-left-128.int8.onnx"
@@ -28,15 +28,15 @@ const (
 	streamTokens  = "tokens.txt"
 )
 
-// ArquivosStreaming lista os arquivos necessários (para o download).
-func ArquivosStreaming() []string {
+// StreamingFiles lista os arquivos necessários (para o download).
+func StreamingFiles() []string {
 	return []string{streamEncoder, streamDecoder, streamJoiner, streamTokens}
 }
 
 // NewStreaming carrega o modelo online.
 func NewStreaming(dir string, threads int, provider string) (*Streaming, error) {
 	arq := func(n string) string { return filepath.Join(dir, n) }
-	for _, f := range ArquivosStreaming() {
+	for _, f := range StreamingFiles() {
 		if _, err := os.Stat(arq(f)); err != nil {
 			return nil, fmt.Errorf("modelo de transcrição ao vivo não encontrado (%s): rode 'make modelos'", arq(f))
 		}
@@ -67,22 +67,22 @@ func (s *Streaming) Close() {
 	}
 }
 
-// Fala é uma fala sendo transcrita ao vivo.
-type Fala struct {
+// Utterance é uma fala sendo transcrita ao vivo.
+type Utterance struct {
 	s      *Streaming
 	stream *sherpa.OnlineStream
 	texto  string
 }
 
-// NovaFala começa a transcrever uma fala.
-func (s *Streaming) NovaFala() *Fala {
+// NewUtterance começa a transcrever uma fala.
+func (s *Streaming) NewUtterance() *Utterance {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return &Fala{s: s, stream: sherpa.NewOnlineStream(s.rec)}
+	return &Utterance{s: s, stream: sherpa.NewOnlineStream(s.rec)}
 }
 
-// Aceitar recebe mais áudio (16 kHz) e devolve o texto até agora e se ele mudou.
-func (f *Fala) Aceitar(amostras []float32) (string, bool) {
+// Accept recebe mais áudio (16 kHz) e devolve o texto até agora e se ele mudou.
+func (f *Utterance) Accept(amostras []float32) (string, bool) {
 	if len(amostras) == 0 || f.stream == nil {
 		return f.texto, false
 	}
@@ -92,8 +92,8 @@ func (f *Fala) Aceitar(amostras []float32) (string, bool) {
 	return f.decodificar()
 }
 
-// Terminar avisa que a fala acabou e devolve o texto final.
-func (f *Fala) Terminar() string {
+// Finish avisa que a fala acabou e devolve o texto final.
+func (f *Utterance) Finish() string {
 	if f.stream == nil {
 		return f.texto
 	}
@@ -106,26 +106,26 @@ func (f *Fala) Terminar() string {
 }
 
 // Close libera a fala.
-func (f *Fala) Close() {
+func (f *Utterance) Close() {
 	if f.stream != nil {
 		sherpa.DeleteOnlineStream(f.stream)
 		f.stream = nil
 	}
 }
 
-func (f *Fala) decodificar() (string, bool) {
+func (f *Utterance) decodificar() (string, bool) {
 	for f.s.rec.IsReady(f.stream) {
 		f.s.rec.Decode(f.stream)
 	}
-	novo := Arrumar(f.s.rec.GetResult(f.stream).Text)
+	novo := Tidy(f.s.rec.GetResult(f.stream).Text)
 	mudou := novo != f.texto
 	f.texto = novo
 	return novo, mudou
 }
 
-// Arrumar deixa o texto do modelo online (tudo em maiúsculas, sem pontuação)
+// Tidy deixa o texto do modelo online (tudo em maiúsculas, sem pontuação)
 // com cara de frase: minúsculas, "I" maiúsculo e a primeira letra maiúscula.
-func Arrumar(t string) string {
+func Tidy(t string) string {
 	palavras := strings.Fields(strings.ToLower(t))
 	for i, p := range palavras {
 		if p == "i" || strings.HasPrefix(p, "i'") {

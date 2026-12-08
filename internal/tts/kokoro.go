@@ -58,7 +58,7 @@ type Kokoro struct {
 // KokoroOptions configura a voz neural.
 type KokoroOptions struct {
 	Dir      string // pasta do modelo (ex.: modelos/kokoro)
-	Modelo   string // arquivo do modelo dentro da pasta (padrão model.onnx)
+	Model    string // arquivo do modelo dentro da pasta (padrão model.onnx)
 	VoiceEN  string
 	VoicePT  string
 	Speed    float64
@@ -80,11 +80,11 @@ func NewKokoro(o KokoroOptions) (*Kokoro, error) {
 	}
 
 	arq := func(n string) string { return filepath.Join(o.Dir, n) }
-	if o.Modelo == "" {
-		o.Modelo = "model.onnx"
+	if o.Model == "" {
+		o.Model = "model.onnx"
 	}
 	lexicon := arq("lexicon-us-en.txt")
-	for _, f := range []string{arq(o.Modelo), arq("voices.bin"), arq("tokens.txt"), lexicon} {
+	for _, f := range []string{arq(o.Model), arq("voices.bin"), arq("tokens.txt"), lexicon} {
 		if _, err := os.Stat(f); err != nil {
 			return nil, fmt.Errorf("modelo do Kokoro não encontrado (%s): rode 'make modelos'", f)
 		}
@@ -97,7 +97,7 @@ func NewKokoro(o KokoroOptions) (*Kokoro, error) {
 
 	c := sherpa.OfflineTtsConfig{MaxNumSentences: 1}
 	c.Model.Kokoro = sherpa.OfflineTtsKokoroModelConfig{
-		Model: arq(o.Modelo), Voices: arq("voices.bin"), Tokens: arq("tokens.txt"),
+		Model: arq(o.Model), Voices: arq("voices.bin"), Tokens: arq("tokens.txt"),
 		Lexicon: lexicon, LengthScale: 1,
 	}
 	c.Model.NumThreads = max(1, o.Threads)
@@ -182,10 +182,10 @@ func (k *Kokoro) Synthesize(ctx context.Context, text string, lang Lang, speed f
 	return audio.EncodeWAV(audio.FloatToPCM16(a.Samples), a.SampleRate, 1), nil
 }
 
-// SynthesizeVoz fala em inglês com uma voz escolhida (ex.: am_michael), para
+// SynthesizeVoice fala em inglês com uma voz escolhida (ex.: am_michael), para
 // diálogos com mais de um personagem. Vozes "b..." (britânicas) usam a
 // pronúncia britânica quando precisam do espeak.
-func (k *Kokoro) SynthesizeVoz(ctx context.Context, text, voz string, speed float64) ([]byte, error) {
+func (k *Kokoro) SynthesizeVoice(ctx context.Context, text, voz string, speed float64) ([]byte, error) {
 	text = strings.TrimSpace(text)
 	if text == "" {
 		return nil, errors.New("texto vazio")

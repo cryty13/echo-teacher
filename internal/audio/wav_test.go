@@ -35,11 +35,11 @@ func TestReamostrar(t *testing.T) {
 	for i := range in {
 		in[i] = float32(i % 2) // muda o tempo todo
 	}
-	out := Reamostrar(in, 24000, 16000)
+	out := Resample(in, 24000, 16000)
 	if len(out) != 16000 {
 		t.Fatalf("esperava 16000 amostras, vieram %d", len(out))
 	}
-	if same := Reamostrar(in, 16000, 16000); len(same) != len(in) {
+	if same := Resample(in, 16000, 16000); len(same) != len(in) {
 		t.Fatal("mesma taxa não deveria mudar nada")
 	}
 }

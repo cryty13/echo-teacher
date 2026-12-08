@@ -33,132 +33,132 @@ type Embedder interface {
 	Model() string
 }
 
-// Resumidor lê um material e diz o que ele ensina (resposta em JSON).
-type Resumidor interface {
+// Summarizer lê um material e diz o que ele ensina (resposta em JSON).
+type Summarizer interface {
 	ChatJSON(ctx context.Context, msgs []llm.Message) (string, error)
 }
 
-// Perfil é o que o aluno conta sobre si.
-type Perfil struct {
-	TempoEstudo string `json:"tempoEstudo"` // ex.: "2 anos"
-	Nivel       string `json:"nivel"`       // A1..C2 ou vazio
-	Objetivo    string `json:"objetivo"`
-	Observacoes string `json:"observacoes"`
+// Profile é o que o aluno conta sobre si.
+type Profile struct {
+	StudyTime string `json:"tempoEstudo"` // ex.: "2 anos"
+	Level     string `json:"nivel"`       // A1..C2 ou vazio
+	Goal      string `json:"objetivo"`
+	Notes     string `json:"observacoes"`
 }
 
 // Material é um arquivo estudado.
 type Material struct {
-	ID       string    `json:"id"`
-	Nome     string    `json:"nome"`
-	Arquivo  string    `json:"arquivo"` // nome dentro da pasta de materiais
-	Hash     string    `json:"hash"`
-	Resumo   string    `json:"resumo"`
-	Palavras []string  `json:"palavras"`
-	Trechos  int       `json:"trechos"`
-	Criado   time.Time `json:"criado"`
+	ID        string    `json:"id"`
+	Name      string    `json:"nome"`
+	File      string    `json:"arquivo"` // nome dentro da pasta de materiais
+	Hash      string    `json:"hash"`
+	Summary   string    `json:"resumo"`
+	Words     []string  `json:"palavras"`
+	Chunks    int       `json:"trechos"`
+	CreatedAt time.Time `json:"criado"`
 }
 
-// Resultado é um trecho encontrado na busca.
-type Resultado struct {
+// Result é um trecho encontrado na busca.
+type Result struct {
 	Material string  `json:"material"`
-	Texto    string  `json:"texto"`
+	Text     string  `json:"texto"`
 	Score    float64 `json:"score"`
 }
 
 // Opções de divisão.
 const (
-	TamanhoTrecho = 900
-	Sobreposicao  = 150
-	lote          = 16
+	ChunkSize = 900
+	Overlap   = 150
+	lote      = 16
 )
 
 // Base é o conhecimento do aluno. Perfil, ajustes e a lista de materiais
 // ficam em memória (são pequenos); os trechos ficam no armazém.
 type Base struct {
-	arm       Armazem
+	arm       Store
 	materiais string // pasta onde ficam os arquivos dos materiais
 	emb       Embedder
-	llm       Resumidor
+	llm       Summarizer
 
 	mu      sync.RWMutex
-	perfil  Perfil
-	ajustes Ajustes
+	perfil  Profile
+	ajustes Tuning
 	lista   []Material
 	limiar  float64 // > 0: escolhido à mão (flag), vale mais que a calibração
 }
 
-// Abrir usa o arquivo dados/conhecimento.json (sem banco).
-func Abrir(dados, materiais string, emb Embedder, resumidor Resumidor) (*Base, error) {
-	arm, err := AbrirArmazemJSON(dados)
+// Open usa o arquivo dados/conhecimento.json (sem banco).
+func Open(dados, materiais string, emb Embedder, resumidor Summarizer) (*Base, error) {
+	arm, err := OpenJSONStore(dados)
 	if err != nil {
 		return nil, err
 	}
-	return AbrirCom(context.Background(), arm, materiais, emb, resumidor)
+	return OpenWith(context.Background(), arm, materiais, emb, resumidor)
 }
 
-// AbrirCom usa um armazém qualquer (por exemplo, o Postgres).
-func AbrirCom(ctx context.Context, arm Armazem, materiais string, emb Embedder, resumidor Resumidor) (*Base, error) {
+// OpenWith usa um armazém qualquer (por exemplo, o Postgres).
+func OpenWith(ctx context.Context, arm Store, materiais string, emb Embedder, resumidor Summarizer) (*Base, error) {
 	if err := os.MkdirAll(materiais, 0o755); err != nil {
 		return nil, err
 	}
-	e, err := arm.Carregar(ctx)
+	e, err := arm.Load(ctx)
 	if err != nil {
 		return nil, err
 	}
-	if e.Modelo != emb.Model() {
+	if e.Model != emb.Model() {
 		// Vetores de modelos diferentes não se comparam: começa do zero e a
 		// sincronização reindexa a pasta de materiais.
-		if err := arm.TrocarModelo(ctx, emb.Model()); err != nil {
+		if err := arm.SwitchModel(ctx, emb.Model()); err != nil {
 			return nil, err
 		}
-		e.Materiais = nil
+		e.Materials = nil
 	}
 	return &Base{arm: arm, materiais: materiais, emb: emb, llm: resumidor,
-		perfil: e.Perfil, ajustes: e.Ajustes, lista: e.Materiais}, nil
+		perfil: e.Profile, ajustes: e.Tuning, lista: e.Materials}, nil
 }
 
 // Close fecha o armazém.
 func (b *Base) Close() error { return b.arm.Close() }
 
-// Armazem devolve onde a base guarda os dados.
-func (b *Base) Armazem() Armazem { return b.arm }
+// Store devolve onde a base guarda os dados.
+func (b *Base) Store() Store { return b.arm }
 
-// Modelo é o modelo de embeddings.
-func (b *Base) Modelo() string { return b.emb.Model() }
+// Model é o modelo de embeddings.
+func (b *Base) Model() string { return b.emb.Model() }
 
-// PastaMateriais devolve a pasta dos arquivos estudados.
-func (b *Base) PastaMateriais() string { return b.materiais }
+// MaterialsDir devolve a pasta dos arquivos estudados.
+func (b *Base) MaterialsDir() string { return b.materiais }
 
-// ComLimiar fixa o limiar à mão (0 = usar o calibrado).
-func (b *Base) ComLimiar(v float64) *Base {
+// WithThreshold fixa o limiar à mão (0 = usar o calibrado).
+func (b *Base) WithThreshold(v float64) *Base {
 	b.mu.Lock()
 	b.limiar = v
 	b.mu.Unlock()
 	return b
 }
 
-// Ajustes devolve os números da busca em uso e se vieram de uma calibração.
-func (b *Base) Ajustes() (Ajustes, bool) {
+// Tuning devolve os números da busca em uso e se vieram de uma calibração.
+func (b *Base) Tuning() (Tuning, bool) {
 	b.mu.RLock()
 	defer b.mu.RUnlock()
 	a := b.ajustes
-	calibrado := a.Modelo == b.emb.Model() && a.Limiar > 0
+	calibrado := a.Model == b.emb.Model() && a.Threshold > 0
 	if !calibrado {
-		a = Ajustes{Modelo: b.emb.Model(), Limiar: LimiarPadrao, Margem: MargemPadrao}
+		a = Tuning{Model: b.emb.Model(), Threshold: DefaultThreshold, Margin: DefaultMargin}
 	}
 	if b.limiar > 0 {
-		a.Limiar = b.limiar
+		a.Threshold = b.limiar
 	}
-	if a.Margem <= 0 {
-		a.Margem = MargemPadrao
+	if a.Margin <= 0 {
+		a.Margin = DefaultMargin
 	}
 	return a, calibrado
 }
 
-// SalvarAjustes guarda o resultado de uma calibração.
-func (b *Base) SalvarAjustes(ctx context.Context, a Ajustes) error {
-	a.Modelo = b.emb.Model()
-	if err := b.arm.SalvarAjustes(ctx, a); err != nil {
+// SaveTuning guarda o resultado de uma calibração.
+func (b *Base) SaveTuning(ctx context.Context, a Tuning) error {
+	a.Model = b.emb.Model()
+	if err := b.arm.SaveTuning(ctx, a); err != nil {
 		return err
 	}
 	b.mu.Lock()
@@ -167,22 +167,22 @@ func (b *Base) SalvarAjustes(ctx context.Context, a Ajustes) error {
 	return nil
 }
 
-// Perfil devolve o perfil do aluno.
-func (b *Base) Perfil() Perfil {
+// Profile devolve o perfil do aluno.
+func (b *Base) Profile() Profile {
 	b.mu.RLock()
 	defer b.mu.RUnlock()
 	return b.perfil
 }
 
-// SalvarPerfil troca o perfil do aluno.
-func (b *Base) SalvarPerfil(p Perfil) error {
-	p.TempoEstudo = corta(strings.TrimSpace(p.TempoEstudo), 100)
-	p.Nivel = corta(strings.TrimSpace(p.Nivel), 20)
-	p.Objetivo = corta(strings.TrimSpace(p.Objetivo), 300)
-	p.Observacoes = corta(strings.TrimSpace(p.Observacoes), 1000)
+// SaveProfile troca o perfil do aluno.
+func (b *Base) SaveProfile(p Profile) error {
+	p.StudyTime = corta(strings.TrimSpace(p.StudyTime), 100)
+	p.Level = corta(strings.TrimSpace(p.Level), 20)
+	p.Goal = corta(strings.TrimSpace(p.Goal), 300)
+	p.Notes = corta(strings.TrimSpace(p.Notes), 1000)
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	if err := b.arm.SalvarPerfil(ctx, p); err != nil {
+	if err := b.arm.SaveProfile(ctx, p); err != nil {
 		return err
 	}
 	b.mu.Lock()
@@ -191,28 +191,28 @@ func (b *Base) SalvarPerfil(p Perfil) error {
 	return nil
 }
 
-// Materiais lista os materiais, do mais novo para o mais antigo.
-func (b *Base) Materiais() []Material {
+// Materials lista os materiais, do mais novo para o mais antigo.
+func (b *Base) Materials() []Material {
 	b.mu.RLock()
 	out := append([]Material(nil), b.lista...)
 	b.mu.RUnlock()
-	sort.Slice(out, func(i, j int) bool { return out[i].Criado.After(out[j].Criado) })
+	sort.Slice(out, func(i, j int) bool { return out[i].CreatedAt.After(out[j].CreatedAt) })
 	return out
 }
 
-// Adicionar lê um material, gera os trechos com embeddings e o resumo, e grava
+// Add lê um material, gera os trechos com embeddings e o resumo, e grava
 // o arquivo na pasta de materiais. Se o mesmo arquivo já existir, não repete.
-func (b *Base) Adicionar(ctx context.Context, nome string, dados []byte) (Material, error) {
-	return b.AdicionarCom(ctx, nome, dados, nil)
+func (b *Base) Add(ctx context.Context, nome string, dados []byte) (Material, error) {
+	return b.AddWith(ctx, nome, dados, nil)
 }
 
-// Progresso conta em que etapa a leitura de um material está (para a página
+// Progress conta em que etapa a leitura de um material está (para a página
 // e o terminal mostrarem que está andando).
-type Progresso func(etapa string)
+type Progress func(etapa string)
 
-// AdicionarCom é o Adicionar avisando cada etapa: ler o texto, dividir,
+// AddWith é o Adicionar avisando cada etapa: ler o texto, dividir,
 // gerar os vetores (com a contagem), resumir e guardar.
-func (b *Base) AdicionarCom(ctx context.Context, nome string, dados []byte, prog Progresso) (Material, error) {
+func (b *Base) AddWith(ctx context.Context, nome string, dados []byte, prog Progress) (Material, error) {
 	avisar := func(format string, args ...any) {
 		if prog != nil {
 			prog(fmt.Sprintf(format, args...))
@@ -230,11 +230,11 @@ func (b *Base) AdicionarCom(ctx context.Context, nome string, dados []byte, prog
 	}
 
 	avisar("lendo o texto do arquivo")
-	texto, err := ExtrairTexto(nome, dados)
+	texto, err := ExtractText(nome, dados)
 	if err != nil {
 		return Material{}, err
 	}
-	pedacos := Dividir(texto, TamanhoTrecho, Sobreposicao)
+	pedacos := SplitText(texto, ChunkSize, Overlap)
 	if len(pedacos) == 0 {
 		return Material{}, errors.New("não achei texto no arquivo (PDF escaneado, só com imagens? exporte como texto)")
 	}
@@ -259,14 +259,14 @@ func (b *Base) AdicionarCom(ctx context.Context, nome string, dados []byte, prog
 		return Material{}, err
 	}
 	m := Material{
-		ID: hash[:12], Nome: nome, Arquivo: arquivo, Hash: hash,
-		Resumo: resumo, Palavras: palavras, Trechos: len(pedacos), Criado: time.Now().UTC().Truncate(time.Microsecond),
+		ID: hash[:12], Name: nome, File: arquivo, Hash: hash,
+		Summary: resumo, Words: palavras, Chunks: len(pedacos), CreatedAt: time.Now().UTC().Truncate(time.Microsecond),
 	}
-	trechos := make([]Trecho, len(pedacos))
+	trechos := make([]Chunk, len(pedacos))
 	for i, p := range pedacos {
-		trechos[i] = Trecho{Material: m.ID, Ordem: i, Texto: p, Vetor: vetores[i]}
+		trechos[i] = Chunk{Material: m.ID, Order: i, Text: p, Vector: vetores[i]}
 	}
-	if err := b.arm.AdicionarMaterial(ctx, m, trechos); err != nil {
+	if err := b.arm.AddMaterial(ctx, m, trechos); err != nil {
 		return Material{}, err
 	}
 	b.mu.Lock()
@@ -301,9 +301,9 @@ func (b *Base) gravarArquivo(nome, hash string, dados []byte) (string, error) {
 	return nome, os.WriteFile(destino, dados, 0o644)
 }
 
-// Remover tira o material da base e move o arquivo para materiais/.lixeira
+// Remove tira o material da base e move o arquivo para materiais/.lixeira
 // (nada é apagado de verdade: dá para recuperar).
-func (b *Base) Remover(id string) error {
+func (b *Base) Remove(id string) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	b.mu.RLock()
@@ -318,7 +318,7 @@ func (b *Base) Remover(id string) error {
 	if !achou {
 		return os.ErrNotExist
 	}
-	if err := b.arm.RemoverMaterial(ctx, id); err != nil {
+	if err := b.arm.RemoveMaterial(ctx, id); err != nil {
 		return err
 	}
 	b.mu.Lock()
@@ -330,12 +330,12 @@ func (b *Base) Remover(id string) error {
 	}
 	b.lista = restantes
 	b.mu.Unlock()
-	if m.Arquivo != "" {
-		origem := filepath.Join(b.materiais, m.Arquivo)
+	if m.File != "" {
+		origem := filepath.Join(b.materiais, m.File)
 		if _, err := os.Stat(origem); err == nil {
 			lixeira := filepath.Join(b.materiais, ".lixeira")
 			if err := os.MkdirAll(lixeira, 0o755); err == nil {
-				destino := filepath.Join(lixeira, time.Now().Format("20060102-150405-")+m.Arquivo)
+				destino := filepath.Join(lixeira, time.Now().Format("20060102-150405-")+m.File)
 				_ = os.Rename(origem, destino)
 			}
 		}
@@ -343,16 +343,16 @@ func (b *Base) Remover(id string) error {
 	return nil
 }
 
-// Sincronizar indexa os arquivos novos da pasta de materiais e tira da base os
+// Sync indexa os arquivos novos da pasta de materiais e tira da base os
 // que foram apagados de lá.
-func (b *Base) Sincronizar(ctx context.Context, saida io.Writer) error {
+func (b *Base) Sync(ctx context.Context, saida io.Writer) error {
 	entradas, err := os.ReadDir(b.materiais)
 	if err != nil {
 		return err
 	}
 	naPasta := map[string]bool{}
 	for _, e := range entradas {
-		if e.IsDir() || strings.HasPrefix(e.Name(), ".") || !Aceita(e.Name()) {
+		if e.IsDir() || strings.HasPrefix(e.Name(), ".") || !Accepts(e.Name()) {
 			continue
 		}
 		naPasta[e.Name()] = true
@@ -365,39 +365,39 @@ func (b *Base) Sincronizar(ctx context.Context, saida io.Writer) error {
 			continue
 		}
 		fmt.Fprintf(saida, "→ Lendo material novo: %s\n", e.Name())
-		if _, err := b.Adicionar(ctx, e.Name(), dados); err != nil {
+		if _, err := b.Add(ctx, e.Name(), dados); err != nil {
 			fmt.Fprintf(saida, "  ✗ %s: %v\n", e.Name(), err)
 		}
 	}
 
-	for _, m := range b.Materiais() {
-		if m.Arquivo != "" && !naPasta[m.Arquivo] {
-			fmt.Fprintf(saida, "→ Material apagado da pasta: %s\n", m.Nome)
-			_ = b.Remover(m.ID)
+	for _, m := range b.Materials() {
+		if m.File != "" && !naPasta[m.File] {
+			fmt.Fprintf(saida, "→ Material apagado da pasta: %s\n", m.Name)
+			_ = b.Remove(m.ID)
 		}
 	}
 	return nil
 }
 
-// Buscar devolve até k trechos que valem para a consulta, já com o corte
-// calibrado. Monte a consulta com MontarConsulta.
-func (b *Base) Buscar(ctx context.Context, consulta string, k int) ([]Resultado, error) {
-	cands, err := b.Candidatos(ctx, consulta, max(k*4, candidatosMin))
+// Search devolve até k trechos que valem para a consulta, já com o corte
+// calibrado. Monte a consulta com BuildQuery.
+func (b *Base) Search(ctx context.Context, consulta string, k int) ([]Result, error) {
+	cands, err := b.Candidates(ctx, consulta, max(k*4, candidatosMin))
 	if err != nil || len(cands) == 0 {
 		return nil, err
 	}
-	a, _ := b.Ajustes()
-	escolhidos := selecionar(cands, k, a.Limiar, a.Margem)
+	a, _ := b.Tuning()
+	escolhidos := selecionar(cands, k, a.Threshold, a.Margin)
 	nomes := b.nomes()
-	out := make([]Resultado, 0, len(escolhidos))
+	out := make([]Result, 0, len(escolhidos))
 	for _, c := range escolhidos {
-		out = append(out, Resultado{Material: nomes[c.Material], Texto: c.Texto, Score: c.Score})
+		out = append(out, Result{Material: nomes[c.Material], Text: c.Text, Score: c.Score})
 	}
 	return out, nil
 }
 
-// Candidatos devolve os n trechos mais parecidos, sem corte (para calibrar).
-func (b *Base) Candidatos(ctx context.Context, consulta string, n int) ([]Candidato, error) {
+// Candidates devolve os n trechos mais parecidos, sem corte (para calibrar).
+func (b *Base) Candidates(ctx context.Context, consulta string, n int) ([]Candidate, error) {
 	consulta = strings.TrimSpace(consulta)
 	b.mu.RLock()
 	vazio := len(b.lista) == 0
@@ -409,7 +409,7 @@ func (b *Base) Candidatos(ctx context.Context, consulta string, n int) ([]Candid
 	if err != nil {
 		return nil, err
 	}
-	return b.arm.Candidatos(ctx, v[0], n)
+	return b.arm.Candidates(ctx, v[0], n)
 }
 
 func (b *Base) nomes() map[string]string {
@@ -417,35 +417,35 @@ func (b *Base) nomes() map[string]string {
 	defer b.mu.RUnlock()
 	out := make(map[string]string, len(b.lista))
 	for _, m := range b.lista {
-		out[m.ID] = m.Nome
+		out[m.ID] = m.Name
 	}
 	return out
 }
 
-// Contexto é o texto que vai no system prompt: perfil e o que cada material ensina.
-func (b *Base) Contexto() string {
-	p := b.Perfil()
-	materiais := b.Materiais()
+// Context é o texto que vai no system prompt: perfil e o que cada material ensina.
+func (b *Base) Context() string {
+	p := b.Profile()
+	materiais := b.Materials()
 
 	var sb strings.Builder
-	if p != (Perfil{}) {
+	if p != (Profile{}) {
 		sb.WriteString("About the student (use this to adapt the lesson; never read it aloud):\n")
 		linha := func(rotulo, valor string) {
 			if valor != "" {
 				fmt.Fprintf(&sb, "- %s: %s\n", rotulo, valor)
 			}
 		}
-		linha("Has been studying English for", p.TempoEstudo)
-		linha("Level (CEFR)", p.Nivel)
-		linha("Goal", p.Objetivo)
-		linha("Notes from the student (may be in Portuguese)", p.Observacoes)
+		linha("Has been studying English for", p.StudyTime)
+		linha("Level (CEFR)", p.Level)
+		linha("Goal", p.Goal)
+		linha("Notes from the student (may be in Portuguese)", p.Notes)
 	}
 	if len(materiais) > 0 {
 		sb.WriteString("\nMaterials the student has already studied:\n")
 		for _, m := range materiais {
-			item := fmt.Sprintf("- %q: %s", m.Nome, m.Resumo)
-			if len(m.Palavras) > 0 {
-				item += " Key words: " + strings.Join(primeiras(m.Palavras, 15), ", ") + "."
+			item := fmt.Sprintf("- %q: %s", m.Name, m.Summary)
+			if len(m.Words) > 0 {
+				item += " Key words: " + strings.Join(primeiras(m.Words, 15), ", ") + "."
 			}
 			if sb.Len()+len(item) > 3500 {
 				sb.WriteString("- (and more)\n")
@@ -461,12 +461,12 @@ func (b *Base) Contexto() string {
 	return sb.String()
 }
 
-// Vocabulario devolve até n palavras estudadas, sorteadas.
-func (b *Base) Vocabulario(n int) []string {
+// Vocabulary devolve até n palavras estudadas, sorteadas.
+func (b *Base) Vocabulary(n int) []string {
 	var todas []string
 	visto := map[string]bool{}
-	for _, m := range b.Materiais() {
-		for _, p := range m.Palavras {
+	for _, m := range b.Materials() {
+		for _, p := range m.Words {
 			if k := strings.ToLower(p); !visto[k] {
 				visto[k] = true
 				todas = append(todas, p)
@@ -523,22 +523,22 @@ func (b *Base) resumir(ctx context.Context, nome, texto string) (string, []strin
 		return "(sem resumo: " + err.Error() + ")", nil
 	}
 	var r struct {
-		Resumo   string   `json:"resumo"`
-		Palavras []string `json:"palavras"`
+		Summary string   `json:"resumo"`
+		Words   []string `json:"palavras"`
 	}
 	if i, j := strings.Index(resp, "{"), strings.LastIndex(resp, "}"); i >= 0 && j > i {
 		resp = resp[i : j+1]
 	}
-	if err := json.Unmarshal([]byte(resp), &r); err != nil || r.Resumo == "" {
+	if err := json.Unmarshal([]byte(resp), &r); err != nil || r.Summary == "" {
 		return corta(resp, 400), nil
 	}
 	var palavras []string
-	for _, p := range r.Palavras {
+	for _, p := range r.Words {
 		if p = strings.TrimSpace(p); p != "" && len(p) <= 40 {
 			palavras = append(palavras, p)
 		}
 	}
-	return corta(strings.TrimSpace(r.Resumo), 400), primeiras(palavras, 30)
+	return corta(strings.TrimSpace(r.Summary), 400), primeiras(palavras, 30)
 }
 
 func normalizar(v []float32) []float32 {

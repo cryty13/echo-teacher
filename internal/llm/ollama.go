@@ -30,9 +30,9 @@ type Client struct {
 	limite    int    // máximo de tokens por resposta da conversa (0 = sem limite)
 }
 
-// ComLimite corta respostas longas demais da conversa (num_predict). As
+// WithLimit corta respostas longas demais da conversa (num_predict). As
 // instruções pedem 3 frases curtas; o limite garante, mesmo se o modelo esquecer.
-func (c *Client) ComLimite(tokens int) *Client {
+func (c *Client) WithLimit(tokens int) *Client {
 	c.limite = tokens
 	return c
 }
@@ -42,12 +42,12 @@ func New(baseURL, model string) *Client {
 	return &Client{baseURL: strings.TrimRight(baseURL, "/"), model: model, http: &http.Client{}}
 }
 
-// ComMemoria define a janela de contexto (num_ctx) e por quanto tempo o Ollama
+// WithMemory define a janela de contexto (num_ctx) e por quanto tempo o Ollama
 // mantém o modelo carregado (keep_alive: "60m", "2h", "-1" = para sempre).
 //
 // Todas as chamadas usam o mesmo num_ctx: se ele mudar de uma chamada para
 // outra, o Ollama recarrega o modelo (vários segundos).
-func (c *Client) ComMemoria(numCtx int, keepAlive string) *Client {
+func (c *Client) WithMemory(numCtx int, keepAlive string) *Client {
 	c.numCtx, c.keepAlive = numCtx, keepAlive
 	return c
 }
@@ -69,9 +69,9 @@ func (c *Client) opcoes(extra map[string]any) map[string]any {
 	return o
 }
 
-// Aquecer carrega o modelo na memória (com a janela de contexto certa), para a
+// Warm carrega o modelo na memória (com a janela de contexto certa), para a
 // primeira resposta não esperar o carregamento.
-func (c *Client) Aquecer(ctx context.Context) error {
+func (c *Client) Warm(ctx context.Context) error {
 	resp, err := c.post(ctx, chatRequest{Model: c.model, Messages: []Message{}})
 	if err != nil {
 		return err
@@ -80,8 +80,8 @@ func (c *Client) Aquecer(ctx context.Context) error {
 	return nil
 }
 
-// Descarregar tira o modelo da memória na hora (keep_alive 0).
-func (c *Client) Descarregar(ctx context.Context) error {
+// Unload tira o modelo da memória na hora (keep_alive 0).
+func (c *Client) Unload(ctx context.Context) error {
 	body, _ := json.Marshal(map[string]any{"model": c.model, "messages": []Message{}, "keep_alive": 0})
 	r, err := http.NewRequestWithContext(ctx, http.MethodPost, c.baseURL+"/api/chat", bytes.NewReader(body))
 	if err != nil {
@@ -194,10 +194,10 @@ func (c *Client) Stream(ctx context.Context, msgs []Message, onDelta func(string
 	return c.stream(ctx, msgs, extra, onDelta)
 }
 
-// StreamLivre é o Stream sem o limite das respostas da conversa, com a
+// StreamFree é o Stream sem o limite das respostas da conversa, com a
 // temperatura e o máximo de tokens escolhidos por quem chama (para textos
 // que não são a fala do professor, como as sugestões de resposta).
-func (c *Client) StreamLivre(ctx context.Context, msgs []Message, temperature float64, maxTokens int, onDelta func(string)) (string, error) {
+func (c *Client) StreamFree(ctx context.Context, msgs []Message, temperature float64, maxTokens int, onDelta func(string)) (string, error) {
 	extra := map[string]any{"temperature": temperature}
 	if maxTokens > 0 {
 		extra["num_predict"] = maxTokens

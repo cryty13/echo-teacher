@@ -13,7 +13,7 @@ import (
 	"github.com/cryty13/echo-teacher/internal/llm"
 )
 
-// Calibrar o RAG é achar os números da busca (limiar e margem) que trazem o
+// Calibrate o RAG é achar os números da busca (limiar e margem) que trazem o
 // material certo quando a conversa é sobre ele e nada quando não é. Cada
 // modelo de embeddings tem a sua escala de similaridade, então o número certo
 // só sai medindo com exemplos.
@@ -21,70 +21,70 @@ import (
 // Um exemplo é uma fala do aluno (e, se quiser, a fala do professor antes
 // dela), com o material que deveria aparecer ou vazio se nada deveria.
 
-// Exemplo de calibração.
-type Exemplo struct {
-	Professor string `json:"professor,omitempty"` // a fala do professor antes (opcional)
-	Fala      string `json:"fala"`
+// Example de calibração.
+type Example struct {
+	Teacher   string `json:"professor,omitempty"` // a fala do professor antes (opcional)
+	Utterance string `json:"fala"`
 	Material  string `json:"material"` // nome do material esperado; "" = nenhum material deveria aparecer
 }
 
-// Relatorio é o resultado de uma calibração.
-type Relatorio struct {
-	Antes       Ajustes // números em uso antes
-	AcertoAntes float64
-	Escolhido   Ajustes
-	Positivos   int // exemplos que esperam um material
-	Negativos   int // exemplos que não esperam nada
-	Tabela      []Linha
+// Report é o resultado de uma calibração.
+type Report struct {
+	Before         Tuning // números em uso antes
+	AccuracyBefore float64
+	Chosen         Tuning
+	Positives      int // exemplos que esperam um material
+	Negatives      int // exemplos que não esperam nada
+	Table          []Row
 	// Similaridade do material certo nos positivos e do melhor trecho nos
 	// negativos: se as duas faixas se sobrepõem muito, o modelo de embeddings
 	// não separa bem os seus materiais.
-	ScoresPositivos []float64
-	ScoresNegativos []float64
-	Errados         []Errado // exemplos que continuam errados com os números escolhidos
+	PositiveScores []float64
+	NegativeScores []float64
+	StillWrong     []Wrong // exemplos que continuam errados com os números escolhidos
 }
 
-// Linha é o resultado de um par (limiar, margem).
-type Linha struct {
-	Limiar, Margem float64
-	Acerto         float64 // F0,5: precisão pesa o dobro da cobertura
-	Precisao       float64 // dos trechos que vieram, quantos eram do material certo
-	Cobertura      float64 // dos positivos, em quantos o material certo veio
-	Falsos         int     // negativos que trouxeram algo
+// Row é o resultado de um par (limiar, margem).
+type Row struct {
+	Threshold, Margin float64
+	Accuracy          float64 // F0,5: precisão pesa o dobro da cobertura
+	Precision         float64 // dos trechos que vieram, quantos eram do material certo
+	Coverage          float64 // dos positivos, em quantos o material certo veio
+	FalsePositives    int     // negativos que trouxeram algo
 }
 
-// Errado é um exemplo que a busca ainda erra.
-type Errado struct {
-	Exemplo
-	Veio []string // materiais que vieram
+// Wrong é um exemplo que a busca ainda erra.
+type Wrong struct {
+	Example
+	Got []string // materiais que vieram
 }
 
 const trechosPorBusca = 3 // quantos trechos o tutor pede
 
-// Calibrar mede a busca com os exemplos e escolhe o limiar e a margem.
-// Não salva nada: use SalvarAjustes com rel.Escolhido.
-func (b *Base) Calibrar(ctx context.Context, exemplos []Exemplo) (Relatorio, error) {
-	var rel Relatorio
-	if len(b.Materiais()) == 0 {
+// Calibrate mede a busca com os exemplos e escolhe o limiar e a margem.
+// Não salva nada: use SaveTuning com rel.Escolhido.
+func (b *Base) Calibrate(ctx context.Context, exemplos []Example) (Report, error) {
+	var rel Report
+	if len(b.Materials()) == 0 {
 		return rel, errors.New("não há materiais: coloque arquivos na pasta de materiais antes de calibrar")
 	}
 	nomes := b.nomes()
 	type medido struct {
-		ex    Exemplo
-		cands []Candidato
+		ex    Example
+		cands []Candidate
 	}
 	var medidos []medido
 	for _, ex := range exemplos {
-		if strings.TrimSpace(ex.Fala) == "" && strings.TrimSpace(ex.Professor) == "" {
+		if strings.TrimSpace(ex.Utterance) == "" && strings.TrimSpace(ex.Teacher) == "" {
 			continue
 		}
-		cands, err := b.Candidatos(ctx, MontarConsulta(ex.Professor, ex.Fala), candidatosMin)
+		cands, err := b.Candidates(ctx, BuildQuery(ex.Teacher, ex.Utterance), candidatosMin)
 		if err != nil {
 			return rel, err
 		}
 		medidos = append(medidos, medido{ex, cands})
 		if ex.Material != "" {
-			rel.Positivos++
+			rel.Positives++
 			melhor := 0.0
 			for _, c := range cands {
 				if nomes[c.Material] == ex.Material {
@@ -92,24 +92,24 @@ func (b *Base) Calibrar(ctx context.Context, exemplos []Exemplo) (Relatorio, err
 					break
 				}
 			}
-			rel.ScoresPositivos = append(rel.ScoresPositivos, melhor)
+			rel.PositiveScores = append(rel.PositiveScores, melhor)
 		} else {
-			rel.Negativos++
+			rel.Negatives++
 			melhor := 0.0
 			if len(cands) > 0 {
 				melhor = cands[0].Score
 			}
-			rel.ScoresNegativos = append(rel.ScoresNegativos, melhor)
+			rel.NegativeScores = append(rel.NegativeScores, melhor)
 		}
 	}
-	if rel.Positivos < 3 || rel.Negativos < 3 {
-		return rel, fmt.Errorf("poucos exemplos (%d com material e %d sem): são precisos pelo menos 3 de cada", rel.Positivos, rel.Negativos)
+	if rel.Positives < 3 || rel.Negatives < 3 {
+		return rel, fmt.Errorf("poucos exemplos (%d com material e %d sem): são precisos pelo menos 3 de cada", rel.Positives, rel.Negatives)
 	}
 
-	avaliar := func(limiar, margem float64) (Linha, []Errado) {
-		l := Linha{Limiar: limiar, Margem: margem}
+	avaliar := func(limiar, margem float64) (Row, []Wrong) {
+		l := Row{Threshold: limiar, Margin: margem}
 		var vp, fp, fn int
-		var errados []Errado
+		var errados []Wrong
 		for _, m := range medidos {
 			sel := selecionar(m.cands, trechosPorBusca, limiar, margem)
 			var veio []string
@@ -124,7 +124,7 @@ func (b *Base) Calibrar(ctx context.Context, exemplos []Exemplo) (Relatorio, err
 			switch {
 			case m.ex.Material == "" && len(sel) > 0:
 				fp++
-				l.Falsos++
+				l.FalsePositives++
 			case m.ex.Material == "":
 				// certo: nada veio
 			case certo:
@@ -136,56 +136,56 @@ func (b *Base) Calibrar(ctx context.Context, exemplos []Exemplo) (Relatorio, err
 				}
 			}
 			if (m.ex.Material == "" && len(sel) > 0) || (m.ex.Material != "" && !certo) {
-				errados = append(errados, Errado{Exemplo: m.ex, Veio: unicos(veio)})
+				errados = append(errados, Wrong{Example: m.ex, Got: unicos(veio)})
 			}
 		}
 		if vp+fp > 0 {
-			l.Precisao = float64(vp) / float64(vp+fp)
+			l.Precision = float64(vp) / float64(vp+fp)
 		}
 		if vp+fn > 0 {
-			l.Cobertura = float64(vp) / float64(vp+fn)
+			l.Coverage = float64(vp) / float64(vp+fn)
 		}
 		const beta2 = 0.25 // β = 0,5
-		if d := beta2*l.Precisao + l.Cobertura; d > 0 {
-			l.Acerto = (1 + beta2) * l.Precisao * l.Cobertura / d
+		if d := beta2*l.Precision + l.Coverage; d > 0 {
+			l.Accuracy = (1 + beta2) * l.Precision * l.Coverage / d
 		}
 		return l, errados
 	}
 
-	rel.Antes, _ = b.Ajustes()
-	antes, _ := avaliar(rel.Antes.Limiar, rel.Antes.Margem)
-	rel.AcertoAntes = antes.Acerto
+	rel.Before, _ = b.Tuning()
+	antes, _ := avaliar(rel.Before.Threshold, rel.Before.Margin)
+	rel.AccuracyBefore = antes.Accuracy
 
-	var melhor Linha
-	melhor.Acerto = -1
+	var melhor Row
+	melhor.Accuracy = -1
 	for _, margem := range []float64{0.05, 0.08, 0.10, 0.15, 0.20, 1} {
 		for l := 0.25; l <= 0.901; l += 0.01 {
 			limiar := math.Round(l*100) / 100
 			linha, _ := avaliar(limiar, margem)
-			rel.Tabela = append(rel.Tabela, linha)
+			rel.Table = append(rel.Table, linha)
 			// Empate: fica o limiar mais alto (traz menos lixo) e a margem menor.
-			if linha.Acerto > melhor.Acerto+1e-9 ||
-				(math.Abs(linha.Acerto-melhor.Acerto) <= 1e-9 && (limiar > melhor.Limiar || (limiar == melhor.Limiar && margem < melhor.Margem))) {
+			if linha.Accuracy > melhor.Accuracy+1e-9 ||
+				(math.Abs(linha.Accuracy-melhor.Accuracy) <= 1e-9 && (limiar > melhor.Threshold || (limiar == melhor.Threshold && margem < melhor.Margin))) {
 				melhor = linha
 			}
 		}
 	}
-	_, rel.Errados = avaliar(melhor.Limiar, melhor.Margem)
-	rel.Escolhido = Ajustes{
-		Modelo: b.emb.Model(), Limiar: melhor.Limiar, Margem: melhor.Margem,
-		Calibrado: time.Now().UTC().Truncate(time.Second), Exemplos: len(medidos), Acerto: melhor.Acerto,
+	_, rel.StillWrong = avaliar(melhor.Threshold, melhor.Margin)
+	rel.Chosen = Tuning{
+		Model: b.emb.Model(), Threshold: melhor.Threshold, Margin: melhor.Margin,
+		CalibratedAt: time.Now().UTC().Truncate(time.Second), Examples: len(medidos), Accuracy: melhor.Accuracy,
 	}
 	return rel, nil
 }
 
-// Melhores devolve as n melhores linhas da tabela (para mostrar).
-func (r Relatorio) Melhores(n int) []Linha {
-	t := append([]Linha(nil), r.Tabela...)
+// Best devolve as n melhores linhas da tabela (para mostrar).
+func (r Report) Best(n int) []Row {
+	t := append([]Row(nil), r.Table...)
 	sort.SliceStable(t, func(i, j int) bool {
-		if t[i].Acerto != t[j].Acerto {
-			return t[i].Acerto > t[j].Acerto
+		if t[i].Accuracy != t[j].Accuracy {
+			return t[i].Accuracy > t[j].Accuracy
 		}
-		return t[i].Limiar > t[j].Limiar
+		return t[i].Threshold > t[j].Threshold
 	})
 	if len(t) > n {
 		t = t[:n]
@@ -226,65 +226,65 @@ A Brazilian student has studied ONLY these topics:
 Write 8 different things the student might say in a spoken English lesson that have NOTHING to do with any of these topics (other subjects of daily life, work, hobbies, weather, plans...), 6 to 20 words each.
 Reply ONLY with JSON: {"falas": ["...", "..."]}`
 
-// Falas vazias de assunto, que nunca deveriam trazer material sozinhas.
+// Utterances vazias de assunto, que nunca deveriam trazer material sozinhas.
 var falasVazias = []string{"Yes.", "I don't know.", "Okay, thanks!", "Can you repeat that, please?", "Hmm, let me think."}
 
-// GerarExemplos usa o LLM para escrever exemplos a partir dos materiais:
+// GenerateExamples usa o LLM para escrever exemplos a partir dos materiais:
 // falas que deveriam achar cada material e falas que não deveriam achar
 // nada. É um ponto de partida: edite o arquivo e acrescente falas reais suas.
-func (b *Base) GerarExemplos(ctx context.Context, porMaterial int, progresso func(string)) ([]Exemplo, error) {
-	materiais := b.Materiais()
+func (b *Base) GenerateExamples(ctx context.Context, porMaterial int, progresso func(string)) ([]Example, error) {
+	materiais := b.Materials()
 	if len(materiais) == 0 {
 		return nil, errors.New("não há materiais para gerar exemplos")
 	}
 	if porMaterial <= 0 {
 		porMaterial = 6
 	}
-	trechos, err := b.arm.Trechos(ctx)
+	trechos, err := b.arm.Chunks(ctx)
 	if err != nil {
 		return nil, err
 	}
 	inicio := map[string]string{}
 	for _, t := range trechos {
-		if t.Ordem <= 1 && len(inicio[t.Material]) < 1500 {
-			inicio[t.Material] += t.Texto + "\n"
+		if t.Order <= 1 && len(inicio[t.Material]) < 1500 {
+			inicio[t.Material] += t.Text + "\n"
 		}
 	}
 
-	var out []Exemplo
+	var out []Example
 	var temas []string
 	for i, m := range materiais {
 		if i >= 15 {
 			break // o suficiente para calibrar
 		}
 		if progresso != nil {
-			progresso(fmt.Sprintf("escrevendo exemplos para %s", m.Nome))
+			progresso(fmt.Sprintf("escrevendo exemplos para %s", m.Name))
 		}
-		temas = append(temas, fmt.Sprintf("- %s: %s", m.Nome, m.Resumo))
+		temas = append(temas, fmt.Sprintf("- %s: %s", m.Name, m.Summary))
 		resp, err := b.llm.ChatJSON(ctx, []llm.Message{
-			{Role: "system", Content: fmt.Sprintf(promptExemplosMaterial, m.Nome, m.Resumo, strings.Join(primeiras(m.Palavras, 20), ", "), corta(inicio[m.ID], 1500))},
+			{Role: "system", Content: fmt.Sprintf(promptExemplosMaterial, m.Name, m.Summary, strings.Join(primeiras(m.Words, 20), ", "), corta(inicio[m.ID], 1500))},
 			{Role: "user", Content: "Write the test data now."},
 		})
 		if err != nil {
-			return nil, fmt.Errorf("gerando exemplos para %s: %w", m.Nome, err)
+			return nil, fmt.Errorf("gerando exemplos para %s: %w", m.Name, err)
 		}
 		var r struct {
-			Falas  []string  `json:"falas"`
-			Trocas []Exemplo `json:"trocas"`
+			Utterances []string  `json:"falas"`
+			Swaps      []Example `json:"trocas"`
 		}
 		if json.Unmarshal([]byte(soObjeto(resp)), &r) != nil {
 			continue
 		}
 		n := 0
-		for _, f := range r.Falas {
+		for _, f := range r.Utterances {
 			if f = strings.TrimSpace(f); f != "" && n < porMaterial {
-				out = append(out, Exemplo{Fala: f, Material: m.Nome})
+				out = append(out, Example{Utterance: f, Material: m.Name})
 				n++
 			}
 		}
-		for _, t := range r.Trocas {
-			if strings.TrimSpace(t.Professor) != "" && strings.TrimSpace(t.Fala) != "" && n < porMaterial {
-				out = append(out, Exemplo{Professor: strings.TrimSpace(t.Professor), Fala: strings.TrimSpace(t.Fala), Material: m.Nome})
+		for _, t := range r.Swaps {
+			if strings.TrimSpace(t.Teacher) != "" && strings.TrimSpace(t.Utterance) != "" && n < porMaterial {
+				out = append(out, Example{Teacher: strings.TrimSpace(t.Teacher), Utterance: strings.TrimSpace(t.Utterance), Material: m.Name})
 				n++
 			}
 		}
@@ -301,16 +301,16 @@ func (b *Base) GerarExemplos(ctx context.Context, porMaterial int, progresso fun
 		return nil, fmt.Errorf("gerando exemplos de outros assuntos: %w", err)
 	}
 	var fora struct {
-		Falas []string `json:"falas"`
+		Utterances []string `json:"falas"`
 	}
 	_ = json.Unmarshal([]byte(soObjeto(resp)), &fora)
-	for _, f := range fora.Falas {
+	for _, f := range fora.Utterances {
 		if f = strings.TrimSpace(f); f != "" {
-			out = append(out, Exemplo{Fala: f})
+			out = append(out, Example{Utterance: f})
 		}
 	}
 	for _, f := range falasVazias {
-		out = append(out, Exemplo{Fala: f})
+		out = append(out, Example{Utterance: f})
 	}
 	return out, nil
 }

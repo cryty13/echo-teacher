@@ -11,15 +11,15 @@ import (
 )
 
 func TestJuntar(t *testing.T) {
-	a := make([]float32, 10*Taxa)
+	a := make([]float32, 10*SampleRate)
 	// dois trechos que se encostam com a margem + um separado
-	out := juntar(a, [][2]int{{Taxa, 2 * Taxa}, {2*Taxa + 100, 3 * Taxa}, {6 * Taxa, 7 * Taxa}}, Taxa/10)
-	esperado := (3*Taxa + Taxa/10 - (Taxa - Taxa/10)) + Taxa/5 + (Taxa + 2*Taxa/10)
+	out := juntar(a, [][2]int{{SampleRate, 2 * SampleRate}, {2*SampleRate + 100, 3 * SampleRate}, {6 * SampleRate, 7 * SampleRate}}, SampleRate/10)
+	esperado := (3*SampleRate + SampleRate/10 - (SampleRate - SampleRate/10)) + SampleRate/5 + (SampleRate + 2*SampleRate/10)
 	if len(out) != esperado {
 		t.Fatalf("tamanho %d, esperava %d", len(out), esperado)
 	}
 	// margem não passa das bordas
-	if out := juntar(a[:Taxa], [][2]int{{0, Taxa}}, Taxa); len(out) != Taxa {
+	if out := juntar(a[:SampleRate], [][2]int{{0, SampleRate}}, SampleRate); len(out) != SampleRate {
 		t.Fatalf("passou da borda: %d", len(out))
 	}
 }
@@ -32,40 +32,40 @@ func TestSileroDeVerdade(t *testing.T) {
 	if raiz == "" || wavPath == "" {
 		t.Skip("defina PROFESSOR_MODELOS e PROFESSOR_WAV_EN para testar com o modelo de verdade")
 	}
-	f, err := Novo(Opcoes{Modelo: filepath.Join(raiz, "vad", "silero_vad.onnx")})
+	f, err := New(Opcoes{Model: filepath.Join(raiz, "vad", "silero_vad.onnx")})
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer f.Close()
 
 	// 3 s de silêncio com chiado e um clique: não é fala.
-	ruido := make([]float32, 3*Taxa)
+	ruido := make([]float32, 3*SampleRate)
 	for i := range ruido {
 		ruido[i] = float32(rand.NormFloat64() * 0.01)
 	}
-	for i := Taxa; i < Taxa+200; i++ {
+	for i := SampleRate; i < SampleRate+200; i++ {
 		ruido[i] = float32(math.Sin(float64(i))) * 0.8
 	}
-	if r, _ := f.Filtrar(ruido); r.TemFala() {
-		t.Fatalf("achou fala no ruído: %+v", r.Falas)
+	if r, _ := f.Filter(ruido); r.HasSpeech() {
+		t.Fatalf("achou fala no ruído: %+v", r.Utterances)
 	}
 
-	// Fala de verdade com 1,5 s de silêncio antes e depois: acha a fala e corta o silêncio.
+	// Utterance de verdade com 1,5 s de silêncio antes e depois: acha a fala e corta o silêncio.
 	wav, _ := os.ReadFile(wavPath)
 	fala, taxa, err := audio.DecodeWAV(wav)
 	if err != nil {
 		t.Fatal(err)
 	}
-	fala = audio.Reamostrar(fala, taxa, Taxa)
-	silencio := make([]float32, Taxa*3/2)
+	fala = audio.Resample(fala, taxa, SampleRate)
+	silencio := make([]float32, SampleRate*3/2)
 	entrada := append(append(append([]float32{}, silencio...), fala...), silencio...)
-	r, err := f.Filtrar(entrada)
+	r, err := f.Filter(entrada)
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Logf("fala: %d trecho(s), %.2fs de fala, %.2fs → %.2fs", r.Falas, r.SegFala, r.SegTotal, float64(len(r.Amostras))/Taxa)
-	if !r.TemFala() || len(r.Amostras) >= len(entrada)-Taxa || r.SegFala < 1 {
-		t.Fatalf("resultado inesperado: %+v", r.Falas)
+	t.Logf("fala: %d trecho(s), %.2fs de fala, %.2fs → %.2fs", r.Utterances, r.SpeechSeconds, r.TotalSeconds, float64(len(r.Samples))/SampleRate)
+	if !r.HasSpeech() || len(r.Samples) >= len(entrada)-SampleRate || r.SpeechSeconds < 1 {
+		t.Fatalf("resultado inesperado: %+v", r.Utterances)
 	}
 }
 
@@ -74,12 +74,12 @@ func TestFluxoDeVerdade(t *testing.T) {
 	if raiz == "" || wavPath == "" {
 		t.Skip("defina PROFESSOR_MODELOS e PROFESSOR_WAV_EN")
 	}
-	f, err := Novo(Opcoes{Modelo: filepath.Join(raiz, "vad", "silero_vad.onnx")})
+	f, err := New(Opcoes{Model: filepath.Join(raiz, "vad", "silero_vad.onnx")})
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer f.Close()
-	fl, err := f.NovoFluxo(0.7)
+	fl, err := f.NewStream(0.7)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -87,25 +87,25 @@ func TestFluxoDeVerdade(t *testing.T) {
 
 	wav, _ := os.ReadFile(wavPath)
 	fala, taxa, _ := audio.DecodeWAV(wav)
-	fala = audio.Reamostrar(fala, taxa, Taxa)
-	silencio := make([]float32, Taxa)
+	fala = audio.Resample(fala, taxa, SampleRate)
+	silencio := make([]float32, SampleRate)
 	microfone := append(append(append(append([]float32{}, silencio...), fala...), silencio...), fala...)
 	microfone = append(microfone, silencio...)
 
-	var eventos []Evento
+	var eventos []Event
 	for i := 0; i < len(microfone); i += 1600 { // 100 ms por vez
-		eventos = append(eventos, fl.Aceitar(microfone[i:min(i+1600, len(microfone))])...)
+		eventos = append(eventos, fl.Accept(microfone[i:min(i+1600, len(microfone))])...)
 	}
-	var tipos []TipoEvento
+	var tipos []EventKind
 	for _, e := range eventos {
-		tipos = append(tipos, e.Tipo)
+		tipos = append(tipos, e.Kind)
 	}
 	t.Logf("eventos: %v", tipos)
-	if len(eventos) != 4 || eventos[0].Tipo != ComecouFala || eventos[1].Tipo != AcabouFala || eventos[3].Tipo != AcabouFala {
+	if len(eventos) != 4 || eventos[0].Kind != SpeechStarted || eventos[1].Kind != SpeechEnded || eventos[3].Kind != SpeechEnded {
 		t.Fatalf("esperava começou/acabou duas vezes: %v", tipos)
 	}
-	orig := float64(len(fala)) / Taxa
-	if seg := float64(len(eventos[1].Amostras)) / Taxa; seg < 0.7*orig || seg > orig+1.2 {
+	orig := float64(len(fala)) / SampleRate
+	if seg := float64(len(eventos[1].Samples)) / SampleRate; seg < 0.7*orig || seg > orig+1.2 {
 		t.Fatalf("a fala entregue tem %.2fs (a original tem %.2fs)", seg, orig)
 	}
 }

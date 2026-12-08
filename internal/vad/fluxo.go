@@ -7,26 +7,26 @@ import (
 	sherpa "github.com/k2-fsa/sherpa-onnx-go/v2/sherpa_onnx"
 )
 
-// TipoEvento diz o que o VAD percebeu no microfone.
-type TipoEvento int
+// EventKind diz o que o VAD percebeu no microfone.
+type EventKind int
 
 const (
-	ComecouFala TipoEvento = iota // a pessoa começou a falar
-	AcabouFala                    // a pessoa parou de falar (silêncio maior que a pausa)
+	SpeechStarted EventKind = iota // a pessoa começou a falar
+	SpeechEnded                    // a pessoa parou de falar (silêncio maior que a pausa)
 )
 
-// Evento é algo que aconteceu no fluxo do microfone.
-type Evento struct {
-	Tipo TipoEvento
-	// Em ComecouFala: o áudio do começo da fala que já chegou (inclui ~0,4 s antes),
+// Event é algo que aconteceu no fluxo do microfone.
+type Event struct {
+	Kind EventKind
+	// Em SpeechStarted: o áudio do começo da fala que já chegou (inclui ~0,4 s antes),
 	// para a transcrição ao vivo não perder a primeira palavra.
-	// Em AcabouFala: a fala inteira (com um pouco antes do começo).
-	Amostras []float32
+	// Em SpeechEnded: a fala inteira (com um pouco antes do começo).
+	Samples []float32
 }
 
-// Fluxo acompanha o microfone ao vivo: avisa quando a fala começa e entrega a
+// Stream acompanha o microfone ao vivo: avisa quando a fala começa e entrega a
 // fala inteira quando ela termina. Cada aluno tem o seu (o VAD guarda estado).
-type Fluxo struct {
+type Stream struct {
 	mu      sync.Mutex
 	vad     *sherpa.VoiceActivityDetector
 	resto   []float32 // pedaço que ainda não completou uma janela
@@ -35,34 +35,34 @@ type Fluxo struct {
 	inicio  []float32 // "recente" congelado quando a fala começou
 }
 
-const preFala = Taxa * 4 / 10
+const preFala = SampleRate * 4 / 10
 
-// NovoFluxo cria um detector ao vivo. pausa = segundos de silêncio que encerram a fala.
-func (f *Filtro) NovoFluxo(pausa float32) (*Fluxo, error) {
+// NewStream cria um detector ao vivo. pausa = segundos de silêncio que encerram a fala.
+func (f *Filter) NewStream(pausa float32) (*Stream, error) {
 	if pausa <= 0 {
 		pausa = 0.7
 	}
 	c := sherpa.VadModelConfig{
 		SileroVad: sherpa.SileroVadModelConfig{
-			Model:              f.o.Modelo,
-			Threshold:          f.o.Limiar,
+			Model:              f.o.Model,
+			Threshold:          f.o.Threshold,
 			MinSilenceDuration: pausa,
-			MinSpeechDuration:  f.o.MinFala,
+			MinSpeechDuration:  f.o.MinSpeech,
 			WindowSize:         512,
 			MaxSpeechDuration:  30,
 		},
-		SampleRate: Taxa,
+		SampleRate: SampleRate,
 		NumThreads: 1,
 	}
 	v := sherpa.NewVoiceActivityDetector(&c, 60)
 	if v == nil {
 		return nil, errors.New("não consegui criar o detector de fala")
 	}
-	return &Fluxo{vad: v}, nil
+	return &Stream{vad: v}, nil
 }
 
 // Close libera o detector.
-func (fl *Fluxo) Close() {
+func (fl *Stream) Close() {
 	fl.mu.Lock()
 	defer fl.mu.Unlock()
 	if fl.vad != nil {
@@ -71,21 +71,21 @@ func (fl *Fluxo) Close() {
 	}
 }
 
-// EmFala diz se a pessoa está falando agora.
-func (fl *Fluxo) EmFala() bool {
+// InSpeech diz se a pessoa está falando agora.
+func (fl *Stream) InSpeech() bool {
 	fl.mu.Lock()
 	defer fl.mu.Unlock()
 	return fl.emFala
 }
 
-// Aceitar recebe mais áudio do microfone (16 kHz) e devolve o que aconteceu.
-func (fl *Fluxo) Aceitar(amostras []float32) []Evento {
+// Accept recebe mais áudio do microfone (16 kHz) e devolve o que aconteceu.
+func (fl *Stream) Accept(amostras []float32) []Event {
 	fl.mu.Lock()
 	defer fl.mu.Unlock()
 	if fl.vad == nil {
 		return nil
 	}
-	var eventos []Evento
+	var eventos []Event
 	dados := append(fl.resto, amostras...)
 	const janela = 512
 	i := 0
@@ -102,13 +102,13 @@ func (fl *Fluxo) Aceitar(amostras []float32) []Evento {
 			fl.emFala = true
 			fl.inicio = append([]float32(nil), fl.recente...)
 			comeco := append(append([]float32(nil), fl.inicio...), dados[i+janela:]...)
-			eventos = append(eventos, Evento{Tipo: ComecouFala, Amostras: comeco})
+			eventos = append(eventos, Event{Kind: SpeechStarted, Samples: comeco})
 		}
 		for !fl.vad.IsEmpty() {
 			seg := fl.vad.Front()
 			fl.vad.Pop()
 			fala := append(append([]float32(nil), fl.inicio...), seg.Samples...)
-			eventos = append(eventos, Evento{Tipo: AcabouFala, Amostras: fala})
+			eventos = append(eventos, Event{Kind: SpeechEnded, Samples: fala})
 			fl.emFala, fl.inicio, fl.recente = false, nil, nil
 		}
 	}
@@ -116,8 +116,8 @@ func (fl *Fluxo) Aceitar(amostras []float32) []Evento {
 	return eventos
 }
 
-// Reiniciar descarta o que estava em andamento (ex.: o aluno desligou o mãos livres).
-func (fl *Fluxo) Reiniciar() {
+// Reset descarta o que estava em andamento (ex.: o aluno desligou o mãos livres).
+func (fl *Stream) Reset() {
 	fl.mu.Lock()
 	defer fl.mu.Unlock()
 	if fl.vad != nil {

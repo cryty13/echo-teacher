@@ -11,9 +11,9 @@ import (
 	"sync"
 )
 
-// ArmazemJSON guarda tudo num arquivo e busca em memória. Para materiais
+// JSONStore guarda tudo num arquivo e busca em memória. Para materiais
 // pessoais (milhares de trechos) é rápido e não precisa de banco.
-type ArmazemJSON struct {
+type JSONStore struct {
 	arquivo string
 
 	mu   sync.RWMutex
@@ -21,21 +21,21 @@ type ArmazemJSON struct {
 }
 
 type arquivoBase struct {
-	Versao    int        `json:"versao"`
-	Modelo    string     `json:"modelo"`
-	Perfil    Perfil     `json:"perfil"`
-	Ajustes   Ajustes    `json:"ajustes"`
-	Materiais []Material `json:"materiais"`
-	Trechos   []Trecho   `json:"trechos"`
+	Version   int        `json:"versao"`
+	Model     string     `json:"modelo"`
+	Profile   Profile    `json:"perfil"`
+	Tuning    Tuning     `json:"ajustes"`
+	Materials []Material `json:"materiais"`
+	Chunks    []Chunk    `json:"trechos"`
 }
 
-// AbrirArmazemJSON abre (ou cria) dados/conhecimento.json.
-func AbrirArmazemJSON(dados string) (*ArmazemJSON, error) {
+// OpenJSONStore abre (ou cria) dados/conhecimento.json.
+func OpenJSONStore(dados string) (*JSONStore, error) {
 	if err := os.MkdirAll(dados, 0o755); err != nil {
 		return nil, err
 	}
-	a := &ArmazemJSON{arquivo: filepath.Join(dados, "conhecimento.json")}
-	a.dado.Versao = 2
+	a := &JSONStore{arquivo: filepath.Join(dados, "conhecimento.json")}
+	a.dado.Version = 2
 	conteudo, err := os.ReadFile(a.arquivo)
 	switch {
 	case errors.Is(err, os.ErrNotExist):
@@ -46,60 +46,60 @@ func AbrirArmazemJSON(dados string) (*ArmazemJSON, error) {
 	if err := json.Unmarshal(conteudo, &a.dado); err != nil {
 		return nil, fmt.Errorf("%s está corrompido: %w", a.arquivo, err)
 	}
-	a.dado.Versao = 2
+	a.dado.Version = 2
 	return a, nil
 }
 
-// Arquivo devolve o caminho do arquivo da base.
-func (a *ArmazemJSON) Arquivo() string { return a.arquivo }
+// File devolve o caminho do arquivo da base.
+func (a *JSONStore) File() string { return a.arquivo }
 
-func (a *ArmazemJSON) Carregar(context.Context) (Estado, error) {
+func (a *JSONStore) Load(context.Context) (State, error) {
 	a.mu.RLock()
 	defer a.mu.RUnlock()
-	return Estado{
-		Modelo:    a.dado.Modelo,
-		Perfil:    a.dado.Perfil,
-		Ajustes:   a.dado.Ajustes,
-		Materiais: append([]Material(nil), a.dado.Materiais...),
+	return State{
+		Model:     a.dado.Model,
+		Profile:   a.dado.Profile,
+		Tuning:    a.dado.Tuning,
+		Materials: append([]Material(nil), a.dado.Materials...),
 	}, nil
 }
 
-func (a *ArmazemJSON) TrocarModelo(_ context.Context, modelo string) error {
+func (a *JSONStore) SwitchModel(_ context.Context, modelo string) error {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	a.dado.Modelo = modelo
-	a.dado.Materiais, a.dado.Trechos = nil, nil
+	a.dado.Model = modelo
+	a.dado.Materials, a.dado.Chunks = nil, nil
 	return a.salvar()
 }
 
-func (a *ArmazemJSON) SalvarPerfil(_ context.Context, p Perfil) error {
+func (a *JSONStore) SaveProfile(_ context.Context, p Profile) error {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	a.dado.Perfil = p
+	a.dado.Profile = p
 	return a.salvar()
 }
 
-func (a *ArmazemJSON) SalvarAjustes(_ context.Context, aj Ajustes) error {
+func (a *JSONStore) SaveTuning(_ context.Context, aj Tuning) error {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	a.dado.Ajustes = aj
+	a.dado.Tuning = aj
 	return a.salvar()
 }
 
-func (a *ArmazemJSON) AdicionarMaterial(_ context.Context, m Material, trechos []Trecho) error {
+func (a *JSONStore) AddMaterial(_ context.Context, m Material, trechos []Chunk) error {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	a.dado.Materiais = append(a.dado.Materiais, m)
-	a.dado.Trechos = append(a.dado.Trechos, trechos...)
+	a.dado.Materials = append(a.dado.Materials, m)
+	a.dado.Chunks = append(a.dado.Chunks, trechos...)
 	return a.salvar()
 }
 
-func (a *ArmazemJSON) RemoverMaterial(_ context.Context, id string) error {
+func (a *JSONStore) RemoveMaterial(_ context.Context, id string) error {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	achou := false
-	materiais := a.dado.Materiais[:0]
-	for _, m := range a.dado.Materiais {
+	materiais := a.dado.Materials[:0]
+	for _, m := range a.dado.Materials {
 		if m.ID == id {
 			achou = true
 			continue
@@ -109,22 +109,22 @@ func (a *ArmazemJSON) RemoverMaterial(_ context.Context, id string) error {
 	if !achou {
 		return os.ErrNotExist
 	}
-	a.dado.Materiais = materiais
-	trechos := a.dado.Trechos[:0]
-	for _, t := range a.dado.Trechos {
+	a.dado.Materials = materiais
+	trechos := a.dado.Chunks[:0]
+	for _, t := range a.dado.Chunks {
 		if t.Material != id {
 			trechos = append(trechos, t)
 		}
 	}
-	a.dado.Trechos = trechos
+	a.dado.Chunks = trechos
 	return a.salvar()
 }
 
-func (a *ArmazemJSON) Candidatos(_ context.Context, vetor []float32, n int) ([]Candidato, error) {
+func (a *JSONStore) Candidates(_ context.Context, vetor []float32, n int) ([]Candidate, error) {
 	a.mu.RLock()
-	out := make([]Candidato, 0, len(a.dado.Trechos))
-	for _, t := range a.dado.Trechos {
-		out = append(out, Candidato{Material: t.Material, Ordem: t.Ordem, Texto: t.Texto, Score: float64(dot(vetor, t.Vetor))})
+	out := make([]Candidate, 0, len(a.dado.Chunks))
+	for _, t := range a.dado.Chunks {
+		out = append(out, Candidate{Material: t.Material, Order: t.Order, Text: t.Text, Score: float64(dot(vetor, t.Vector))})
 	}
 	a.mu.RUnlock()
 	sort.Slice(out, func(i, j int) bool { return out[i].Score > out[j].Score })
@@ -134,16 +134,16 @@ func (a *ArmazemJSON) Candidatos(_ context.Context, vetor []float32, n int) ([]C
 	return out, nil
 }
 
-func (a *ArmazemJSON) Trechos(context.Context) ([]Trecho, error) {
+func (a *JSONStore) Chunks(context.Context) ([]Chunk, error) {
 	a.mu.RLock()
 	defer a.mu.RUnlock()
-	return append([]Trecho(nil), a.dado.Trechos...), nil
+	return append([]Chunk(nil), a.dado.Chunks...), nil
 }
 
-func (a *ArmazemJSON) Close() error { return nil }
+func (a *JSONStore) Close() error { return nil }
 
 // salvar grava de forma atômica (precisa do lock).
-func (a *ArmazemJSON) salvar() error {
+func (a *JSONStore) salvar() error {
 	conteudo, err := json.Marshal(a.dado)
 	if err != nil {
 		return err

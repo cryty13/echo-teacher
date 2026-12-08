@@ -22,14 +22,14 @@ import (
 // ter a extensão pgvector (a imagem pgvector/pgvector já tem).
 type fabrica struct {
 	nome  string
-	abrir func(t *testing.T) (abrir func() Armazem)
+	abrir func(t *testing.T) (abrir func() Store)
 }
 
 func fabricas(t *testing.T) []fabrica {
-	out := []fabrica{{"json", func(t *testing.T) func() Armazem {
+	out := []fabrica{{"json", func(t *testing.T) func() Store {
 		dir := t.TempDir()
-		return func() Armazem {
-			a, err := AbrirArmazemJSON(dir)
+		return func() Store {
+			a, err := OpenJSONStore(dir)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -41,12 +41,12 @@ func fabricas(t *testing.T) []fabrica {
 		t.Log("PROFESSOR_TEST_PG vazio: pulando os testes no Postgres")
 		return out
 	}
-	return append(out, fabrica{"postgres", func(t *testing.T) func() Armazem {
+	return append(out, fabrica{"postgres", func(t *testing.T) func() Store {
 		banco := bancoDeTeste(t, dsn)
-		return func() Armazem {
+		return func() Store {
 			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 			defer cancel()
-			a, err := AbrirArmazemPostgres(ctx, banco)
+			a, err := OpenPostgresStore(ctx, banco)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -88,48 +88,48 @@ func TestArmazens(t *testing.T) {
 			abrir := f.abrir(t)
 			a := abrir()
 
-			e, err := a.Carregar(ctx)
-			if err != nil || e.Modelo != "" || len(e.Materiais) != 0 {
+			e, err := a.Load(ctx)
+			if err != nil || e.Model != "" || len(e.Materials) != 0 {
 				t.Fatalf("vazio: %+v %v", e, err)
 			}
-			if err := a.TrocarModelo(ctx, "nomic-embed-text"); err != nil {
+			if err := a.SwitchModel(ctx, "nomic-embed-text"); err != nil {
 				t.Fatal(err)
 			}
-			if err := a.SalvarPerfil(ctx, Perfil{Nivel: "B1", Objetivo: "viajar"}); err != nil {
+			if err := a.SaveProfile(ctx, Profile{Level: "B1", Goal: "viajar"}); err != nil {
 				t.Fatal(err)
 			}
-			aj := Ajustes{Modelo: "nomic-embed-text", Limiar: 0.52, Margem: 0.08, Exemplos: 40, Acerto: 0.9,
-				Calibrado: time.Date(2026, 12, 7, 18, 0, 0, 0, time.UTC)}
-			if err := a.SalvarAjustes(ctx, aj); err != nil {
+			aj := Tuning{Model: "nomic-embed-text", Threshold: 0.52, Margin: 0.08, Examples: 40, Accuracy: 0.9,
+				CalibratedAt: time.Date(2026, 12, 7, 18, 0, 0, 0, time.UTC)}
+			if err := a.SaveTuning(ctx, aj); err != nil {
 				t.Fatal(err)
 			}
 
 			criado := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
-			m1 := Material{ID: "aaa", Nome: "unit3.txt", Arquivo: "unit3.txt", Hash: "h1", Resumo: "past", Palavras: []string{"went"}, Trechos: 2, Criado: criado}
-			m2 := Material{ID: "bbb", Nome: "unit5.md", Arquivo: "unit5.md", Hash: "h2", Trechos: 1, Criado: criado.Add(time.Hour)}
-			if err := a.AdicionarMaterial(ctx, m1, []Trecho{
-				{Material: "aaa", Ordem: 0, Texto: "past simple", Vetor: vetor(1, 0, 0)},
-				{Material: "aaa", Ordem: 1, Texto: "irregular verbs", Vetor: vetor(0.9, 0.1, 0)},
+			m1 := Material{ID: "aaa", Name: "unit3.txt", File: "unit3.txt", Hash: "h1", Summary: "past", Words: []string{"went"}, Chunks: 2, CreatedAt: criado}
+			m2 := Material{ID: "bbb", Name: "unit5.md", File: "unit5.md", Hash: "h2", Chunks: 1, CreatedAt: criado.Add(time.Hour)}
+			if err := a.AddMaterial(ctx, m1, []Chunk{
+				{Material: "aaa", Order: 0, Text: "past simple", Vector: vetor(1, 0, 0)},
+				{Material: "aaa", Order: 1, Text: "irregular verbs", Vector: vetor(0.9, 0.1, 0)},
 			}); err != nil {
 				t.Fatal(err)
 			}
-			if err := a.AdicionarMaterial(ctx, m2, []Trecho{
-				{Material: "bbb", Ordem: 0, Texto: "menu and bill", Vetor: vetor(0, 1, 0)},
+			if err := a.AddMaterial(ctx, m2, []Chunk{
+				{Material: "bbb", Order: 0, Text: "menu and bill", Vector: vetor(0, 1, 0)},
 			}); err != nil {
 				t.Fatal(err)
 			}
 
-			c, err := a.Candidatos(ctx, vetor(1, 0.05, 0), 10)
+			c, err := a.Candidates(ctx, vetor(1, 0.05, 0), 10)
 			if err != nil {
 				t.Fatal(err)
 			}
-			if len(c) != 3 || c[0].Texto != "past simple" || c[0].Material != "aaa" || c[1].Ordem != 1 || c[2].Material != "bbb" {
+			if len(c) != 3 || c[0].Text != "past simple" || c[0].Material != "aaa" || c[1].Order != 1 || c[2].Material != "bbb" {
 				t.Fatalf("candidatos: %+v", c)
 			}
 			if c[0].Score < 0.99 || c[0].Score > 1.0001 || c[2].Score > 0.1 {
 				t.Fatalf("scores fora do esperado (cosseno): %+v", c)
 			}
-			if c, _ := a.Candidatos(ctx, vetor(1, 0, 0), 1); len(c) != 1 {
+			if c, _ := a.Candidates(ctx, vetor(1, 0, 0), 1); len(c) != 1 {
 				t.Fatalf("limite n: %+v", c)
 			}
 
@@ -137,41 +137,41 @@ func TestArmazens(t *testing.T) {
 			_ = a.Close()
 			a = abrir()
 			defer a.Close()
-			e, err = a.Carregar(ctx)
+			e, err = a.Load(ctx)
 			if err != nil {
 				t.Fatal(err)
 			}
-			if e.Modelo != "nomic-embed-text" || e.Perfil.Nivel != "B1" || e.Ajustes.Limiar != 0.52 ||
-				!e.Ajustes.Calibrado.Equal(aj.Calibrado) || len(e.Materiais) != 2 {
+			if e.Model != "nomic-embed-text" || e.Profile.Level != "B1" || e.Tuning.Threshold != 0.52 ||
+				!e.Tuning.CalibratedAt.Equal(aj.CalibratedAt) || len(e.Materials) != 2 {
 				t.Fatalf("depois de reabrir: %+v", e)
 			}
-			if got := e.Materiais[0]; got.Nome != "unit3.txt" || got.Palavras[0] != "went" || !got.Criado.Equal(criado) {
+			if got := e.Materials[0]; got.Name != "unit3.txt" || got.Words[0] != "went" || !got.CreatedAt.Equal(criado) {
 				t.Fatalf("material: %+v", got)
 			}
-			tr, err := a.Trechos(ctx)
-			if err != nil || len(tr) != 3 || len(tr[0].Vetor) != 3 {
+			tr, err := a.Chunks(ctx)
+			if err != nil || len(tr) != 3 || len(tr[0].Vector) != 3 {
 				t.Fatalf("trechos: %+v %v", tr, err)
 			}
 
-			if err := a.RemoverMaterial(ctx, "aaa"); err != nil {
+			if err := a.RemoveMaterial(ctx, "aaa"); err != nil {
 				t.Fatal(err)
 			}
-			if err := a.RemoverMaterial(ctx, "aaa"); !os.IsNotExist(err) {
+			if err := a.RemoveMaterial(ctx, "aaa"); !os.IsNotExist(err) {
 				t.Fatalf("remover de novo deveria dar 'não existe': %v", err)
 			}
-			if c, _ := a.Candidatos(ctx, vetor(1, 0, 0), 10); len(c) != 1 || c[0].Material != "bbb" {
+			if c, _ := a.Candidates(ctx, vetor(1, 0, 0), 10); len(c) != 1 || c[0].Material != "bbb" {
 				t.Fatalf("os trechos do material removido deveriam ir junto: %+v", c)
 			}
 
 			// Trocar o modelo apaga materiais e trechos, mas não o perfil.
-			if err := a.TrocarModelo(ctx, "outro-modelo"); err != nil {
+			if err := a.SwitchModel(ctx, "outro-modelo"); err != nil {
 				t.Fatal(err)
 			}
-			e, _ = a.Carregar(ctx)
-			if e.Modelo != "outro-modelo" || len(e.Materiais) != 0 || e.Perfil.Nivel != "B1" {
+			e, _ = a.Load(ctx)
+			if e.Model != "outro-modelo" || len(e.Materials) != 0 || e.Profile.Level != "B1" {
 				t.Fatalf("depois de trocar o modelo: %+v", e)
 			}
-			if c, _ := a.Candidatos(ctx, vetor(1, 0, 0), 10); len(c) != 0 {
+			if c, _ := a.Candidates(ctx, vetor(1, 0, 0), 10); len(c) != 0 {
 				t.Fatalf("sobraram trechos: %+v", c)
 			}
 		})
@@ -185,46 +185,46 @@ func TestBaseEmCadaArmazem(t *testing.T) {
 			ctx := context.Background()
 			abrir := f.abrir(t)
 			pasta := filepath.Join(t.TempDir(), "materiais")
-			b, err := AbrirCom(ctx, abrir(), pasta, &fakeEmb{}, fakeResumo{})
+			b, err := OpenWith(ctx, abrir(), pasta, &fakeEmb{}, fakeResumo{})
 			if err != nil {
 				t.Fatal(err)
 			}
-			m, err := b.Adicionar(ctx, "unit3.txt", []byte(materialPassado))
+			m, err := b.Add(ctx, "unit3.txt", []byte(materialPassado))
 			if err != nil {
 				t.Fatal(err)
 			}
-			if _, err := b.Adicionar(ctx, "unit5.md", []byte(materialComida)); err != nil {
+			if _, err := b.Add(ctx, "unit5.md", []byte(materialComida)); err != nil {
 				t.Fatal(err)
 			}
-			res, err := b.Buscar(ctx, "yesterday I went to the beach", 3)
+			res, err := b.Search(ctx, "yesterday I went to the beach", 3)
 			if err != nil || len(res) == 0 || res[0].Material != "unit3.txt" {
 				t.Fatalf("busca: %+v %v", res, err)
 			}
 			_ = b.Close()
 
 			// Reabre com o mesmo modelo: continua lá.
-			b, err = AbrirCom(ctx, abrir(), pasta, &fakeEmb{}, fakeResumo{})
+			b, err = OpenWith(ctx, abrir(), pasta, &fakeEmb{}, fakeResumo{})
 			if err != nil {
 				t.Fatal(err)
 			}
-			if len(b.Materiais()) != 2 {
-				t.Fatalf("materiais: %+v", b.Materiais())
+			if len(b.Materials()) != 2 {
+				t.Fatalf("materiais: %+v", b.Materials())
 			}
-			if err := b.Remover(m.ID); err != nil {
+			if err := b.Remove(m.ID); err != nil {
 				t.Fatal(err)
 			}
-			if res, _ := b.Buscar(ctx, "yesterday I went to the beach", 3); len(res) > 0 && res[0].Material == "unit3.txt" {
+			if res, _ := b.Search(ctx, "yesterday I went to the beach", 3); len(res) > 0 && res[0].Material == "unit3.txt" {
 				t.Fatalf("o material removido continua na busca: %+v", res)
 			}
 			_ = b.Close()
 
 			// Reabre com outro modelo de embeddings: começa do zero.
-			b, err = AbrirCom(ctx, abrir(), pasta, &outroEmb{}, fakeResumo{})
+			b, err = OpenWith(ctx, abrir(), pasta, &outroEmb{}, fakeResumo{})
 			if err != nil {
 				t.Fatal(err)
 			}
 			defer b.Close()
-			if len(b.Materiais()) != 0 {
+			if len(b.Materials()) != 0 {
 				t.Fatal("vetores de outro modelo não se comparam: deveria ter limpado")
 			}
 		})
@@ -238,16 +238,16 @@ func (*outroEmb) Model() string { return "mxbai-embed-large" }
 func TestImportarDoJSON(t *testing.T) {
 	ctx := context.Background()
 	dir := t.TempDir()
-	js, _ := AbrirArmazemJSON(dir)
-	b, err := AbrirCom(ctx, js, filepath.Join(dir, "materiais"), &fakeEmb{}, fakeResumo{})
+	js, _ := OpenJSONStore(dir)
+	b, err := OpenWith(ctx, js, filepath.Join(dir, "materiais"), &fakeEmb{}, fakeResumo{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	_ = b.SalvarPerfil(Perfil{Nivel: "B2"})
-	if _, err := b.Adicionar(ctx, "unit3.txt", []byte(materialPassado)); err != nil {
+	_ = b.SaveProfile(Profile{Level: "B2"})
+	if _, err := b.Add(ctx, "unit3.txt", []byte(materialPassado)); err != nil {
 		t.Fatal(err)
 	}
-	_ = b.SalvarAjustes(ctx, Ajustes{Limiar: 0.6, Margem: 0.05})
+	_ = b.SaveTuning(ctx, Tuning{Threshold: 0.6, Margin: 0.05})
 
 	for _, f := range fabricas(t) {
 		if f.nome == "json" {
@@ -256,26 +256,26 @@ func TestImportarDoJSON(t *testing.T) {
 		t.Run(f.nome, func(t *testing.T) {
 			para := f.abrir(t)()
 			defer para.Close()
-			n, ok, err := ImportarDoJSON(ctx, js, para)
+			n, ok, err := ImportFromJSON(ctx, js, para)
 			if err != nil || !ok || n != 1 {
 				t.Fatalf("importação: %d %v %v", n, ok, err)
 			}
-			b2, err := AbrirCom(ctx, para, filepath.Join(dir, "materiais"), &fakeEmb{}, fakeResumo{})
+			b2, err := OpenWith(ctx, para, filepath.Join(dir, "materiais"), &fakeEmb{}, fakeResumo{})
 			if err != nil {
 				t.Fatal(err)
 			}
-			if b2.Perfil().Nivel != "B2" || len(b2.Materiais()) != 1 {
-				t.Fatalf("depois de importar: %+v %+v", b2.Perfil(), b2.Materiais())
+			if b2.Profile().Level != "B2" || len(b2.Materials()) != 1 {
+				t.Fatalf("depois de importar: %+v %+v", b2.Profile(), b2.Materials())
 			}
-			if a, ok := b2.Ajustes(); !ok || a.Limiar != 0.6 {
+			if a, ok := b2.Tuning(); !ok || a.Threshold != 0.6 {
 				t.Fatalf("ajustes não vieram: %+v", a)
 			}
 			// (com o limiar 0,6 importado a busca pode cortar; os candidatos mostram os vetores)
-			if c, _ := b2.Candidatos(ctx, "yesterday I went to the beach", 5); len(c) == 0 || c[0].Score < 0.3 {
+			if c, _ := b2.Candidates(ctx, "yesterday I went to the beach", 5); len(c) == 0 || c[0].Score < 0.3 {
 				t.Fatalf("os vetores não vieram: %+v", c)
 			}
 			// De novo: o destino já tem dados, não mistura.
-			if _, ok, _ := ImportarDoJSON(ctx, js, para); ok {
+			if _, ok, _ := ImportFromJSON(ctx, js, para); ok {
 				t.Fatal("não deveria importar duas vezes")
 			}
 		})
@@ -288,14 +288,14 @@ func TestPostgresAceitaTextoComNulo(t *testing.T) {
 			ctx := context.Background()
 			a := f.abrir(t)()
 			defer a.Close()
-			_ = a.TrocarModelo(ctx, "nomic-embed-text")
-			m := Material{ID: "nul", Nome: "Aula\x00 1.pdf", Hash: "hnul", Resumo: "Past\x00 simple", Palavras: []string{"went\x00", "\x00"}, Trechos: 1, Criado: time.Now().UTC()}
-			if err := a.AdicionarMaterial(ctx, m, []Trecho{{Material: "nul", Texto: "I\x00 went", Vetor: vetor(1, 0)}}); err != nil {
+			_ = a.SwitchModel(ctx, "nomic-embed-text")
+			m := Material{ID: "nul", Name: "Aula\x00 1.pdf", Hash: "hnul", Summary: "Past\x00 simple", Words: []string{"went\x00", "\x00"}, Chunks: 1, CreatedAt: time.Now().UTC()}
+			if err := a.AddMaterial(ctx, m, []Chunk{{Material: "nul", Text: "I\x00 went", Vector: vetor(1, 0)}}); err != nil {
 				t.Fatalf("o caractere nulo não pode derrubar o envio: %v", err)
 			}
-			e, _ := a.Carregar(ctx)
-			if f.nome == "postgres" && (e.Materiais[0].Nome != "Aula 1.pdf" || len(e.Materiais[0].Palavras) != 1) {
-				t.Fatalf("limpeza: %+v", e.Materiais[0])
+			e, _ := a.Load(ctx)
+			if f.nome == "postgres" && (e.Materials[0].Name != "Aula 1.pdf" || len(e.Materials[0].Words) != 1) {
+				t.Fatalf("limpeza: %+v", e.Materials[0])
 			}
 		})
 	}

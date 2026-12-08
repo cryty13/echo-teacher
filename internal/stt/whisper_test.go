@@ -62,10 +62,10 @@ func TestSemRepeticao(t *testing.T) {
 }
 
 func TestArrumar(t *testing.T) {
-	if got := Arrumar("YESTERDAY I GO TO THE BEACH I'M HAPPY"); got != "Yesterday I go to the beach I'm happy" {
+	if got := Tidy("YESTERDAY I GO TO THE BEACH I'M HAPPY"); got != "Yesterday I go to the beach I'm happy" {
 		t.Fatalf("veio %q", got)
 	}
-	if Arrumar("  ") != "" {
+	if Tidy("  ") != "" {
 		t.Fatal("vazio deveria continuar vazio")
 	}
 }
@@ -86,16 +86,16 @@ func TestStreamingDeVerdade(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	amostras = audio.Reamostrar(amostras, taxa, 16000)
-	f := s.NovaFala()
+	amostras = audio.Resample(amostras, taxa, 16000)
+	f := s.NewUtterance()
 	defer f.Close()
 	var parciais []string
 	for i := 0; i < len(amostras); i += 1600 { // pedaços de 100 ms, como o microfone
-		if txt, mudou := f.Aceitar(amostras[i:min(i+1600, len(amostras))]); mudou {
+		if txt, mudou := f.Accept(amostras[i:min(i+1600, len(amostras))]); mudou {
 			parciais = append(parciais, txt)
 		}
 	}
-	final := f.Terminar()
+	final := f.Finish()
 	t.Logf("parciais: %d, última: %q, final: %q", len(parciais), parciais[len(parciais)-1], final)
 	if len(parciais) < 2 || len(strings.Fields(final)) < 3 {
 		t.Fatalf("streaming não funcionou: %v / %q", parciais, final)

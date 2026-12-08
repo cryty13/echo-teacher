@@ -75,7 +75,7 @@ type recorder struct {
 	text      strings.Builder
 	suspect   []string
 	fontes    []string
-	correcoes []Correcao
+	correcoes []Correction
 }
 
 func (r *recorder) Status(string)                      {}
@@ -87,7 +87,7 @@ func (r *recorder) Speak(t string, l tts.Lang, sp float64) {
 func (r *recorder) DrillSentence(string, int, int) {}
 func (r *recorder) DrillResult(d DrillResult)      { r.results = append(r.results, d) }
 func (r *recorder) Sources(m []string)             { r.fontes = append(r.fontes, m...) }
-func (r *recorder) Corrections(c Correcao)         { r.correcoes = append(r.correcoes, c) }
+func (r *recorder) Corrections(c Correction)       { r.correcoes = append(r.correcoes, c) }
 
 func words(ws ...string) []stt.Word {
 	var out []stt.Word
@@ -142,7 +142,7 @@ func TestTreinoErraDepoisAcerta(t *testing.T) {
 		t.Fatal(err)
 	}
 	r := ev.results[0]
-	if r.Passed || r.Finished || r.Tip == "" || r.Erros[0].Esperado != "thought" {
+	if r.Passed || r.Finished || r.Tip == "" || r.Mistakes[0].Expected != "thought" {
 		t.Fatalf("primeira tentativa: %+v", r)
 	}
 	if !s.InDrill() || s.drill.attempt != 2 {
@@ -156,7 +156,7 @@ func TestTreinoErraDepoisAcerta(t *testing.T) {
 	if err := s.HandleAudio(context.Background(), nil, ev); err != nil {
 		t.Fatal(err)
 	}
-	if r := ev.results[1]; !r.Passed || !r.Finished || r.Nota != 1 {
+	if r := ev.results[1]; !r.Passed || !r.Finished || r.Score != 1 {
 		t.Fatalf("segunda tentativa: %+v", r)
 	}
 	if s.InDrill() {
@@ -222,12 +222,12 @@ func TestRepetirDevagar(t *testing.T) {
 
 type fakeConhecimento struct{ consultas []string }
 
-func (f *fakeConhecimento) Contexto() string { return "About the student: studying for 2 years." }
-func (f *fakeConhecimento) Buscar(_ context.Context, q string, _ int) ([]knowledge.Resultado, error) {
+func (f *fakeConhecimento) Context() string { return "About the student: studying for 2 years." }
+func (f *fakeConhecimento) Search(_ context.Context, q string, _ int) ([]knowledge.Result, error) {
 	f.consultas = append(f.consultas, q)
-	return []knowledge.Resultado{{Material: "unit3.txt", Texto: "Irregular verbs: go - went.", Score: 0.8}}, nil
+	return []knowledge.Result{{Material: "unit3.txt", Text: "Irregular verbs: go - went.", Score: 0.8}}, nil
 }
-func (f *fakeConhecimento) Vocabulario(int) []string { return []string{"went", "bought"} }
+func (f *fakeConhecimento) Vocabulary(int) []string { return []string{"went", "bought"} }
 
 func TestConhecimentoEntraNoPrompt(t *testing.T) {
 	l := &fakeLLM{stream: "Great! Where did you go?", chat: []string{"I went there and bought bread."}}
@@ -282,7 +282,7 @@ func TestCorrecaoFaladaAntesDaResposta(t *testing.T) {
 	if len(ev.speak) != 4 || ev.speak[0].text != `Small correction: say "I went", not "I go".` || ev.speak[1].text != "Oh nice!" {
 		t.Fatalf("ordem da fala: %+v", ev.speak)
 	}
-	if len(ev.correcoes) != 1 || ev.correcoes[0].Erros[0].Certo != "I went" || ev.correcoes[0].Corrigida != "Yesterday I went to the beach." {
+	if len(ev.correcoes) != 1 || ev.correcoes[0].Mistakes[0].Right != "I went" || ev.correcoes[0].Corrected != "Yesterday I went to the beach." {
 		t.Fatalf("correção: %+v", ev.correcoes)
 	}
 	if !strings.Contains(l.lastMsgs[0].Content, "Do NOT point out or correct") {
@@ -291,7 +291,7 @@ func TestCorrecaoFaladaAntesDaResposta(t *testing.T) {
 	if !strings.Contains(l.jsonMsgs[1].Content, "Hi! I'm") && !strings.Contains(l.jsonMsgs[1].Content, "Student said: Yesterday I go to the beach") {
 		t.Fatalf("pedido da análise: %q", l.jsonMsgs[1].Content)
 	}
-	if len(s.Correcoes()) != 1 {
+	if len(s.Corrections()) != 1 {
 		t.Fatal("a correção deveria ficar guardada na sessão")
 	}
 }
@@ -301,7 +301,7 @@ func TestSemErroNaoFalaCorrecao(t *testing.T) {
 	s := New(l, fakeSTT{}, Options{Corrections: true}).NewSession()
 	ev := &recorder{}
 	_ = s.HandleText(context.Background(), "I like pizza", ev)
-	if len(ev.speak) != 2 || ev.speak[0].text != "Great!" || len(ev.correcoes) != 1 || len(ev.correcoes[0].Erros) != 0 {
+	if len(ev.speak) != 2 || ev.speak[0].text != "Great!" || len(ev.correcoes) != 1 || len(ev.correcoes[0].Mistakes) != 0 {
 		t.Fatalf("fala: %+v correções: %+v", ev.speak, ev.correcoes)
 	}
 }
@@ -325,13 +325,13 @@ func TestLerCorrecaoFiltraInvencoes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(c.Erros) != 1 || c.Erros[0].Errado != "I go" || c.Erros[0].Tipo != "gramatica" {
-		t.Fatalf("deveria sobrar só o erro de verdade: %+v", c.Erros)
+	if len(c.Mistakes) != 1 || c.Mistakes[0].Wrong != "I go" || c.Mistakes[0].Kind != "gramatica" {
+		t.Fatalf("deveria sobrar só o erro de verdade: %+v", c.Mistakes)
 	}
 	if _, err := lerCorrecao("x", "não é json"); err == nil {
 		t.Fatal("esperava erro com resposta fora do formato")
 	}
-	if f := fraseDeCorrecao([]Erro{{Errado: "a", Certo: "b"}, {Errado: "c", Certo: "d"}, {Errado: "e", Certo: "f"}}); f != `Small corrections: say "b", not "a", and say "d", not "c".` {
+	if f := fraseDeCorrecao([]Mistake{{Wrong: "a", Right: "b"}, {Wrong: "c", Right: "d"}, {Wrong: "e", Right: "f"}}); f != `Small corrections: say "b", not "a", and say "d", not "c".` {
 		t.Fatalf("frase: %q", f)
 	}
 }
@@ -424,7 +424,7 @@ func TestModoDeAula(t *testing.T) {
 	if !strings.Contains(l.lastMsgs[0].Content, "You are a friendly waiter") || len(ev.speak) != 3 {
 		t.Fatalf("abertura do modo: %q / %+v", l.lastMsgs[0].Content, ev.speak)
 	}
-	if len(s.history) != 2 || s.Modo() != "restaurante" {
+	if len(s.history) != 2 || s.Mode() != "restaurante" {
 		t.Fatalf("o modo deveria zerar a conversa e guardar só a abertura: %+v", s.history)
 	}
 	_ = s.HandleText(context.Background(), "A table for two, please", &recorder{})
@@ -452,15 +452,15 @@ func (f *fakeTradutor) ChatJSON(context.Context, []llm.Message) (string, error) 
 func TestTraduzirComCache(t *testing.T) {
 	l := &fakeTradutor{}
 	tu := New(l, fakeSTT{}, Options{})
-	tr, err := tu.Traduzir(context.Background(), "bill", "Could we have the bill?")
-	if err != nil || tr.Traducao != "conta" {
+	tr, err := tu.Translate(context.Background(), "bill", "Could we have the bill?")
+	if err != nil || tr.Translation != "conta" {
 		t.Fatalf("%+v %v", tr, err)
 	}
-	_, _ = tu.Traduzir(context.Background(), "Bill", "Could we have the bill?")
+	_, _ = tu.Translate(context.Background(), "Bill", "Could we have the bill?")
 	if l.chamadas != 1 {
 		t.Fatalf("deveria usar o cache, chamou %d vezes", l.chamadas)
 	}
-	if _, err := tu.Traduzir(context.Background(), "  ", ""); err == nil {
+	if _, err := tu.Translate(context.Background(), "  ", ""); err == nil {
 		t.Fatal("texto vazio deveria dar erro")
 	}
 }
@@ -488,8 +488,8 @@ func (f *fakeSugere) ChatJSON(_ context.Context, msgs []llm.Message) (string, er
 	return `{"traducao":"Onde você foi ontem?"}`, nil
 }
 
-// As sugestões vêm por StreamLivre, linha a linha, em pedaços quebrados.
-func (f *fakeSugere) StreamLivre(_ context.Context, msgs []llm.Message, _ float64, _ int, onDelta func(string)) (string, error) {
+// As sugestões vêm por StreamFree, linha a linha, em pedaços quebrados.
+func (f *fakeSugere) StreamFree(_ context.Context, msgs []llm.Message, _ float64, _ int, onDelta func(string)) (string, error) {
 	f.pedidos = append(f.pedidos, msgs[0].Content+"\n---\n"+msgs[1].Content)
 	resp := "Here are 3 answers:\n" +
 		"1. EN: I went to the beach. || PT: Fui à praia.\n" +
@@ -510,12 +510,12 @@ func TestSugestoesETraducaoDaFala(t *testing.T) {
 	_ = s.HandleText(context.Background(), "I had a good day [System note: x]", &recorder{})
 
 	var aos []int
-	sug, err := s.Sugerir(context.Background(), "Nice! Where did you go yesterday?", func(i int, _ Sugestao) { aos = append(aos, i) })
+	sug, err := s.Suggest(context.Background(), "Nice! Where did you go yesterday?", func(i int, _ Suggestion) { aos = append(aos, i) })
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(sug) != 3 || sug[0].Ingles != "I went to the beach." || sug[0].Portugues != "Fui à praia." ||
-		sug[2].Ingles != "Actually, I went to the beach, which was amazing." || sug[2].Portugues == "" {
+	if len(sug) != 3 || sug[0].English != "I went to the beach." || sug[0].Portuguese != "Fui à praia." ||
+		sug[2].English != "Actually, I went to the beach, which was amazing." || sug[2].Portuguese == "" {
 		t.Fatalf("sugestões: %+v", sug)
 	}
 	if len(aos) != 3 || aos[0] != 0 || aos[2] != 2 {
@@ -526,19 +526,19 @@ func TestSugestoesETraducaoDaFala(t *testing.T) {
 		t.Fatalf("pedido das sugestões sem o contexto certo:\n%s", ultimo)
 	}
 
-	tr, err := s.t.TraduzirFala(context.Background(), "Where did you go yesterday?")
+	tr, err := s.t.TranslateSpeech(context.Background(), "Where did you go yesterday?")
 	if err != nil || tr != "Onde você foi ontem?" {
 		t.Fatalf("tradução: %q %v", tr, err)
 	}
 	n := len(l.pedidos)
-	_, _ = s.t.TraduzirFala(context.Background(), "Where did you go yesterday?")
+	_, _ = s.t.TranslateSpeech(context.Background(), "Where did you go yesterday?")
 	if len(l.pedidos) != n {
 		t.Fatal("a tradução repetida deveria vir do cache")
 	}
 }
 
 func TestLerSugestao(t *testing.T) {
-	casos := map[string]Sugestao{
+	casos := map[string]Suggestion{
 		"EN: It was fine. || PT: Foi tranquilo.":  {"It was fine.", "Foi tranquilo."},
 		"2) It was fine. | Foi tranquilo.":        {"It was fine.", "Foi tranquilo."},
 		"**EN:** It was fine. PT: Foi tranquilo.": {"It was fine.", "Foi tranquilo."},
@@ -561,24 +561,24 @@ func TestCorrecaoNaoInventaErroDeEstilo(t *testing.T) {
 	c, err := lerCorrecao("It was good, thanks. I studied for my exam.", `{"frase_correta": false, "erros":[
 		{"errado":"my exam","certo":"the exam","tipo":"vocabulario","gravidade":"erro","explicacao":"exame é mais comum que prova"}],
 		"corrigida":"It was good, thanks. I studied for the exam."}`)
-	if err != nil || len(c.Erros) != 0 || c.Corrigida != c.Original {
+	if err != nil || len(c.Mistakes) != 0 || c.Corrected != c.Original {
 		t.Fatalf("troca my→the não é erro: %+v %v", c, err)
 	}
 	c, _ = lerCorrecao("I'm tired today", `{"frase_correta": false, "erros":[
 		{"errado":"I'm tired today","certo":"I feel tired today","tipo":"expressao","gravidade":"estilo","explicacao":"mais natural"}],"corrigida":"I feel tired today"}`)
-	if len(c.Erros) != 0 {
+	if len(c.Mistakes) != 0 {
 		t.Fatalf("estilo não é erro: %+v", c)
 	}
 	c, _ = lerCorrecao("I studied for my exam", `{"frase_correta": true, "erros":[
 		{"errado":"studied","certo":"study","tipo":"gramatica","gravidade":"erro","explicacao":"x"}],"corrigida":"I study for my exam"}`)
-	if len(c.Erros) != 0 {
+	if len(c.Mistakes) != 0 {
 		t.Fatalf("o modelo disse que a frase está certa: %+v", c)
 	}
 	// erros de verdade continuam passando, inclusive tirar um artigo
 	c, _ = lerCorrecao("Yesterday I go to the school", `{"frase_correta": false, "erros":[
 		{"errado":"I go","certo":"I went","tipo":"gramatica","gravidade":"erro","explicacao":"passado"},
 		{"errado":"to the school","certo":"to school","tipo":"gramatica","explicacao":"sem artigo"}],"corrigida":"Yesterday I went to school"}`)
-	if len(c.Erros) != 2 {
+	if len(c.Mistakes) != 2 {
 		t.Fatalf("erros reais sumiram: %+v", c)
 	}
 }
@@ -590,7 +590,7 @@ func TestBuscaUsaAFalaDoProfessorQuandoOAlunoDizPouco(t *testing.T) {
 	if err := s.HandleText(context.Background(), "I studied a lot of grammar and new vocabulary this week", &recorder{}); err != nil {
 		t.Fatal(err)
 	}
-	// Fala com assunto: vai sozinha.
+	// Utterance com assunto: vai sozinha.
 	if len(k.consultas) != 1 || k.consultas[0] != "I studied a lot of grammar and new vocabulary this week" {
 		t.Fatalf("consulta 1: %q", k.consultas)
 	}
@@ -645,13 +645,13 @@ func TestChavesDesligamCorrecaoEFiltro(t *testing.T) {
 	if l.analises != 1 || l.filtros != 1 || len(r.correcoes) != 1 {
 		t.Fatalf("ligado: %d análises, %d filtros, %d correções", l.analises, l.filtros, len(r.correcoes))
 	}
-	if o := s.Opcoes(); !o.Correcoes || !o.FiltroIA {
+	if o := s.Toggles(); !o.Corrections || !o.AIFilter {
 		t.Fatalf("padrão: %+v", o)
 	}
 
 	// Desliga as duas: nenhuma chamada a mais, e a regra vira "não corrija nada".
 	f := false
-	s.DefinirOpcoes(&f, &f)
+	s.SetToggles(&f, &f)
 	r = &recorder{}
 	if err := s.HandleText(context.Background(), "Yesterday I go to the beach again", r); err != nil {
 		t.Fatal(err)
@@ -675,8 +675,8 @@ func TestChavesDesligamCorrecaoEFiltro(t *testing.T) {
 
 	// Liga de novo só as correções (nil não mexe no filtro).
 	v := true
-	s.DefinirOpcoes(&v, nil)
-	if o := s.Opcoes(); !o.Correcoes || o.FiltroIA {
+	s.SetToggles(&v, nil)
+	if o := s.Toggles(); !o.Corrections || o.AIFilter {
 		t.Fatalf("religar só as correções: %+v", o)
 	}
 }

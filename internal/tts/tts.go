@@ -147,17 +147,17 @@ func (c Chain) Name() string {
 	return strings.Join(nomes, " → reserva: ")
 }
 
-// ComVozes é uma voz que deixa escolher o locutor (o Kokoro).
-type ComVozes interface {
-	SynthesizeVoz(ctx context.Context, text, voz string, speed float64) ([]byte, error)
+// MultiVoice é uma voz que deixa escolher o locutor (o Kokoro).
+type MultiVoice interface {
+	SynthesizeVoice(ctx context.Context, text, voz string, speed float64) ([]byte, error)
 }
 
-// SynthesizeVoz usa a primeira voz da corrente que aceita escolher o locutor;
+// SynthesizeVoice usa a primeira voz da corrente que aceita escolher o locutor;
 // se nenhuma aceitar, fala com a voz padrão em inglês.
-func (c Chain) SynthesizeVoz(ctx context.Context, text, voz string, speed float64) ([]byte, error) {
+func (c Chain) SynthesizeVoice(ctx context.Context, text, voz string, speed float64) ([]byte, error) {
 	for _, s := range c {
-		if v, ok := s.(ComVozes); ok {
-			if wav, err := v.SynthesizeVoz(ctx, text, voz, speed); err == nil || ctx.Err() != nil {
+		if v, ok := s.(MultiVoice); ok {
+			if wav, err := v.SynthesizeVoice(ctx, text, voz, speed); err == nil || ctx.Err() != nil {
 				return wav, err
 			}
 		}
@@ -165,10 +165,10 @@ func (c Chain) SynthesizeVoz(ctx context.Context, text, voz string, speed float6
 	return c.Synthesize(ctx, text, EN, speed)
 }
 
-// TemVozes diz se dá para ter um locutor diferente por personagem.
-func (c Chain) TemVozes() bool {
+// HasVoices diz se dá para ter um locutor diferente por personagem.
+func (c Chain) HasVoices() bool {
 	for _, s := range c {
-		if _, ok := s.(ComVozes); ok {
+		if _, ok := s.(MultiVoice); ok {
 			return true
 		}
 	}

@@ -34,23 +34,23 @@ type Result struct {
 	Words    []Word `json:"words"`
 }
 
-// ErrSemFala indica que o VAD não achou fala no áudio (silêncio ou ruído).
-var ErrSemFala = errors.New("não ouvi nenhuma fala: fale um pouco mais perto do microfone, segurando o botão enquanto fala")
+// ErrNoSpeech indica que o VAD não achou fala no áudio (silêncio ou ruído).
+var ErrNoSpeech = errors.New("não ouvi nenhuma fala: fale um pouco mais perto do microfone, segurando o botão enquanto fala")
 
-// FiltroDeFala separa fala de silêncio (o pacote vad implementa).
-type FiltroDeFala interface {
-	Filtrar(amostras []float32) (vad.Resultado, error)
+// SpeechFilter separa fala de silêncio (o pacote vad implementa).
+type SpeechFilter interface {
+	Filter(amostras []float32) (vad.Result, error)
 }
 
 // Whisper é o reconhecedor de fala.
 type Whisper struct {
 	mu  sync.Mutex // o reconhecedor decodifica um áudio por vez
 	rec *sherpa.OfflineRecognizer
-	vad FiltroDeFala
+	vad SpeechFilter
 }
 
-// ComVAD liga o filtro de silêncio e ruído antes da transcrição.
-func (w *Whisper) ComVAD(f FiltroDeFala) *Whisper {
+// WithVAD liga o filtro de silêncio e ruído antes da transcrição.
+func (w *Whisper) WithVAD(f SpeechFilter) *Whisper {
 	w.vad = f
 	return w
 }
@@ -109,16 +109,16 @@ func (w *Whisper) Transcribe(ctx context.Context, wav []byte, language string) (
 	if err := ctx.Err(); err != nil {
 		return Result{}, err
 	}
-	samples, rate = audio.Reamostrar(samples, rate, vad.Taxa), vad.Taxa
+	samples, rate = audio.Resample(samples, rate, vad.SampleRate), vad.SampleRate
 	if w.vad != nil {
-		r, err := w.vad.Filtrar(samples)
+		r, err := w.vad.Filter(samples)
 		if err != nil {
 			return Result{}, err
 		}
-		if !r.TemFala() {
-			return Result{}, ErrSemFala
+		if !r.HasSpeech() {
+			return Result{}, ErrNoSpeech
 		}
-		samples = r.Amostras // só os trechos com fala: menos áudio, menos alucinação
+		samples = r.Samples // só os trechos com fala: menos áudio, menos alucinação
 	}
 
 	w.mu.Lock()

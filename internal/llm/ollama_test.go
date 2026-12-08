@@ -30,15 +30,15 @@ func TestTodasAsChamadasMandamContextoEKeepAlive(t *testing.T) {
 	}))
 	defer ts.Close()
 
-	c := New(ts.URL, "llama3.1:8b").ComMemoria(16384, "60m")
+	c := New(ts.URL, "llama3.1:8b").WithMemory(16384, "60m")
 	ctx := context.Background()
 	msgs := []Message{{Role: "user", Content: "hi"}}
-	_ = c.Aquecer(ctx)
+	_ = c.Warm(ctx)
 	_, _ = c.Chat(ctx, msgs, 0.5)
 	_, _ = c.ChatJSON(ctx, msgs)
 	_, _ = c.Stream(ctx, msgs, func(string) {})
 	_, _ = c.NewEmbedder("nomic-embed-text").Embed(ctx, []string{"x"})
-	_ = c.Descarregar(ctx)
+	_ = c.Unload(ctx)
 
 	if len(pedidos) != 6 {
 		t.Fatalf("esperava 6 pedidos, vieram %d", len(pedidos))

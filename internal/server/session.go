@@ -59,9 +59,9 @@ type inMsg struct {
 
 // opcoesPagina são as chaves que a página mostra.
 type opcoesPagina struct {
-	Correcoes bool `json:"correcoes"`
-	FiltroIA  bool `json:"filtroIA"`
-	Adiantar  bool `json:"adiantar"`
+	Corrections bool `json:"correcoes"`
+	AIFilter    bool `json:"filtroIA"`
+	Prefetch    bool `json:"adiantar"`
 }
 
 type outMsg struct {
@@ -79,14 +79,14 @@ type outMsg struct {
 	InDrill     bool               `json:"inDrill,omitempty"`
 	Voice       string             `json:"voice,omitempty"`
 	Sources     []string           `json:"sources,omitempty"`
-	Timing      *timing.Medidas    `json:"timing,omitempty"`
+	Timing      *timing.Measures   `json:"timing,omitempty"`
 	On          bool               `json:"on,omitempty"`
-	Modes       []tutor.Modo       `json:"modes,omitempty"`
+	Modes       []tutor.Mode       `json:"modes,omitempty"`
 	ID          string             `json:"id,omitempty"`
-	Suggestions []tutor.Sugestao   `json:"suggestions,omitempty"`
+	Suggestions []tutor.Suggestion `json:"suggestions,omitempty"`
 	Mode        string             `json:"mode,omitempty"`
 	State       string             `json:"state,omitempty"`
-	Correction  *tutor.Correcao    `json:"correction,omitempty"`
+	Correction  *tutor.Correction  `json:"correction,omitempty"`
 	Message     string             `json:"message,omitempty"`
 	Prepare     bool               `json:"prepare,omitempty"`
 	Options     *opcoesPagina      `json:"options,omitempty"`
@@ -124,8 +124,8 @@ type session struct {
 }
 
 func (c *session) opcoes() *opcoesPagina {
-	o := c.sess.Opcoes()
-	return &opcoesPagina{Correcoes: o.Correcoes, FiltroIA: o.FiltroIA, Adiantar: c.srv.preparar && !c.semAdiantar.Load()}
+	o := c.sess.Toggles()
+	return &opcoesPagina{Corrections: o.Corrections, AIFilter: o.AIFilter, Prefetch: c.srv.preparar && !c.semAdiantar.Load()}
 }
 
 func (c *session) voiceSpeed() float64 {
@@ -160,7 +160,7 @@ type speakJob struct {
 	speed float64
 	done  bool // marcador de fim da rodada (vai na ordem, depois do áudio)
 
-	rodada *timing.Rodada
+	rodada *timing.Round
 }
 
 func newSession(srv *Server, conn *ws.Conn) *session {
@@ -185,7 +185,7 @@ func (c *session) run(parent context.Context) {
 	if c.srv.synth != nil {
 		voz = c.srv.synth.Name()
 	}
-	c.send(outMsg{Type: "ready", Voice: voz, Modes: tutor.Modos(), Mode: "conversa", Prepare: c.srv.preparar, Options: c.opcoes()})
+	c.send(outMsg{Type: "ready", Voice: voz, Modes: tutor.Modes(), Mode: "conversa", Prepare: c.srv.preparar, Options: c.opcoes()})
 	c.startTurn(func(_ context.Context, ev tutor.Events) error {
 		c.sess.Greet(ev)
 		return nil
@@ -294,8 +294,8 @@ func (c *session) run(parent context.Context) {
 			go func() {
 				ctx, cancel := context.WithTimeout(c.ctx, c.srv.timeout)
 				defer cancel()
-				sug, err := c.sess.Sugerir(ctx, texto, func(i int, sg tutor.Sugestao) {
-					c.send(outMsg{Type: "suggestion", ID: id, Index: i, Suggestions: []tutor.Sugestao{sg}})
+				sug, err := c.sess.Suggest(ctx, texto, func(i int, sg tutor.Suggestion) {
+					c.send(outMsg{Type: "suggestion", ID: id, Index: i, Suggestions: []tutor.Suggestion{sg}})
 				})
 				if err != nil {
 					c.send(outMsg{Type: "suggestions", ID: id, Message: err.Error()})
@@ -308,7 +308,7 @@ func (c *session) run(parent context.Context) {
 			if in.Speed > 0 {
 				c.setVoiceSpeed(in.Speed)
 			}
-			c.sess.DefinirOpcoes(in.Corrections, in.FilterAI)
+			c.sess.SetToggles(in.Corrections, in.FilterAI)
 			if in.Prepare != nil {
 				c.semAdiantar.Store(!*in.Prepare)
 			}
@@ -352,7 +352,7 @@ func (c *session) startTurn(fn func(context.Context, tutor.Events) error) {
 		workCtx, stop := context.WithTimeout(turnCtx, c.srv.timeout)
 		defer stop()
 
-		rodada := timing.Nova()
+		rodada := timing.New()
 		ev := &events{c: c, ctx: turnCtx, turn: id, rodada: rodada}
 		err := fn(workCtx, ev)
 		if err == nil && turnCtx.Err() == nil {
@@ -420,8 +420,8 @@ func (c *session) speaker() {
 			continue // rodada interrompida: descarta
 		}
 		if j.done {
-			if j.rodada.TemMedidas() {
-				m := j.rodada.Medir()
+			if j.rodada.HasMeasures() {
+				m := j.rodada.Measure()
 				c.send(outMsg{Type: "timing", Turn: j.turn, Timing: &m})
 				c.srv.log.Info("rodada", "turno", j.turn, "tempos", m.String())
 				c.srv.log.Info("rodada", "turno", j.turn, "tempos", m.String())
@@ -431,7 +431,7 @@ func (c *session) speaker() {
 		}
 		speed := j.speed * c.voiceSpeed()
 		if c.srv.synth == nil {
-			j.rodada.Marcar(timing.PrimeiraVoz)
+			j.rodada.Mark(timing.FirstVoice)
 			c.send(outMsg{Type: "speak_text", Turn: j.turn, Text: j.text, Lang: string(j.lang), Speed: speed})
 			continue
 		}
@@ -443,11 +443,11 @@ func (c *session) speaker() {
 		}
 		if err != nil {
 			c.srv.log.Warn("voz falhou, o navegador vai falar", "erro", err)
-			j.rodada.Marcar(timing.PrimeiraVoz)
+			j.rodada.Mark(timing.FirstVoice)
 			c.send(outMsg{Type: "speak_text", Turn: j.turn, Text: j.text, Lang: string(j.lang), Speed: speed})
 			continue
 		}
-		j.rodada.Marcar(timing.PrimeiraVoz)
+		j.rodada.Mark(timing.FirstVoice)
 		c.srv.log.Debug("voz gerada", "ms", time.Since(start).Milliseconds(), "texto", j.text)
 
 		c.ultimaVoz.Store(int64(j.turn))
@@ -476,7 +476,7 @@ func (c *session) preparar(turnCtx context.Context, turn int, texto string) {
 	wg.Add(2)
 	go func() {
 		defer wg.Done()
-		tr, err := c.srv.tutor.TraduzirFala(ctx, texto)
+		tr, err := c.srv.tutor.TranslateSpeech(ctx, texto)
 		ms := time.Since(inicio).Milliseconds()
 		if err != nil {
 			c.send(outMsg{Type: "translation", Turn: turn, Message: motivo(ctx, err)})
@@ -487,8 +487,8 @@ func (c *session) preparar(turnCtx context.Context, turn int, texto string) {
 	}()
 	go func() {
 		defer wg.Done()
-		sug, err := c.sess.Sugerir(ctx, texto, func(i int, sg tutor.Sugestao) {
-			c.send(outMsg{Type: "suggestion", Turn: turn, Index: i, Suggestions: []tutor.Sugestao{sg}, Ms: time.Since(inicio).Milliseconds()})
+		sug, err := c.sess.Suggest(ctx, texto, func(i int, sg tutor.Suggestion) {
+			c.send(outMsg{Type: "suggestion", Turn: turn, Index: i, Suggestions: []tutor.Suggestion{sg}, Ms: time.Since(inicio).Milliseconds()})
 		})
 		ms := time.Since(inicio).Milliseconds()
 		if err != nil {
@@ -513,7 +513,7 @@ type events struct {
 	c      *session
 	ctx    context.Context
 	turn   int
-	rodada *timing.Rodada
+	rodada *timing.Round
 
 	mu      sync.Mutex
 	escrito strings.Builder // tudo o que foi para a bolha (os "delta")
@@ -530,13 +530,13 @@ func (e *events) Status(stage string) {
 }
 
 func (e *events) Transcript(text, language string, suspects []string) {
-	e.rodada.Marcar(timing.Transcrito)
+	e.rodada.Mark(timing.Transcribed)
 	e.c.send(outMsg{Type: "transcript", Turn: e.turn, Text: text, Language: language, Suspects: suspects})
 }
 
 func (e *events) Delta(text string) {
-	e.rodada.Marcar(timing.PrimeiroPedaco)
-	e.rodada.MarcarSempre(timing.UltimoPedaco)
+	e.rodada.Mark(timing.FirstChunk)
+	e.rodada.MarkAlways(timing.LastChunk)
 	e.mu.Lock()
 	e.escrito.WriteString(text)
 	e.mu.Unlock()
@@ -547,7 +547,7 @@ func (e *events) Speak(text string, lang tts.Lang, speed float64) {
 	if text == "" {
 		return
 	}
-	e.rodada.Marcar(timing.PrimeiraFrase)
+	e.rodada.Mark(timing.FirstSentence)
 	e.c.enqueue(e.ctx, speakJob{ctx: e.ctx, turn: e.turn, text: text, lang: lang, speed: speed, rodada: e.rodada})
 }
 
@@ -555,8 +555,8 @@ func (e *events) DrillSentence(sentence string, attempt, max int) {
 	e.c.send(outMsg{Type: "drill_sentence", Turn: e.turn, Text: sentence, Attempt: attempt, Max: max})
 }
 
-func (e *events) Corrections(c tutor.Correcao) {
-	e.rodada.Marcar(timing.Analisado)
+func (e *events) Corrections(c tutor.Correction) {
+	e.rodada.Mark(timing.Analyzed)
 	e.c.send(outMsg{Type: "corrections", Turn: e.turn, Correction: &c})
 }
 

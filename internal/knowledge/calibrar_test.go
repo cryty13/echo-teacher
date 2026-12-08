@@ -12,48 +12,48 @@ func TestCalibrar(t *testing.T) {
 	b, _ := novaBase(t)
 	ctx := context.Background()
 	for nome, texto := range map[string]string{"unit3.txt": materialPassado, "unit5.md": materialComida} {
-		if _, err := b.Adicionar(ctx, nome, []byte(texto)); err != nil {
+		if _, err := b.Add(ctx, nome, []byte(texto)); err != nil {
 			t.Fatal(err)
 		}
 	}
-	exemplos := []Exemplo{
-		{Fala: "Yesterday I went to the beach and saw a movie", Material: "unit3.txt"},
-		{Fala: "Irregular verbs like go went, see saw, buy bought", Material: "unit3.txt"},
-		{Professor: "We use the past simple for finished actions. Do you remember the irregular verbs?", Fala: "Yes", Material: "unit3.txt"},
-		{Fala: "Could we have the menu and the bill please", Material: "unit5.md"},
-		{Fala: "The waiter brought our food at the restaurant", Material: "unit5.md"},
-		{Fala: "My cat sleeps on the sofa every afternoon"},
-		{Fala: "It is raining a lot in São Paulo today"},
-		{Fala: "I need to fix my bike tomorrow morning"},
-		{Fala: "Yes."},
+	exemplos := []Example{
+		{Utterance: "Yesterday I went to the beach and saw a movie", Material: "unit3.txt"},
+		{Utterance: "Irregular verbs like go went, see saw, buy bought", Material: "unit3.txt"},
+		{Teacher: "We use the past simple for finished actions. Do you remember the irregular verbs?", Utterance: "Yes", Material: "unit3.txt"},
+		{Utterance: "Could we have the menu and the bill please", Material: "unit5.md"},
+		{Utterance: "The waiter brought our food at the restaurant", Material: "unit5.md"},
+		{Utterance: "My cat sleeps on the sofa every afternoon"},
+		{Utterance: "It is raining a lot in São Paulo today"},
+		{Utterance: "I need to fix my bike tomorrow morning"},
+		{Utterance: "Yes."},
 	}
-	rel, err := b.Calibrar(ctx, exemplos)
+	rel, err := b.Calibrate(ctx, exemplos)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if rel.Positivos != 5 || rel.Negativos != 4 || len(rel.ScoresPositivos) != 5 || len(rel.ScoresNegativos) != 4 {
+	if rel.Positives != 5 || rel.Negatives != 4 || len(rel.PositiveScores) != 5 || len(rel.NegativeScores) != 4 {
 		t.Fatalf("contagem: %+v", rel)
 	}
-	e := rel.Escolhido
-	t.Logf("pos %.2f neg %.2f", rel.ScoresPositivos, rel.ScoresNegativos)
-	if e.Acerto < 0.99 || e.Limiar <= 0 || e.Modelo != "nomic-embed-text" || e.Exemplos != 9 || e.Calibrado.IsZero() {
-		t.Fatalf("escolhido: %+v (erros: %+v)", e, rel.Errados)
+	e := rel.Chosen
+	t.Logf("pos %.2f neg %.2f", rel.PositiveScores, rel.NegativeScores)
+	if e.Accuracy < 0.99 || e.Threshold <= 0 || e.Model != "nomic-embed-text" || e.Examples != 9 || e.CalibratedAt.IsZero() {
+		t.Fatalf("escolhido: %+v (erros: %+v)", e, rel.StillWrong)
 	}
-	if len(rel.Errados) != 0 {
-		t.Fatalf("com exemplos separáveis não deveria sobrar erro: %+v", rel.Errados)
+	if len(rel.StillWrong) != 0 {
+		t.Fatalf("com exemplos separáveis não deveria sobrar erro: %+v", rel.StillWrong)
 	}
-	if m := rel.Melhores(3); len(m) != 3 || m[0].Acerto < m[2].Acerto {
+	if m := rel.Best(3); len(m) != 3 || m[0].Accuracy < m[2].Accuracy {
 		t.Fatalf("melhores: %+v", m)
 	}
 	// Os números escolhidos valem depois de salvos.
-	if err := b.SalvarAjustes(ctx, e); err != nil {
+	if err := b.SaveTuning(ctx, e); err != nil {
 		t.Fatal(err)
 	}
-	if a, ok := b.Ajustes(); !ok || a.Limiar != e.Limiar {
+	if a, ok := b.Tuning(); !ok || a.Threshold != e.Threshold {
 		t.Fatalf("ajustes: %+v %v", a, ok)
 	}
 
-	if _, err := b.Calibrar(ctx, exemplos[:2]); err == nil || !strings.Contains(err.Error(), "poucos exemplos") {
+	if _, err := b.Calibrate(ctx, exemplos[:2]); err == nil || !strings.Contains(err.Error(), "poucos exemplos") {
 		t.Fatalf("com poucos exemplos deveria reclamar: %v", err)
 	}
 }
@@ -76,21 +76,21 @@ func TestGerarExemplos(t *testing.T) {
 	b, _ := novaBase(t)
 	b.llm = fakeGerador{}
 	ctx := context.Background()
-	if _, err := b.GerarExemplos(ctx, 6, nil); err == nil {
+	if _, err := b.GenerateExamples(ctx, 6, nil); err == nil {
 		t.Fatal("sem materiais deveria reclamar")
 	}
-	if _, err := b.Adicionar(ctx, "unit3.txt", []byte(materialPassado)); err != nil {
+	if _, err := b.Add(ctx, "unit3.txt", []byte(materialPassado)); err != nil {
 		t.Fatal(err)
 	}
 	var passos []string
-	ex, err := b.GerarExemplos(ctx, 6, func(s string) { passos = append(passos, s) })
+	ex, err := b.GenerateExamples(ctx, 6, func(s string) { passos = append(passos, s) })
 	if err != nil {
 		t.Fatal(err)
 	}
 	var pos, neg, troca int
 	for _, e := range ex {
 		switch {
-		case e.Material == "unit3.txt" && e.Professor != "":
+		case e.Material == "unit3.txt" && e.Teacher != "":
 			troca++
 		case e.Material == "unit3.txt":
 			pos++

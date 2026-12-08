@@ -12,7 +12,7 @@ func TestLoadPadroes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c.Modo != "web" || c.Whisper != "small" || c.Transcricao != "whisper" {
+	if c.Mode != "web" || c.Whisper != "small" || c.Transcription != "whisper" {
 		t.Fatalf("padrões inesperados: %+v", c)
 	}
 }
@@ -22,7 +22,7 @@ func TestLoadFlags(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c.Modo != "terminal" || c.Whisper != "base" || c.Manter != "-1" {
+	if c.Mode != "terminal" || c.Whisper != "base" || c.KeepAliveFor != "-1" {
 		t.Fatalf("flags não aplicadas: %+v", c)
 	}
 }

@@ -29,23 +29,23 @@ func (s *Server) rotasEstudos(mux *http.ServeMux) {
 		}
 		responder(w, http.StatusOK, map[string]any{
 			"ativo":     true,
-			"perfil":    s.estudos.Perfil(),
-			"materiais": s.estudos.Materiais(),
-			"formatos":  knowledge.Formatos,
+			"perfil":    s.estudos.Profile(),
+			"materiais": s.estudos.Materials(),
+			"formatos":  knowledge.Formats,
 		})
 	})
 
 	mux.HandleFunc("PUT /api/perfil", s.soDaPagina(func(w http.ResponseWriter, r *http.Request) {
-		var p knowledge.Perfil
+		var p knowledge.Profile
 		if err := json.NewDecoder(io.LimitReader(r.Body, 64<<10)).Decode(&p); err != nil {
 			erro(w, http.StatusBadRequest, "perfil inválido")
 			return
 		}
-		if err := s.estudos.SalvarPerfil(p); err != nil {
+		if err := s.estudos.SaveProfile(p); err != nil {
 			erro(w, http.StatusInternalServerError, err.Error())
 			return
 		}
-		responder(w, http.StatusOK, s.estudos.Perfil())
+		responder(w, http.StatusOK, s.estudos.Profile())
 	}))
 
 	mux.HandleFunc("POST /api/materiais", s.soDaPagina(func(w http.ResponseWriter, r *http.Request) {
@@ -56,7 +56,7 @@ func (s *Server) rotasEstudos(mux *http.ServeMux) {
 			return
 		}
 		defer f.Close()
-		if !knowledge.Aceita(h.Filename) {
+		if !knowledge.Accepts(h.Filename) {
 			erro(w, http.StatusBadRequest, "formato não suportado: use .txt, .md ou .pdf")
 			return
 		}
@@ -71,13 +71,13 @@ func (s *Server) rotasEstudos(mux *http.ServeMux) {
 		// Com "Accept: application/x-ndjson", a página recebe cada etapa ao
 		// vivo (uma linha JSON por etapa) e, no fim, o material ou o erro.
 		if !strings.Contains(r.Header.Get("Accept"), "application/x-ndjson") {
-			m, err := s.estudos.Adicionar(r.Context(), h.Filename, dados)
+			m, err := s.estudos.Add(r.Context(), h.Filename, dados)
 			if err != nil {
 				s.log.Warn("material falhou", "arquivo", h.Filename, "erro", err)
 				erro(w, http.StatusUnprocessableEntity, err.Error())
 				return
 			}
-			s.log.Info("material guardado", "arquivo", h.Filename, "trechos", m.Trechos, "segundos", int(time.Since(inicio).Seconds()))
+			s.log.Info("material guardado", "arquivo", h.Filename, "trechos", m.Chunks, "segundos", int(time.Since(inicio).Seconds()))
 			responder(w, http.StatusCreated, m)
 			return
 		}
@@ -92,7 +92,7 @@ func (s *Server) rotasEstudos(mux *http.ServeMux) {
 				fl.Flush()
 			}
 		}
-		m, err := s.estudos.AdicionarCom(r.Context(), h.Filename, dados, func(etapa string) {
+		m, err := s.estudos.AddWith(r.Context(), h.Filename, dados, func(etapa string) {
 			s.log.Info("material", "arquivo", h.Filename, "etapa", etapa)
 			linha(map[string]any{"etapa": etapa, "segundos": int(time.Since(inicio).Seconds())})
 		})
@@ -101,12 +101,12 @@ func (s *Server) rotasEstudos(mux *http.ServeMux) {
 			linha(map[string]any{"erro": err.Error()})
 			return
 		}
-		s.log.Info("material guardado", "arquivo", h.Filename, "trechos", m.Trechos, "segundos", int(time.Since(inicio).Seconds()))
+		s.log.Info("material guardado", "arquivo", h.Filename, "trechos", m.Chunks, "segundos", int(time.Since(inicio).Seconds()))
 		linha(map[string]any{"pronto": m, "segundos": int(time.Since(inicio).Seconds())})
 	}))
 
 	mux.HandleFunc("DELETE /api/materiais/{id}", s.soDaPagina(func(w http.ResponseWriter, r *http.Request) {
-		err := s.estudos.Remover(r.PathValue("id"))
+		err := s.estudos.Remove(r.PathValue("id"))
 		switch {
 		case errors.Is(err, os.ErrNotExist):
 			erro(w, http.StatusNotFound, "material não encontrado")
@@ -128,14 +128,14 @@ func (s *Server) rotaTraducao(mux *http.ServeMux) {
 			return
 		}
 		var p struct {
-			Texto    string `json:"texto"`
-			Contexto string `json:"contexto"`
+			Text    string `json:"texto"`
+			Context string `json:"contexto"`
 		}
 		if err := json.NewDecoder(io.LimitReader(r.Body, 8<<10)).Decode(&p); err != nil {
 			erro(w, http.StatusBadRequest, "pedido inválido")
 			return
 		}
-		tr, err := s.tutor.Traduzir(r.Context(), p.Texto, p.Contexto)
+		tr, err := s.tutor.Translate(r.Context(), p.Text, p.Context)
 		if err != nil {
 			erro(w, http.StatusUnprocessableEntity, err.Error())
 			return
@@ -154,13 +154,13 @@ func (s *Server) rotaTraducaoFala(mux *http.ServeMux) {
 			return
 		}
 		var p struct {
-			Texto string `json:"texto"`
+			Text string `json:"texto"`
 		}
 		if err := json.NewDecoder(io.LimitReader(r.Body, 16<<10)).Decode(&p); err != nil {
 			erro(w, http.StatusBadRequest, "pedido inválido")
 			return
 		}
-		tr, err := s.tutor.TraduzirFala(r.Context(), p.Texto)
+		tr, err := s.tutor.TranslateSpeech(r.Context(), p.Text)
 		if err != nil {
 			erro(w, http.StatusUnprocessableEntity, err.Error())
 			return

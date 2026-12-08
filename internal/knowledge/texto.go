@@ -13,13 +13,13 @@ import (
 	"github.com/ledongthuc/pdf"
 )
 
-// Formatos aceitos para os materiais.
-var Formatos = []string{".txt", ".md", ".pdf"}
+// Formats aceitos para os materiais.
+var Formats = []string{".txt", ".md", ".pdf"}
 
-// Aceita diz se o arquivo tem um formato que dá para ler.
-func Aceita(nome string) bool {
+// Accepts diz se o arquivo tem um formato que dá para ler.
+func Accepts(nome string) bool {
 	ext := strings.ToLower(filepath.Ext(nome))
-	for _, f := range Formatos {
+	for _, f := range Formats {
 		if ext == f {
 			return true
 		}
@@ -27,8 +27,8 @@ func Aceita(nome string) bool {
 	return false
 }
 
-// ExtrairTexto tira o texto de um arquivo .txt, .md ou .pdf.
-func ExtrairTexto(nome string, dados []byte) (string, error) {
+// ExtractText tira o texto de um arquivo .txt, .md ou .pdf.
+func ExtractText(nome string, dados []byte) (string, error) {
 	var texto string
 	switch strings.ToLower(filepath.Ext(nome)) {
 	case ".txt", ".md":
@@ -43,7 +43,7 @@ func ExtrairTexto(nome string, dados []byte) (string, error) {
 		}
 		texto = t
 	default:
-		return "", fmt.Errorf("formato não suportado: use %s", strings.Join(Formatos, ", "))
+		return "", fmt.Errorf("formato não suportado: use %s", strings.Join(Formats, ", "))
 	}
 	texto = limpar(texto)
 	if len([]rune(texto)) < 20 {
@@ -76,7 +76,7 @@ var (
 )
 
 func limpar(t string) string {
-	t = SemControle(t)
+	t = StripControl(t)
 	t = reEspacos.ReplaceAllString(t, " ")
 	linhas := strings.Split(t, "\n")
 	for i, l := range linhas {
@@ -85,11 +85,11 @@ func limpar(t string) string {
 	return strings.TrimSpace(reLinhas.ReplaceAllString(strings.Join(linhas, "\n"), "\n\n"))
 }
 
-// SemControle tira o que não é texto: bytes inválidos, o caractere nulo
+// StripControl tira o que não é texto: bytes inválidos, o caractere nulo
 // (alguns PDFs guardam o texto em UTF-16, com um 0x00 entre as letras; o
 // Postgres recusa esse caractere) e os outros caracteres de controle, que
 // viram espaço. Quebras de linha e tabulações ficam.
-func SemControle(t string) string {
+func StripControl(t string) string {
 	t = strings.ToValidUTF8(t, "")
 	return strings.Map(func(r rune) rune {
 		switch {
@@ -106,10 +106,10 @@ func SemControle(t string) string {
 	}, t)
 }
 
-// Dividir quebra o texto em trechos de até ~tam caracteres, respeitando
+// SplitText quebra o texto em trechos de até ~tam caracteres, respeitando
 // parágrafos e frases, com um pouco de sobreposição entre um trecho e o próximo
 // (para uma ideia que cruza a divisa não se perder).
-func Dividir(texto string, tam, sobra int) []string {
+func SplitText(texto string, tam, sobra int) []string {
 	var pedacos []string
 	for _, par := range strings.Split(texto, "\n\n") {
 		par = strings.TrimSpace(strings.ReplaceAll(par, "\n", " "))

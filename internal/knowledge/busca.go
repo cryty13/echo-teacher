@@ -8,20 +8,20 @@ import (
 
 // Números da busca quando ainda não houve calibração (veja Calibrar).
 const (
-	LimiarPadrao   = 0.45 // similaridade mínima de um trecho
-	MargemPadrao   = 0.10 // um trecho só vale se estiver até isto abaixo do melhor
-	candidatosMin  = 12   // quantos trechos pedir ao armazém antes do corte
-	palavrasBastam = 5    // com tantas palavras úteis, a fala sozinha já diz o assunto
+	DefaultThreshold = 0.45 // similaridade mínima de um trecho
+	DefaultMargin    = 0.10 // um trecho só vale se estiver até isto abaixo do melhor
+	candidatosMin    = 12   // quantos trechos pedir ao armazém antes do corte
+	palavrasBastam   = 5    // com tantas palavras úteis, a fala sozinha já diz o assunto
 )
 
-// MontarConsulta decide o que procurar nos materiais. A fala do aluno sozinha
+// BuildQuery decide o que procurar nos materiais. A fala do aluno sozinha
 // muitas vezes não diz o assunto ("yes", "I don't know", "maybe tomorrow"):
 // nesses casos a última fala do professor entra junto, porque é ela que tem o
 // tema. Devolve "" quando não há nada que valha procurar.
-func MontarConsulta(professor, fala string) string {
+func BuildQuery(professor, fala string) string {
 	fala = strings.TrimSpace(fala)
 	professor = strings.TrimSpace(professor)
-	uteis := PalavrasUteis(fala)
+	uteis := UsefulWords(fala)
 	if uteis >= palavrasBastam {
 		return fala
 	}
@@ -40,9 +40,9 @@ func MontarConsulta(professor, fala string) string {
 	return professor + "\n" + fala
 }
 
-// PalavrasUteis conta as palavras que dizem algo sobre o assunto (sem
+// UsefulWords conta as palavras que dizem algo sobre o assunto (sem
 // "yes", "the", "I", "don't"...).
-func PalavrasUteis(s string) int {
+func UsefulWords(s string) int {
 	n := 0
 	for _, p := range strings.FieldsFunc(strings.ToLower(s), func(r rune) bool {
 		return !unicode.IsLetter(r) && r != '\''
@@ -72,24 +72,24 @@ func init() {
 // selecionar aplica o corte: similaridade mínima, distância até o melhor
 // trecho e um trecho só de cada par vizinho do mesmo material (os vizinhos
 // repetem 150 caracteres e diriam quase a mesma coisa).
-func selecionar(cands []Candidato, k int, limiar, margem float64) []Candidato {
+func selecionar(cands []Candidate, k int, limiar, margem float64) []Candidate {
 	if len(cands) == 0 || k <= 0 {
 		return nil
 	}
-	ordenados := append([]Candidato(nil), cands...)
+	ordenados := append([]Candidate(nil), cands...)
 	sort.SliceStable(ordenados, func(i, j int) bool { return ordenados[i].Score > ordenados[j].Score })
 	melhor := ordenados[0].Score
 	if melhor < limiar {
 		return nil
 	}
-	var out []Candidato
+	var out []Candidate
 	for _, c := range ordenados {
 		if c.Score < limiar || c.Score < melhor-margem {
 			break
 		}
 		vizinho := false
 		for _, o := range out {
-			if o.Material == c.Material && abs(o.Ordem-c.Ordem) == 1 {
+			if o.Material == c.Material && abs(o.Order-c.Order) == 1 {
 				vizinho = true
 				break
 			}

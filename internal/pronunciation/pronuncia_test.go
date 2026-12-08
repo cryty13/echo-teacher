@@ -19,7 +19,7 @@ func TestComparar(t *testing.T) {
 		nome      string
 		alvo      string
 		ouvido    []stt.Word
-		erros     []Diferenca
+		erros     []Diff
 		suspeitas []string
 		nota      float64
 	}{
@@ -33,14 +33,14 @@ func TestComparar(t *testing.T) {
 			nome:   "troca",
 			alvo:   "I thought so",
 			ouvido: palavras("I", "taught", "so"),
-			erros:  []Diferenca{{"thought", "taught"}},
+			erros:  []Diff{{"thought", "taught"}},
 			nota:   2.0 / 3,
 		},
 		{
 			nome:   "troca e palavra que faltou",
 			alvo:   "She worked all day yesterday",
 			ouvido: palavras("She", "work", "all", "day"),
-			erros:  []Diferenca{{"worked", "work"}, {"yesterday", ""}},
+			erros:  []Diff{{"worked", "work"}, {"yesterday", ""}},
 			nota:   3.0 / 5,
 		},
 		{
@@ -64,20 +64,20 @@ func TestComparar(t *testing.T) {
 
 	for _, c := range casos {
 		t.Run(c.nome, func(t *testing.T) {
-			av := Comparar(c.alvo, c.ouvido, 0.5)
-			if len(av.Erros) != len(c.erros) {
-				t.Fatalf("erros: esperava %v, veio %v", c.erros, av.Erros)
+			av := Compare(c.alvo, c.ouvido, 0.5)
+			if len(av.Mistakes) != len(c.erros) {
+				t.Fatalf("erros: esperava %v, veio %v", c.erros, av.Mistakes)
 			}
 			for i := range c.erros {
-				if av.Erros[i] != c.erros[i] {
-					t.Fatalf("erro %d: esperava %v, veio %v", i, c.erros[i], av.Erros[i])
+				if av.Mistakes[i] != c.erros[i] {
+					t.Fatalf("erro %d: esperava %v, veio %v", i, c.erros[i], av.Mistakes[i])
 				}
 			}
-			if len(av.Suspeitas) != len(c.suspeitas) {
-				t.Fatalf("suspeitas: esperava %v, veio %v", c.suspeitas, av.Suspeitas)
+			if len(av.Suspects) != len(c.suspeitas) {
+				t.Fatalf("suspeitas: esperava %v, veio %v", c.suspeitas, av.Suspects)
 			}
-			if av.Nota != c.nota {
-				t.Fatalf("nota: esperava %.2f, veio %.2f", c.nota, av.Nota)
+			if av.Score != c.nota {
+				t.Fatalf("nota: esperava %.2f, veio %.2f", c.nota, av.Score)
 			}
 		})
 	}
@@ -87,7 +87,7 @@ func TestSuspeitas(t *testing.T) {
 	w := palavras("The", "weather", "is", "nice")
 	w[1].Confidence = 0.3
 	w[2].Confidence = 0.1 // curta demais, ignora
-	got := Suspeitas(w, 0.5)
+	got := Suspects(w, 0.5)
 	if len(got) != 1 || got[0] != "weather" {
 		t.Fatalf("esperava [weather], veio %v", got)
 	}

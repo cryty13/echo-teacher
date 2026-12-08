@@ -18,7 +18,7 @@ import (
 // a transcrição ao vivo manda legendas parciais.
 type escuta struct {
 	c       *session
-	fluxo   *vad.Fluxo
+	fluxo   *vad.Stream
 	taxa    int
 	entrada chan []float32
 	fim     chan struct{}
@@ -28,7 +28,7 @@ func novaEscuta(c *session, taxa int) (*escuta, error) {
 	if c.srv.ouvido.vad == nil {
 		return nil, errors.New("o modo mãos livres precisa do VAD (não use -vad=false)")
 	}
-	fluxo, err := c.srv.ouvido.vad.NovoFluxo(c.srv.ouvido.pausa)
+	fluxo, err := c.srv.ouvido.vad.NewStream(c.srv.ouvido.pausa)
 	if err != nil {
 		return nil, err
 	}
@@ -46,7 +46,7 @@ func (e *escuta) receber(pcm []byte) {
 	for i := range amostras {
 		amostras[i] = float32(int16(binary.LittleEndian.Uint16(pcm[2*i:]))) / 32768
 	}
-	amostras = audio.Reamostrar(amostras, e.taxa, vad.Taxa)
+	amostras = audio.Resample(amostras, e.taxa, vad.SampleRate)
 	select {
 	case e.entrada <- amostras:
 	default: // atrasado demais: descarta (melhor perder 100 ms do que travar)
@@ -63,7 +63,7 @@ func (e *escuta) loop() {
 	defer e.fluxo.Close()
 
 	ao := e.c.srv.ouvido
-	var fala *stt.Fala
+	var fala *stt.Utterance
 	var ultimoParcial time.Time
 	// Se o aluno faz uma pausa e continua falando antes de o professor começar a
 	// responder, é a mesma fala: junta com a anterior em vez de perder o começo.
@@ -79,20 +79,20 @@ func (e *escuta) loop() {
 	}()
 
 	for amostras := range e.entrada {
-		eventos := e.fluxo.Aceitar(amostras)
+		eventos := e.fluxo.Accept(amostras)
 
 		// Legendas ao vivo enquanto o aluno fala (o pedaço em que a fala começou
-		// já entra pelo evento ComecouFala).
+		// já entra pelo evento SpeechStarted).
 		if fala != nil && !comecouAgora(eventos) {
-			if txt, mudou := fala.Aceitar(amostras); mudou && time.Since(ultimoParcial) > 150*time.Millisecond {
+			if txt, mudou := fala.Accept(amostras); mudou && time.Since(ultimoParcial) > 150*time.Millisecond {
 				ultimoParcial = time.Now()
 				e.c.send(outMsg{Type: "partial", Text: txt})
 			}
 		}
 
 		for _, ev := range eventos {
-			switch ev.Tipo {
-			case vad.ComecouFala:
+			switch ev.Kind {
+			case vad.SpeechStarted:
 				continuando = anterior != nil && e.c.ultimaVoz.Load() < int64(e.c.turnoAtual())
 				if !continuando {
 					anterior, textoAnterior = nil, ""
@@ -100,25 +100,25 @@ func (e *escuta) loop() {
 				e.c.cancelTurn("mãos livres: o microfone ouviu fala") // falar por cima interrompe o professor
 				e.c.send(outMsg{Type: "vad", State: "speech"})
 				if ao.streaming != nil {
-					fala = ao.streaming.NovaFala()
-					fala.Aceitar(ev.Amostras)
+					fala = ao.streaming.NewUtterance()
+					fala.Accept(ev.Samples)
 				}
 
-			case vad.AcabouFala:
+			case vad.SpeechEnded:
 				e.c.send(outMsg{Type: "vad", State: "silence"})
 				texto := ""
 				if fala != nil {
-					texto = fala.Terminar()
+					texto = fala.Finish()
 					fala.Close()
 					fala = nil
 				}
-				amostras := ev.Amostras
+				amostras := ev.Samples
 				if continuando {
-					amostras = append(append(append([]float32{}, anterior...), make([]float32, vad.Taxa*3/10)...), amostras...)
+					amostras = append(append(append([]float32{}, anterior...), make([]float32, vad.SampleRate*3/10)...), amostras...)
 					texto = strings.TrimSpace(textoAnterior + " " + texto)
 				}
 				anterior, textoAnterior = amostras, texto
-				wav := audio.EncodeWAV(audio.FloatToPCM16(amostras), vad.Taxa, 1)
+				wav := audio.EncodeWAV(audio.FloatToPCM16(amostras), vad.SampleRate, 1)
 				sess := e.c.sess
 				if ao.finalStreaming && texto != "" && !sess.InDrill() {
 					// Transcrição final do modelo ao vivo: sem esperar o Whisper.
@@ -135,9 +135,9 @@ func (e *escuta) loop() {
 	}
 }
 
-func comecouAgora(eventos []vad.Evento) bool {
+func comecouAgora(eventos []vad.Event) bool {
 	for _, e := range eventos {
-		if e.Tipo == vad.ComecouFala {
+		if e.Kind == vad.SpeechStarted {
 			return true
 		}
 	}

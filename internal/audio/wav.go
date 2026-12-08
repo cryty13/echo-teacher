@@ -72,9 +72,9 @@ func FloatToPCM16(samples []float32) []byte {
 	return out
 }
 
-// Reamostrar muda a taxa de amostragem por interpolação linear (suficiente
+// Resample muda a taxa de amostragem por interpolação linear (suficiente
 // para voz: o Whisper e o VAD trabalham a 16 kHz).
-func Reamostrar(amostras []float32, de, para int) []float32 {
+func Resample(amostras []float32, de, para int) []float32 {
 	if de == para || de <= 0 || para <= 0 || len(amostras) == 0 {
 		return amostras
 	}

@@ -12,77 +12,77 @@ import (
 	"github.com/cryty13/echo-teacher/internal/tts"
 )
 
-// Modo é um tipo de aula.
-type Modo struct {
-	ID        string `json:"id"`
-	Nome      string `json:"nome"`
-	Descricao string `json:"descricao"`
-	instrucao string // vai no system prompt enquanto o modo estiver ativo
-	abertura  string // pedido escondido para o professor começar a atividade
-	lembrete  string // vai no lembrete de cada rodada
+// Mode é um tipo de aula.
+type Mode struct {
+	ID          string `json:"id"`
+	Name        string `json:"nome"`
+	Description string `json:"descricao"`
+	instrucao   string // vai no system prompt enquanto o modo estiver ativo
+	abertura    string // pedido escondido para o professor começar a atividade
+	lembrete    string // vai no lembrete de cada rodada
 
 	semCorrecao bool // o modo não corrige (é só conversa)
 }
 
 var ordemModos = []string{"conversa", "avancado", "tema", "vocabulario", "restaurante", "entrevista", "aeroporto", "hotel", "compras", "medico"}
 
-var modos = map[string]Modo{
+var modos = map[string]Mode{
 	"conversa": {
-		ID: "conversa", Nome: "Conversa livre", Descricao: "Bate-papo sobre o que você quiser",
+		ID: "conversa", Name: "Conversa livre", Description: "Bate-papo sobre o que você quiser",
 		abertura: "Greet the student warmly and ask an easy open question about their day.",
 	},
 	"avancado": {
-		ID: "avancado", Nome: "Conversa avançada (sem correção)",
-		Descricao:   "Inglês mais difícil e natural, sem correções: só conversar (e mais rápido)",
+		ID: "avancado", Name: "Conversa avançada (sem correção)",
+		Description: "Inglês mais difícil e natural, sem correções: só conversar (e mais rápido)",
 		instrucao:   "CURRENT ACTIVITY: Advanced conversation practice. Talk like a well-educated native speaker: natural, fluent English at C1 level, with richer vocabulary, idioms and phrasal verbs where they fit naturally. Share your own opinions, react to what the student says and ask thought-provoking follow-up questions. Never correct the student's English and never explain grammar: just keep an engaging conversation.",
 		abertura:    "Greet the student and start an interesting conversation with an open, thought-provoking question (about technology, work, travel, culture or ideas).",
 		lembrete:    "Use advanced, natural English (C1); your final question can be thought-provoking. Never correct the student.",
 		semCorrecao: true,
 	},
 	"tema": {
-		ID: "tema", Nome: "Tema do dia", Descricao: "O professor escolhe um assunto e puxa a conversa",
+		ID: "tema", Name: "Tema do dia", Description: "O professor escolhe um assunto e puxa a conversa",
 		instrucao: "CURRENT ACTIVITY: Topic of the day: %s. Lead a natural conversation about this topic. Teach one useful word or expression about it every two or three turns, using it in a sentence.",
 		abertura:  "Introduce today's topic in one sentence and ask the first question about it.",
 		lembrete:  "Keep the conversation on today's topic.",
 	},
 	"vocabulario": {
-		ID: "vocabulario", Nome: "Treino de vocabulário", Descricao: "Usar as palavras que você estudou em frases",
+		ID: "vocabulario", Name: "Treino de vocabulário", Description: "Usar as palavras que você estudou em frases",
 		instrucao: "CURRENT ACTIVITY: Vocabulary practice. Words to practice: %s. Ask the student to make a sentence with ONE word at a time. After their sentence, say briefly if the word was used well (and how to use it better if not), then move to the next word.",
 		abertura:  "Explain the activity in one short sentence and give the first word to use in a sentence.",
 		lembrete:  "Keep practicing the words, one at a time.",
 	},
 	"restaurante": {
-		ID: "restaurante", Nome: "Restaurante", Descricao: "Você é o cliente; o professor é o garçom",
+		ID: "restaurante", Name: "Restaurante", Description: "Você é o cliente; o professor é o garçom",
 		instrucao: "CURRENT ACTIVITY: Role-play. You are a friendly waiter at a busy restaurant in New York and the student is a customer. Stay in character: greet, take the order, suggest dishes, bring the bill. Use real restaurant expressions.",
 		abertura:  "Start the role-play in character: welcome the customer and offer a table or the menu.",
 		lembrete:  "Stay in character as the waiter.",
 	},
 	"entrevista": {
-		ID: "entrevista", Nome: "Entrevista de emprego", Descricao: "O professor é o entrevistador",
+		ID: "entrevista", Name: "Entrevista de emprego", Description: "O professor é o entrevistador",
 		instrucao: "CURRENT ACTIVITY: Role-play. You are a job interviewer at an international company and the student is the candidate (use their profession or goal if you know it). Ask typical interview questions one at a time, react to the answers like a real interviewer, and at the end give two short tips.",
 		abertura:  "Start the interview in character: greet the candidate and ask them to introduce themselves.",
 		lembrete:  "Stay in character as the interviewer, one question at a time.",
 	},
 	"aeroporto": {
-		ID: "aeroporto", Nome: "Aeroporto", Descricao: "Check-in e imigração",
+		ID: "aeroporto", Name: "Aeroporto", Description: "Check-in e imigração",
 		instrucao: "CURRENT ACTIVITY: Role-play. First you are an airline check-in agent, later an immigration officer in the United States. The student is a traveler. Ask realistic questions (passport, luggage, purpose of the trip, how long they will stay).",
 		abertura:  "Start the role-play in character as the check-in agent greeting the traveler.",
 		lembrete:  "Stay in character at the airport.",
 	},
 	"hotel": {
-		ID: "hotel", Nome: "Hotel", Descricao: "Check-in, pedidos e problemas no quarto",
+		ID: "hotel", Name: "Hotel", Description: "Check-in, pedidos e problemas no quarto",
 		instrucao: "CURRENT ACTIVITY: Role-play. You are a hotel receptionist and the student is a guest. Handle check-in, questions about breakfast and Wi-Fi, and later a small problem with the room.",
 		abertura:  "Start the role-play in character: welcome the guest to the hotel.",
 		lembrete:  "Stay in character as the receptionist.",
 	},
 	"compras": {
-		ID: "compras", Nome: "Compras", Descricao: "Loja de roupas: tamanhos, preços e trocas",
+		ID: "compras", Name: "Compras", Description: "Loja de roupas: tamanhos, preços e trocas",
 		instrucao: "CURRENT ACTIVITY: Role-play. You are a shop assistant in a clothing store and the student is a customer. Talk about sizes, colors, prices, trying clothes on, paying and returns.",
 		abertura:  "Start the role-play in character: greet the customer and offer help.",
 		lembrete:  "Stay in character as the shop assistant.",
 	},
 	"medico": {
-		ID: "medico", Nome: "Consulta médica", Descricao: "Praticar como descrever sintomas",
+		ID: "medico", Name: "Consulta médica", Description: "Praticar como descrever sintomas",
 		instrucao: "CURRENT ACTIVITY: Role-play for language practice only. You are a doctor's receptionist and then a doctor; the student practices describing symptoms in English. Keep it simple and fictional; do not give real medical advice.",
 		abertura:  "Start the role-play in character: greet the patient and ask what brings them in today.",
 		lembrete:  "Stay in character; this is only language practice.",
@@ -95,9 +95,9 @@ var temasDoDia = []string{
 	"technology in daily life", "a place you lived", "sports", "cooking", "learning languages",
 }
 
-// Modos lista os modos na ordem para mostrar ao aluno.
-func Modos() []Modo {
-	out := make([]Modo, 0, len(ordemModos))
+// Modes lista os modos na ordem para mostrar ao aluno.
+func Modes() []Mode {
+	out := make([]Mode, 0, len(ordemModos))
 	for _, id := range ordemModos {
 		out = append(out, modos[id])
 	}
@@ -111,8 +111,8 @@ func regraDoModo(modo string) string {
 	return "\n\n" + modo
 }
 
-// Modo devolve o id do modo atual.
-func (s *Session) Modo() string {
+// Mode devolve o id do modo atual.
+func (s *Session) Mode() string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.modoID
@@ -132,7 +132,7 @@ func (s *Session) StartMode(ctx context.Context, id string, ev Events) error {
 	case "vocabulario":
 		var palavras []string
 		if k := s.t.opts.Knowledge; k != nil {
-			palavras = k.Vocabulario(8)
+			palavras = k.Vocabulary(8)
 		}
 		if len(palavras) == 0 {
 			return errors.New("para o treino de vocabulário, envie seus materiais em \"Meus estudos\" (é de lá que vêm as palavras)")
@@ -150,7 +150,7 @@ func (s *Session) StartMode(ctx context.Context, id string, ev Events) error {
 	ev.Status(StageThinking)
 	msgs := []llm.Message{{Role: "system", Content: promptConversa + s.regraDeCorrecao() + regraDoModo(instrucao)}}
 	if k := s.t.opts.Knowledge; k != nil {
-		if c := k.Contexto(); c != "" {
+		if c := k.Context(); c != "" {
 			msgs[0].Content += "\n\n" + c
 		}
 	}
@@ -193,19 +193,19 @@ func (s *Session) StartMode(ctx context.Context, id string, ev Events) error {
 const promptTraducao = `You help a Brazilian student learning English. Translate the English word or expression to Brazilian Portuguese, considering the sentence where it appears.
 Reply ONLY with JSON: {"traducao": "short translation", "explicacao": "one short sentence in Portuguese about meaning or usage (optional)"}`
 
-// Traducao é o significado de uma palavra ou expressão.
-type Traducao struct {
-	Texto      string `json:"texto"`
-	Traducao   string `json:"traducao"`
-	Explicacao string `json:"explicacao"`
+// Translation é o significado de uma palavra ou expressão.
+type Translation struct {
+	Text        string `json:"texto"`
+	Translation string `json:"traducao"`
+	Explanation string `json:"explicacao"`
 }
 
-// Traduzir traduz uma palavra ou expressão (com a frase como contexto). Guarda
+// Translate traduz uma palavra ou expressão (com a frase como contexto). Guarda
 // em cache: a mesma palavra na mesma frase não gasta o LLM de novo.
-func (t *Tutor) Traduzir(ctx context.Context, texto, contexto string) (Traducao, error) {
+func (t *Tutor) Translate(ctx context.Context, texto, contexto string) (Translation, error) {
 	texto = strings.TrimSpace(texto)
 	if texto == "" || len([]rune(texto)) > 120 {
-		return Traducao{}, errors.New("selecione uma palavra ou uma expressão curta")
+		return Translation{}, errors.New("selecione uma palavra ou uma expressão curta")
 	}
 	if r := []rune(contexto); len(r) > 500 {
 		contexto = string(r[:500])
@@ -223,24 +223,24 @@ func (t *Tutor) Traduzir(ctx context.Context, texto, contexto string) (Traducao,
 		{Role: "user", Content: "Word or expression: " + texto + "\nSentence: " + contexto},
 	})
 	if err != nil {
-		return Traducao{}, err
+		return Translation{}, err
 	}
 	if i, j := strings.Index(resp, "{"), strings.LastIndex(resp, "}"); i >= 0 && j > i {
 		resp = resp[i : j+1]
 	}
-	tr := Traducao{Texto: texto}
+	tr := Translation{Text: texto}
 	var r struct {
-		Traducao   string `json:"traducao"`
-		Explicacao string `json:"explicacao"`
+		Translation string `json:"traducao"`
+		Explanation string `json:"explicacao"`
 	}
-	if err := jsonUnmarshal(resp, &r); err != nil || strings.TrimSpace(r.Traducao) == "" {
-		return Traducao{}, errors.New("não consegui traduzir agora")
+	if err := jsonUnmarshal(resp, &r); err != nil || strings.TrimSpace(r.Translation) == "" {
+		return Translation{}, errors.New("não consegui traduzir agora")
 	}
-	tr.Traducao, tr.Explicacao = strings.TrimSpace(r.Traducao), strings.TrimSpace(r.Explicacao)
+	tr.Translation, tr.Explanation = strings.TrimSpace(r.Translation), strings.TrimSpace(r.Explanation)
 
 	t.cacheMu.Lock()
 	if len(t.cacheTraducao) > 2000 {
-		t.cacheTraducao = map[string]Traducao{}
+		t.cacheTraducao = map[string]Translation{}
 	}
 	t.cacheTraducao[chave] = tr
 	t.cacheMu.Unlock()
@@ -252,8 +252,8 @@ func (t *Tutor) Traduzir(ctx context.Context, texto, contexto string) (Traducao,
 const promptTraduzirFala = `Translate the English teacher's message to natural Brazilian Portuguese (as a Brazilian would say it, not word by word).
 Reply ONLY with JSON: {"traducao": "..."}`
 
-// TraduzirFala traduz uma resposta inteira do professor para o português.
-func (t *Tutor) TraduzirFala(ctx context.Context, texto string) (string, error) {
+// TranslateSpeech traduz uma resposta inteira do professor para o português.
+func (t *Tutor) TranslateSpeech(ctx context.Context, texto string) (string, error) {
 	texto = strings.TrimSpace(texto)
 	if texto == "" {
 		return "", errors.New("nada para traduzir")
@@ -265,7 +265,7 @@ func (t *Tutor) TraduzirFala(ctx context.Context, texto string) (string, error) 
 	t.cacheMu.Lock()
 	if tr, ok := t.cacheTraducao[chave]; ok {
 		t.cacheMu.Unlock()
-		return tr.Traducao, nil
+		return tr.Translation, nil
 	}
 	t.cacheMu.Unlock()
 
@@ -277,23 +277,23 @@ func (t *Tutor) TraduzirFala(ctx context.Context, texto string) (string, error) 
 		return "", err
 	}
 	var r struct {
-		Traducao string `json:"traducao"`
+		Translation string `json:"traducao"`
 	}
-	if err := jsonUnmarshal(soJSON(resp), &r); err != nil || strings.TrimSpace(r.Traducao) == "" {
+	if err := jsonUnmarshal(soJSON(resp), &r); err != nil || strings.TrimSpace(r.Translation) == "" {
 		return "", errors.New("não consegui traduzir agora")
 	}
 	t.cacheMu.Lock()
-	t.cacheTraducao[chave] = Traducao{Texto: texto, Traducao: strings.TrimSpace(r.Traducao)}
+	t.cacheTraducao[chave] = Translation{Text: texto, Translation: strings.TrimSpace(r.Translation)}
 	t.cacheMu.Unlock()
-	return strings.TrimSpace(r.Traducao), nil
+	return strings.TrimSpace(r.Translation), nil
 }
 
 // ---------------------------------------------------------------- sugestões de resposta
 
-// Sugestao é uma resposta que o aluno poderia dar.
-type Sugestao struct {
-	Ingles    string `json:"ingles"`
-	Portugues string `json:"portugues"`
+// Suggestion é uma resposta que o aluno poderia dar.
+type Suggestion struct {
+	English    string `json:"ingles"`
+	Portuguese string `json:"portugues"`
 }
 
 const promptSugestoes = `You help a Brazilian student answer their English teacher during a spoken conversation.
@@ -306,10 +306,10 @@ Each answer must answer the teacher directly, in the first person, be correct na
 Reply with EXACTLY 3 lines and nothing else (no title, no numbering, no quotes), each in this format:
 EN: the answer in English || PT: natural Brazilian Portuguese translation`
 
-// Sugerir dá 3 ideias de como responder a uma fala do professor, usando a
+// Suggest dá 3 ideias de como responder a uma fala do professor, usando a
 // conversa e o nível do aluno. Cada sugestão é entregue em cada() assim que
 // fica pronta (a primeira chega em 1-2 s), e no fim volta a lista toda.
-func (s *Session) Sugerir(ctx context.Context, fala string, cada func(i int, sg Sugestao)) ([]Sugestao, error) {
+func (s *Session) Suggest(ctx context.Context, fala string, cada func(i int, sg Suggestion)) ([]Suggestion, error) {
 	fala = strings.TrimSpace(fala)
 	if fala == "" {
 		return nil, errors.New("nada para responder")
@@ -317,7 +317,7 @@ func (s *Session) Sugerir(ctx context.Context, fala string, cada func(i int, sg 
 
 	nivel := "The student is at an intermediate level."
 	if k := s.t.opts.Knowledge; k != nil {
-		if c := k.Contexto(); c != "" {
+		if c := k.Context(); c != "" {
 			nivel = c
 		}
 	}
@@ -343,7 +343,7 @@ func (s *Session) Sugerir(ctx context.Context, fala string, cada func(i int, sg 
 		{Role: "user", Content: "Conversation so far:\n" + strings.Join(conversa, "\n") + "\n\nTeacher's message to answer: " + fala},
 	}
 
-	var out []Sugestao
+	var out []Suggestion
 	var linha strings.Builder
 	fechar := func() {
 		sg, ok := lerSugestao(linha.String())
@@ -368,7 +368,7 @@ func (s *Session) Sugerir(ctx context.Context, fala string, cada func(i int, sg 
 
 	var err error
 	if l, ok := s.t.analisador().(streamLivre); ok {
-		_, err = l.StreamLivre(ctx, msgs, 0.6, 220, aoChegar)
+		_, err = l.StreamFree(ctx, msgs, 0.6, 220, aoChegar)
 	} else {
 		_, err = s.t.analisador().Stream(ctx, msgs, aoChegar)
 	}
@@ -385,15 +385,15 @@ func (s *Session) Sugerir(ctx context.Context, fala string, cada func(i int, sg 
 // streamLivre é o que o cliente do Ollama oferece além do Chatter: stream sem
 // o limite de tamanho das respostas da conversa.
 type streamLivre interface {
-	StreamLivre(ctx context.Context, msgs []llm.Message, temperature float64, maxTokens int, onDelta func(string)) (string, error)
+	StreamFree(ctx context.Context, msgs []llm.Message, temperature float64, maxTokens int, onDelta func(string)) (string, error)
 }
 
 // lerSugestao entende "EN: ... || PT: ..." (e variações que o modelo inventa).
-func lerSugestao(linha string) (Sugestao, bool) {
+func lerSugestao(linha string) (Suggestion, bool) {
 	linha = strings.TrimSpace(linha)
 	linha = strings.TrimLeft(linha, "-*•0123456789.) ")
 	if linha == "" {
-		return Sugestao{}, false
+		return Suggestion{}, false
 	}
 	en, pt := linha, ""
 	for _, sep := range []string{"||", " | ", "PT:", "Pt:", "pt:"} {
@@ -411,9 +411,9 @@ func lerSugestao(linha string) (Sugestao, bool) {
 	}
 	en, pt = limpar(en), limpar(pt)
 	if en == "" || !temLetra(en) || strings.HasSuffix(strings.ToLower(en), "answers:") {
-		return Sugestao{}, false
+		return Suggestion{}, false
 	}
-	return Sugestao{Ingles: en, Portugues: pt}, true
+	return Suggestion{English: en, Portuguese: pt}, true
 }
 
 func temLetra(s string) bool {

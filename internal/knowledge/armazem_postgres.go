@@ -14,10 +14,10 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// ArmazemPostgres guarda o conhecimento no Postgres, com os vetores na
+// PostgresStore guarda o conhecimento no Postgres, com os vetores na
 // extensão pgvector. A busca (distância de cosseno) roda dentro do banco, com
 // um índice HNSW por tamanho de vetor.
-type ArmazemPostgres struct {
+type PostgresStore struct {
 	db *pgxpool.Pool
 }
 
@@ -50,9 +50,9 @@ var migracoes = []string{
 	CREATE INDEX IF NOT EXISTS trechos_material ON trechos (material_id);`,
 }
 
-// AbrirArmazemPostgres conecta (ex.: postgres://professor:senha@db:5432/professor)
+// OpenPostgresStore conecta (ex.: postgres://professor:senha@db:5432/professor)
 // e aplica as migrações que faltam.
-func AbrirArmazemPostgres(ctx context.Context, url string) (*ArmazemPostgres, error) {
+func OpenPostgresStore(ctx context.Context, url string) (*PostgresStore, error) {
 	db, err := pgxpool.New(ctx, url)
 	if err != nil {
 		return nil, fmt.Errorf("endereço do banco inválido: %w", err)
@@ -61,7 +61,7 @@ func AbrirArmazemPostgres(ctx context.Context, url string) (*ArmazemPostgres, er
 		db.Close()
 		return nil, fmt.Errorf("não consegui falar com o Postgres: %w", err)
 	}
-	a := &ArmazemPostgres{db: db}
+	a := &PostgresStore{db: db}
 	if err := a.migrar(ctx); err != nil {
 		db.Close()
 		return nil, err
@@ -69,7 +69,7 @@ func AbrirArmazemPostgres(ctx context.Context, url string) (*ArmazemPostgres, er
 	return a, nil
 }
 
-func (a *ArmazemPostgres) migrar(ctx context.Context) error {
+func (a *PostgresStore) migrar(ctx context.Context) error {
 	conn, err := a.db.Acquire(ctx)
 	if err != nil {
 		return err
@@ -113,8 +113,8 @@ func (a *ArmazemPostgres) migrar(ctx context.Context) error {
 	return nil
 }
 
-func (a *ArmazemPostgres) Carregar(ctx context.Context) (Estado, error) {
-	var e Estado
+func (a *PostgresStore) Load(ctx context.Context) (State, error) {
+	var e State
 	rows, err := a.db.Query(ctx, `SELECT chave, valor FROM meta WHERE chave IN ('modelo', 'perfil', 'ajustes')`)
 	if err != nil {
 		return e, err
@@ -129,11 +129,11 @@ func (a *ArmazemPostgres) Carregar(ctx context.Context) (Estado, error) {
 		var destino any
 		switch chave {
 		case "modelo":
-			destino = &e.Modelo
+			destino = &e.Model
 		case "perfil":
-			destino = &e.Perfil
+			destino = &e.Profile
 		case "ajustes":
-			destino = &e.Ajustes
+			destino = &e.Tuning
 		}
 		if err := json.Unmarshal(valor, destino); err != nil {
 			rows.Close()
@@ -152,10 +152,10 @@ func (a *ArmazemPostgres) Carregar(ctx context.Context) (Estado, error) {
 	defer rows.Close()
 	for rows.Next() {
 		var m Material
-		if err := rows.Scan(&m.ID, &m.Nome, &m.Arquivo, &m.Hash, &m.Resumo, &m.Palavras, &m.Trechos, &m.Criado); err != nil {
+		if err := rows.Scan(&m.ID, &m.Name, &m.File, &m.Hash, &m.Summary, &m.Words, &m.Chunks, &m.CreatedAt); err != nil {
 			return e, err
 		}
-		e.Materiais = append(e.Materiais, m)
+		e.Materials = append(e.Materials, m)
 	}
 	return e, rows.Err()
 }
@@ -175,7 +175,7 @@ func salvarMeta(ctx context.Context, q executor, chave string, valor any) error 
 	return err
 }
 
-func (a *ArmazemPostgres) TrocarModelo(ctx context.Context, modelo string) error {
+func (a *PostgresStore) SwitchModel(ctx context.Context, modelo string) error {
 	return pgx.BeginFunc(ctx, a.db, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, `DELETE FROM materiais`); err != nil { // trechos vão junto (cascade)
 			return err
@@ -184,46 +184,46 @@ func (a *ArmazemPostgres) TrocarModelo(ctx context.Context, modelo string) error
 	})
 }
 
-func (a *ArmazemPostgres) SalvarPerfil(ctx context.Context, p Perfil) error {
+func (a *PostgresStore) SaveProfile(ctx context.Context, p Profile) error {
 	return salvarMeta(ctx, a.db, "perfil", p)
 }
 
-func (a *ArmazemPostgres) SalvarAjustes(ctx context.Context, aj Ajustes) error {
+func (a *PostgresStore) SaveTuning(ctx context.Context, aj Tuning) error {
 	return salvarMeta(ctx, a.db, "ajustes", aj)
 }
 
-func (a *ArmazemPostgres) AdicionarMaterial(ctx context.Context, m Material, trechos []Trecho) error {
+func (a *PostgresStore) AddMaterial(ctx context.Context, m Material, trechos []Chunk) error {
 	err := pgx.BeginFunc(ctx, a.db, func(tx pgx.Tx) error {
 		// O Postgres recusa o caractere nulo (0x00) em texto: limpa tudo antes.
-		m.Nome, m.Arquivo, m.Resumo = SemControle(m.Nome), SemControle(m.Arquivo), SemControle(m.Resumo)
-		palavras := make([]string, 0, len(m.Palavras))
-		for _, p := range m.Palavras {
-			if p = strings.TrimSpace(SemControle(p)); p != "" {
+		m.Name, m.File, m.Summary = StripControl(m.Name), StripControl(m.File), StripControl(m.Summary)
+		palavras := make([]string, 0, len(m.Words))
+		for _, p := range m.Words {
+			if p = strings.TrimSpace(StripControl(p)); p != "" {
 				palavras = append(palavras, p)
 			}
 		}
-		m.Palavras = palavras
+		m.Words = palavras
 		if _, err := tx.Exec(ctx, `INSERT INTO materiais (id, nome, arquivo, hash, resumo, palavras, trechos, criado)
 			VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
-			m.ID, m.Nome, m.Arquivo, m.Hash, m.Resumo, m.Palavras, m.Trechos, m.Criado); err != nil {
+			m.ID, m.Name, m.File, m.Hash, m.Summary, m.Words, m.Chunks, m.CreatedAt); err != nil {
 			return err
 		}
 		var lote pgx.Batch
 		for _, t := range trechos {
 			lote.Queue(`INSERT INTO trechos (material_id, ordem, texto, vetor) VALUES ($1, $2, $3, $4::vector)`,
-				m.ID, t.Ordem, SemControle(t.Texto), textoVetor(t.Vetor))
+				m.ID, t.Order, StripControl(t.Text), textoVetor(t.Vector))
 		}
 		return tx.SendBatch(ctx, &lote).Close()
 	})
 	if err != nil || len(trechos) == 0 {
 		return err
 	}
-	return a.garantirIndice(ctx, len(trechos[0].Vetor))
+	return a.garantirIndice(ctx, len(trechos[0].Vector))
 }
 
 // garantirIndice cria o índice HNSW para o tamanho de vetor do modelo atual
 // (o pgvector só indexa vetores de tamanho fixo; a busca usa o mesmo cast).
-func (a *ArmazemPostgres) garantirIndice(ctx context.Context, dim int) error {
+func (a *PostgresStore) garantirIndice(ctx context.Context, dim int) error {
 	if dim <= 0 || dim > 2000 {
 		return nil // o HNSW do pgvector vai até 2000 dimensões; acima disso a busca é exata
 	}
@@ -232,7 +232,7 @@ func (a *ArmazemPostgres) garantirIndice(ctx context.Context, dim int) error {
 	return err
 }
 
-func (a *ArmazemPostgres) RemoverMaterial(ctx context.Context, id string) error {
+func (a *PostgresStore) RemoveMaterial(ctx context.Context, id string) error {
 	tag, err := a.db.Exec(ctx, `DELETE FROM materiais WHERE id = $1`, id)
 	if err != nil {
 		return err
@@ -243,7 +243,7 @@ func (a *ArmazemPostgres) RemoverMaterial(ctx context.Context, id string) error 
 	return nil
 }
 
-func (a *ArmazemPostgres) Candidatos(ctx context.Context, vetor []float32, n int) ([]Candidato, error) {
+func (a *PostgresStore) Candidates(ctx context.Context, vetor []float32, n int) ([]Candidate, error) {
 	dim := len(vetor)
 	if dim == 0 {
 		return nil, nil
@@ -261,10 +261,10 @@ func (a *ArmazemPostgres) Candidatos(ctx context.Context, vetor []float32, n int
 		return nil, err
 	}
 	defer rows.Close()
-	var out []Candidato
+	var out []Candidate
 	for rows.Next() {
-		var c Candidato
-		if err := rows.Scan(&c.Material, &c.Ordem, &c.Texto, &c.Score); err != nil {
+		var c Candidate
+		if err := rows.Scan(&c.Material, &c.Order, &c.Text, &c.Score); err != nil {
 			return nil, err
 		}
 		out = append(out, c)
@@ -272,20 +272,20 @@ func (a *ArmazemPostgres) Candidatos(ctx context.Context, vetor []float32, n int
 	return out, rows.Err()
 }
 
-func (a *ArmazemPostgres) Trechos(ctx context.Context) ([]Trecho, error) {
+func (a *PostgresStore) Chunks(ctx context.Context) ([]Chunk, error) {
 	rows, err := a.db.Query(ctx, `SELECT material_id, ordem, texto, vetor::text FROM trechos ORDER BY material_id, ordem`)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var out []Trecho
+	var out []Chunk
 	for rows.Next() {
-		var t Trecho
+		var t Chunk
 		var v string
-		if err := rows.Scan(&t.Material, &t.Ordem, &t.Texto, &v); err != nil {
+		if err := rows.Scan(&t.Material, &t.Order, &t.Text, &v); err != nil {
 			return nil, err
 		}
-		if t.Vetor, err = lerVetor(v); err != nil {
+		if t.Vector, err = lerVetor(v); err != nil {
 			return nil, err
 		}
 		out = append(out, t)
@@ -293,7 +293,7 @@ func (a *ArmazemPostgres) Trechos(ctx context.Context) ([]Trecho, error) {
 	return out, rows.Err()
 }
 
-func (a *ArmazemPostgres) Close() error {
+func (a *PostgresStore) Close() error {
 	a.db.Close()
 	return nil
 }

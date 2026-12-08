@@ -30,33 +30,33 @@ import (
 //	ready (vozes: dá para ter uma voz por personagem), cast (elenco, tema),
 //	line (fala), audio (index, gen, replay) + WAV binário, done (gen), error
 type dialogoIn struct {
-	Type   string  `json:"type"`
-	Tema   string  `json:"tema"`
-	Nivel  string  `json:"nivel"`
-	Linhas int     `json:"linhas"`
-	Speed  float64 `json:"speed"`
-	Index  int     `json:"index"`
-	Gen    int     `json:"gen"` // número escolhido pela página, volta nas mensagens dessa geração
+	Type  string  `json:"type"`
+	Topic string  `json:"tema"`
+	Level string  `json:"nivel"`
+	Lines int     `json:"linhas"`
+	Speed float64 `json:"speed"`
+	Index int     `json:"index"`
+	Gen   int     `json:"gen"` // número escolhido pela página, volta nas mensagens dessa geração
 }
 
 type dialogoOut struct {
-	Type    string                `json:"type"`
-	Gen     int                   `json:"gen,omitempty"`
-	Tema    string                `json:"tema,omitempty"`
-	Elenco  []dialogue.Personagem `json:"elenco,omitempty"`
-	Fala    *dialogue.Fala        `json:"fala,omitempty"`
-	Voz     string                `json:"voz,omitempty"`
-	Index   int                   `json:"index"`
-	Replay  bool                  `json:"replay,omitempty"`
-	Vozes   bool                  `json:"vozes,omitempty"`
-	Audio   bool                  `json:"audio,omitempty"` // o servidor gera a voz (senão, o navegador fala)
-	Nivel   string                `json:"nivel,omitempty"`
-	Message string                `json:"message,omitempty"`
-	Ms      int64                 `json:"ms,omitempty"`
+	Type      string               `json:"type"`
+	Gen       int                  `json:"gen,omitempty"`
+	Topic     string               `json:"tema,omitempty"`
+	Cast      []dialogue.Character `json:"elenco,omitempty"`
+	Utterance *dialogue.Utterance  `json:"fala,omitempty"`
+	Voice     string               `json:"voz,omitempty"`
+	Index     int                  `json:"index"`
+	Replay    bool                 `json:"replay,omitempty"`
+	Voices    bool                 `json:"vozes,omitempty"`
+	Audio     bool                 `json:"audio,omitempty"` // o servidor gera a voz (senão, o navegador fala)
+	Level     string               `json:"nivel,omitempty"`
+	Message   string               `json:"message,omitempty"`
+	Ms        int64                `json:"ms,omitempty"`
 }
 
-// ComDialogo liga o módulo de diálogos.
-func (s *Server) ComDialogo(l dialogue.Streamer) *Server {
+// WithDialogue liga o módulo de diálogos.
+func (s *Server) WithDialogue(l dialogue.Streamer) *Server {
 	s.dialogo = l
 	return s
 }
@@ -89,7 +89,7 @@ type sessaoDialogo struct {
 	ctx  context.Context
 
 	mu      sync.Mutex
-	roteiro *dialogue.Roteiro
+	roteiro *dialogue.Script
 	cancel  context.CancelFunc
 	fim     chan struct{}
 
@@ -105,16 +105,16 @@ func (s *Server) handleDialogo(conn *ws.Conn, parent context.Context) {
 
 	nivel := ""
 	if s.estudos != nil {
-		nivel = s.estudos.Contexto()
+		nivel = s.estudos.Context()
 	}
 	vozes := false
 	switch v := s.synth.(type) {
 	case tts.Chain:
-		vozes = v.TemVozes()
-	case tts.ComVozes:
+		vozes = v.HasVoices()
+	case tts.MultiVoice:
 		vozes = true
 	}
-	d.send(dialogoOut{Type: "ready", Vozes: vozes, Audio: s.synth != nil, Nivel: nivel})
+	d.send(dialogoOut{Type: "ready", Voices: vozes, Audio: s.synth != nil, Level: nivel})
 
 	for {
 		op, data, err := conn.Read()
@@ -133,14 +133,14 @@ func (s *Server) handleDialogo(conn *ws.Conn, parent context.Context) {
 			if in.Speed > 0 {
 				d.setSpeed(in.Speed)
 			}
-			r, err := dialogue.Novo(dialogue.Pedido{Tema: in.Tema, Nivel: d.nivel(in.Nivel), Linhas: in.Linhas})
+			r, err := dialogue.New(dialogue.Request{Topic: in.Topic, Level: d.nivel(in.Level), Lines: in.Lines})
 			if err != nil {
 				d.send(dialogoOut{Type: "error", Message: err.Error()})
 				continue
 			}
-			d.rodar(in.Gen, r, func(ctx context.Context, falar func(dialogue.Fala)) error {
-				return r.Comecar(ctx, s.dialogo, func(e []dialogue.Personagem) {
-					d.send(dialogoOut{Type: "cast", Gen: in.Gen, Elenco: e, Tema: r.Tema})
+			d.rodar(in.Gen, r, func(ctx context.Context, falar func(dialogue.Utterance)) error {
+				return r.Start(ctx, s.dialogo, func(e []dialogue.Character) {
+					d.send(dialogoOut{Type: "cast", Gen: in.Gen, Cast: e, Topic: r.Topic})
 				}, falar)
 			})
 		case "continue":
@@ -151,8 +151,8 @@ func (s *Server) handleDialogo(conn *ws.Conn, parent context.Context) {
 				d.send(dialogoOut{Type: "error", Message: "comece um diálogo primeiro"})
 				continue
 			}
-			d.rodar(in.Gen, r, func(ctx context.Context, falar func(dialogue.Fala)) error {
-				return r.Continuar(ctx, s.dialogo, in.Linhas, falar)
+			d.rodar(in.Gen, r, func(ctx context.Context, falar func(dialogue.Utterance)) error {
+				return r.Continue(ctx, s.dialogo, in.Lines, falar)
 			})
 		case "stop":
 			d.parar()
@@ -170,7 +170,7 @@ func (d *sessaoDialogo) nivel(escolhido string) string {
 		return escolhido
 	}
 	if d.srv.estudos != nil {
-		return d.srv.estudos.Contexto()
+		return d.srv.estudos.Context()
 	}
 	return ""
 }
@@ -178,7 +178,7 @@ func (d *sessaoDialogo) nivel(escolhido string) string {
 // rodar para o que estiver acontecendo e começa uma geração nova: o LLM
 // escreve as falas e, ao mesmo tempo, outra goroutine gera a voz de cada uma,
 // em ordem.
-func (d *sessaoDialogo) rodar(gen int, r *dialogue.Roteiro, escrever func(ctx context.Context, falar func(dialogue.Fala)) error) {
+func (d *sessaoDialogo) rodar(gen int, r *dialogue.Script, escrever func(ctx context.Context, falar func(dialogue.Utterance)) error) {
 	d.parar()
 	d.mu.Lock()
 	d.roteiro = r
@@ -187,7 +187,7 @@ func (d *sessaoDialogo) rodar(gen int, r *dialogue.Roteiro, escrever func(ctx co
 	d.cancel, d.fim = cancel, fim
 	d.mu.Unlock()
 
-	fila := make(chan dialogue.Fala, 64)
+	fila := make(chan dialogue.Utterance, 64)
 	go func() { // voz, em ordem
 		defer close(fim)
 		for f := range fila {
@@ -203,8 +203,8 @@ func (d *sessaoDialogo) rodar(gen int, r *dialogue.Roteiro, escrever func(ctx co
 	go func() { // texto
 		defer close(fila)
 		inicio := time.Now()
-		err := escrever(ctx, func(f dialogue.Fala) {
-			d.send(dialogoOut{Type: "line", Gen: gen, Fala: &f, Voz: r.Voz(f.Quem), Index: f.Indice, Ms: time.Since(inicio).Milliseconds()})
+		err := escrever(ctx, func(f dialogue.Utterance) {
+			d.send(dialogoOut{Type: "line", Gen: gen, Utterance: &f, Voice: r.Voice(f.Who), Index: f.Index, Ms: time.Since(inicio).Milliseconds()})
 			select {
 			case fila <- f:
 			case <-ctx.Done():
@@ -229,18 +229,18 @@ func (d *sessaoDialogo) parar() {
 }
 
 // mandarVoz gera o áudio de uma fala com a voz do personagem.
-func (d *sessaoDialogo) mandarVoz(ctx context.Context, gen int, r *dialogue.Roteiro, f dialogue.Fala, speed float64, replay bool) {
+func (d *sessaoDialogo) mandarVoz(ctx context.Context, gen int, r *dialogue.Script, f dialogue.Utterance, speed float64, replay bool) {
 	if d.srv.synth == nil {
 		return // sem voz no servidor: a página fala com a voz do navegador
 	}
-	voz := r.Voz(f.Quem)
+	voz := r.Voice(f.Who)
 
 	var wav []byte
 	var err error
-	if v, ok := d.srv.synth.(tts.ComVozes); ok {
-		wav, err = v.SynthesizeVoz(ctx, f.Texto, voz, speed)
+	if v, ok := d.srv.synth.(tts.MultiVoice); ok {
+		wav, err = v.SynthesizeVoice(ctx, f.Text, voz, speed)
 	} else {
-		wav, err = d.srv.synth.Synthesize(ctx, f.Texto, tts.EN, speed)
+		wav, err = d.srv.synth.Synthesize(ctx, f.Text, tts.EN, speed)
 	}
 	if err != nil {
 		if ctx.Err() == nil {
@@ -248,7 +248,7 @@ func (d *sessaoDialogo) mandarVoz(ctx context.Context, gen int, r *dialogue.Rote
 		}
 		return
 	}
-	meta, _ := json.Marshal(dialogoOut{Type: "audio", Gen: gen, Index: f.Indice, Replay: replay})
+	meta, _ := json.Marshal(dialogoOut{Type: "audio", Gen: gen, Index: f.Index, Replay: replay})
 	_ = d.conn.WriteMany(ws.Message{Type: ws.Text, Data: meta}, ws.Message{Type: ws.Binary, Data: wav})
 }
 
@@ -259,7 +259,7 @@ func (d *sessaoDialogo) falarDeNovo(index int, speed float64) {
 	if r == nil {
 		return
 	}
-	f, ok := r.Fala(index)
+	f, ok := r.Utterance(index)
 	if !ok {
 		return
 	}

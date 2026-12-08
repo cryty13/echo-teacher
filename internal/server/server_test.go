@@ -232,13 +232,13 @@ func TestConversaPorVoz(t *testing.T) {
 
 	rs := c.lerAte("done")
 	seq := strings.Join(tipos(rs), " ")
-	var medidas *timing.Medidas
+	var medidas *timing.Measures
 	for _, r := range rs {
 		if r.msg.Type == "timing" {
 			medidas = r.msg.Timing
 		}
 	}
-	if medidas == nil || medidas.AteAVoz <= 0 || medidas.Resposta <= 0 {
+	if medidas == nil || medidas.ToVoice <= 0 || medidas.Reply <= 0 {
 		t.Fatalf("faltou a medição de tempo: %+v", medidas)
 	}
 	for _, esperado := range []string{"turn_start", "transcript", "delta", "timing done",
@@ -302,7 +302,7 @@ func TestTreinoDePronuncia(t *testing.T) {
 	c.json(map[string]any{"type": "audio_end"})
 	rs = c.lerAte("drill_result")
 	res := rs[len(rs)-1].msg.Result
-	if res == nil || res.Passed || len(res.Erros) == 0 {
+	if res == nil || res.Passed || len(res.Mistakes) == 0 {
 		t.Fatalf("resultado inesperado: %+v", res)
 	}
 }
@@ -389,7 +389,7 @@ func TestSugestoesNaoInterrompemOProfessor(t *testing.T) {
 	if !parcial {
 		t.Fatal("cada sugestão deveria chegar sozinha antes da lista final")
 	}
-	if m.ID != "b7" || len(m.Suggestions) != 1 || m.Suggestions[0].Ingles != "I went to the beach." {
+	if m.ID != "b7" || len(m.Suggestions) != 1 || m.Suggestions[0].English != "I went to the beach." {
 		t.Fatalf("sugestões: %+v", m)
 	}
 	for _, x := range r {
@@ -409,7 +409,7 @@ func TestTraduzirFalaInteira(t *testing.T) {
 
 func TestPreparaTraducaoESugestoesSozinho(t *testing.T) {
 	tu := tutor.New(fakeLLM{}, fakeSTT{}, tutor.Options{Threshold: .5})
-	srv := New(tu, fakeVoz{}, 10*time.Second, slog.New(slog.NewTextHandler(io.Discard, nil))).ComPreparo(true)
+	srv := New(tu, fakeVoz{}, 10*time.Second, slog.New(slog.NewTextHandler(io.Discard, nil))).WithPrefetch(true)
 	ts := httptest.NewServer(srv.Handler())
 	t.Cleanup(ts.Close)
 	c := conectar(t, ts, "")
@@ -446,7 +446,7 @@ func TestPreparaTraducaoESugestoesSozinho(t *testing.T) {
 // fakeDialogo escreve um diálogo curto, linha a linha.
 type fakeDialogo struct{}
 
-func (fakeDialogo) StreamLivre(_ context.Context, msgs []llm.Message, _ float64, _ int, onDelta func(string)) (string, error) {
+func (fakeDialogo) StreamFree(_ context.Context, msgs []llm.Message, _ float64, _ int, onDelta func(string)) (string, error) {
 	resp := "CAST: Sarah (interviewer, woman) | Lucas (candidate, man)\nSarah: Tell me about yourself.\nLucas: I'm a backend developer.\n"
 	if strings.Contains(msgs[0].Content, "Continue this same conversation") {
 		resp = "Sarah: Why Go?\nLucas: It is simple and fast.\n"
@@ -459,7 +459,7 @@ func (fakeDialogo) StreamLivre(_ context.Context, msgs []llm.Message, _ float64,
 
 func TestDialogoPorTema(t *testing.T) {
 	tu := tutor.New(fakeLLM{}, fakeSTT{}, tutor.Options{Threshold: .5})
-	srv := New(tu, fakeVoz{}, 10*time.Second, slog.New(slog.NewTextHandler(io.Discard, nil))).ComDialogo(fakeDialogo{})
+	srv := New(tu, fakeVoz{}, 10*time.Second, slog.New(slog.NewTextHandler(io.Discard, nil))).WithDialogue(fakeDialogo{})
 	ts := httptest.NewServer(srv.Handler())
 	t.Cleanup(ts.Close)
 
@@ -517,20 +517,20 @@ func TestDialogoPorTema(t *testing.T) {
 
 func TestChavesPelaPagina(t *testing.T) {
 	tu := tutor.New(fakeLLM{}, fakeSTT{}, tutor.Options{Threshold: .5, Corrections: true, Guardrail: true})
-	srv := New(tu, fakeVoz{}, 10*time.Second, slog.New(slog.NewTextHandler(io.Discard, nil))).ComPreparo(true)
+	srv := New(tu, fakeVoz{}, 10*time.Second, slog.New(slog.NewTextHandler(io.Discard, nil))).WithPrefetch(true)
 	ts := httptest.NewServer(srv.Handler())
 	t.Cleanup(ts.Close)
 	c := conectar(t, ts, "")
 
 	pronto := c.ler().msg
-	if o := pronto.Options; o == nil || !o.Correcoes || !o.FiltroIA || !o.Adiantar {
+	if o := pronto.Options; o == nil || !o.Corrections || !o.AIFilter || !o.Prefetch {
 		t.Fatalf("o ready deveria trazer as chaves ligadas: %+v", pronto.Options)
 	}
 	c.lerAte("done") // saudação
 
 	c.json(map[string]any{"type": "settings", "speed": 1, "corrections": false, "filterAI": false, "prepare": false})
 	r := c.lerAte("settings")
-	if o := r[len(r)-1].msg.Options; o == nil || o.Correcoes || o.FiltroIA || o.Adiantar {
+	if o := r[len(r)-1].msg.Options; o == nil || o.Corrections || o.AIFilter || o.Prefetch {
 		t.Fatalf("as chaves deveriam ter desligado: %+v", o)
 	}
 
@@ -545,7 +545,7 @@ func TestChavesPelaPagina(t *testing.T) {
 	// Só a velocidade: as chaves ficam como estavam.
 	c.json(map[string]any{"type": "settings", "speed": 0.8})
 	r = c.lerAte("settings")
-	if m := r[len(r)-1].msg; m.Speed != 0.8 || m.Options.Correcoes || m.Options.Adiantar {
+	if m := r[len(r)-1].msg; m.Speed != 0.8 || m.Options.Corrections || m.Options.Prefetch {
 		t.Fatalf("mudar a velocidade não pode religar as chaves: %+v %+v", m, m.Options)
 	}
 }

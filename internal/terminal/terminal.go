@@ -55,9 +55,9 @@ func Run(ctx context.Context, t *tutor.Tutor, synth tts.Synthesizer, dir string)
 			sess.StopDrill()
 			continue
 		case "m":
-			lista := tutor.Modos()
+			lista := tutor.Modes()
 			for i, m := range lista {
-				fmt.Printf("  %d. %s — %s\n", i+1, m.Nome, m.Descricao)
+				fmt.Printf("  %d. %s — %s\n", i+1, m.Name, m.Description)
 			}
 			fmt.Print("Escolha o número > ")
 			escolha, _ := stdin.ReadString('\n')
@@ -72,13 +72,13 @@ func Run(ctx context.Context, t *tutor.Tutor, synth tts.Synthesizer, dir string)
 			wav, err = rec.RecordUntilEnter(stdin)
 			if err == nil {
 				fmt.Println()
-				ev.rodada = timing.Nova()
+				ev.rodada = timing.New()
 				err = sess.HandleAudio(ctx, wav, ev)
 			}
 		}
 		ev.endLine()
-		if ev.rodada.TemMedidas() {
-			fmt.Println("  ⏱", ev.rodada.Medir())
+		if ev.rodada.HasMeasures() {
+			fmt.Println("  ⏱", ev.rodada.Measure())
 		}
 		ev.rodada = nil
 		if err != nil && ctx.Err() == nil {
@@ -94,7 +94,7 @@ type events struct {
 	synth      tts.Synthesizer
 	player     *audio.Player
 	escrevendo bool
-	rodada     *timing.Rodada
+	rodada     *timing.Round
 }
 
 func (e *events) endLine() {
@@ -116,7 +116,7 @@ func (e *events) Status(stage string) {
 }
 
 func (e *events) Transcript(text, language string, suspects []string) {
-	e.rodada.Marcar(timing.Transcrito)
+	e.rodada.Mark(timing.Transcribed)
 	fmt.Println("Você:", text)
 	if len(suspects) > 0 {
 		fmt.Printf("  ⚠ pronúncia a conferir: %s\n", strings.Join(suspects, ", "))
@@ -124,8 +124,8 @@ func (e *events) Transcript(text, language string, suspects []string) {
 }
 
 func (e *events) Delta(text string) {
-	e.rodada.Marcar(timing.PrimeiroPedaco)
-	e.rodada.MarcarSempre(timing.UltimoPedaco)
+	e.rodada.Mark(timing.FirstChunk)
+	e.rodada.MarkAlways(timing.LastChunk)
 	if !e.escrevendo {
 		fmt.Print("Professor: ")
 		e.escrevendo = true
@@ -137,13 +137,13 @@ func (e *events) Speak(text string, lang tts.Lang, speed float64) {
 	if text == "" || e.ctx.Err() != nil {
 		return
 	}
-	e.rodada.Marcar(timing.PrimeiraFrase)
+	e.rodada.Mark(timing.FirstSentence)
 	wav, err := e.synth.Synthesize(e.ctx, text, lang, speed)
 	if err != nil {
 		fmt.Printf("\n✗ voz: %v\n", err)
 		return
 	}
-	e.rodada.Marcar(timing.PrimeiraVoz)
+	e.rodada.Mark(timing.FirstVoice)
 	if err := e.player.Play(e.ctx, wav); err != nil {
 		fmt.Printf("\n✗ %v\n", err)
 	}
@@ -154,16 +154,16 @@ func (e *events) DrillSentence(sentence string, attempt, max int) {
 	fmt.Printf("\nRepita (%d/%d): \"%s\"\n", attempt, max, sentence)
 }
 
-func (e *events) Corrections(c tutor.Correcao) {
-	e.rodada.Marcar(timing.Analisado)
-	if len(c.Erros) == 0 {
+func (e *events) Corrections(c tutor.Correction) {
+	e.rodada.Mark(timing.Analyzed)
+	if len(c.Mistakes) == 0 {
 		fmt.Println("  ✓ sem erros")
 		return
 	}
-	for _, er := range c.Erros {
-		fmt.Printf("  ✎ %s → %s  (%s)\n", er.Errado, er.Certo, er.Explicacao)
+	for _, er := range c.Mistakes {
+		fmt.Printf("  ✎ %s → %s  (%s)\n", er.Wrong, er.Right, er.Explanation)
 	}
-	fmt.Println("  Frase corrigida:", c.Corrigida)
+	fmt.Println("  Frase corrigida:", c.Corrected)
 }
 
 func (e *events) Sources(materiais []string) {
@@ -172,21 +172,21 @@ func (e *events) Sources(materiais []string) {
 
 func (e *events) DrillResult(r tutor.DrillResult) {
 	e.endLine()
-	fmt.Printf("Nota: %.0f%%\n", r.Nota*100)
-	for _, d := range r.Erros {
-		if d.Ouvido == "" {
-			fmt.Printf("  ✗ %s (não ouvi)\n", d.Esperado)
+	fmt.Printf("Nota: %.0f%%\n", r.Score*100)
+	for _, d := range r.Mistakes {
+		if d.Heard == "" {
+			fmt.Printf("  ✗ %s (não ouvi)\n", d.Expected)
 		} else {
-			fmt.Printf("  ✗ %s → ouvi \"%s\"\n", d.Esperado, d.Ouvido)
+			fmt.Printf("  ✗ %s → ouvi \"%s\"\n", d.Expected, d.Heard)
 		}
 	}
-	if len(r.Suspeitas) > 0 {
-		fmt.Printf("  ⚠ capriche em: %s\n", strings.Join(r.Suspeitas, ", "))
+	if len(r.Suspects) > 0 {
+		fmt.Printf("  ⚠ capriche em: %s\n", strings.Join(r.Suspects, ", "))
 	}
 	if r.Tip != "" {
 		fmt.Println("Dica:", r.Tip)
 	}
-	if r.Passed && len(r.Suspeitas) == 0 {
+	if r.Passed && len(r.Suspects) == 0 {
 		fmt.Println("✓ Perfeito!")
 	}
 }

@@ -133,11 +133,11 @@ type portao struct {
 	ctx  context.Context
 	para func() // corta o streaming da resposta (quando o guardrail barra)
 
-	correcao    chan *Correcao       // nil = análise desligada
+	correcao    chan *Correction     // nil = análise desligada
 	guarda      chan resultadoGuarda // nil = guardrail desligado
 	temCorrecao bool
 	temGuarda   bool
-	c           *Correcao
+	c           *Correction
 	g           resultadoGuarda
 	aberto      bool
 	bloqueado   bool
@@ -164,7 +164,7 @@ func (s *Session) novoPortao(ctx context.Context, fala, anterior string, ev Even
 	}
 
 	if s.usaAnalise() {
-		g.correcao = make(chan *Correcao, 1)
+		g.correcao = make(chan *Correction, 1)
 		go func() {
 			c, err := s.analisar(ctx, fala, anterior)
 			if err != nil && s.t.opts.Log != nil && ctx.Err() == nil {
@@ -189,7 +189,7 @@ func (g *portao) tentarAbrir(esperar bool) {
 		limite = time.After(esperaMaxPortao)
 	}
 	for !(g.temCorrecao && g.temGuarda) {
-		var chC <-chan *Correcao
+		var chC <-chan *Correction
 		var chG <-chan resultadoGuarda
 		if !g.temCorrecao {
 			chC = g.correcao
@@ -232,12 +232,12 @@ func (g *portao) abrir() {
 	g.aberto = true
 	if c := g.c; c != nil {
 		g.s.mu.Lock()
-		if len(c.Erros) > 0 {
+		if len(c.Mistakes) > 0 {
 			g.s.correcoes = append(g.s.correcoes, *c)
 		}
 		g.s.mu.Unlock()
 		g.ev.Corrections(*c)
-		if frase := fraseDeCorrecao(c.Erros); frase != "" {
+		if frase := fraseDeCorrecao(c.Mistakes); frase != "" {
 			g.falar(frase)
 		}
 	}
@@ -338,10 +338,10 @@ func (s *Session) verificarEscopo(ctx context.Context, fala, anterior string) re
 		resp = resp[i : j+1]
 	}
 	var r struct {
-		Permitido *bool `json:"permitido"`
+		Allowed *bool `json:"permitido"`
 	}
-	if json.Unmarshal([]byte(resp), &r) != nil || r.Permitido == nil {
+	if json.Unmarshal([]byte(resp), &r) != nil || r.Allowed == nil {
 		return resultadoGuarda{permitido: true}
 	}
-	return resultadoGuarda{permitido: *r.Permitido}
+	return resultadoGuarda{permitido: *r.Allowed}
 }

@@ -19,40 +19,40 @@ import (
 
 const base = "https://github.com/k2-fsa/sherpa-onnx/releases/download/"
 
-// Modelo é um pacote para baixar e os arquivos que interessam dentro dele.
-type Modelo struct {
-	Nome     string   // pasta de destino dentro de modelos/
-	URL      string   // .tar.bz2 (ou o próprio arquivo, se Direto)
-	Arquivos []string // nomes dos arquivos a extrair (o resto é ignorado)
-	Direto   bool     // a URL é o arquivo em si (Arquivos[0]), sem pacote
+// Model é um pacote para baixar e os arquivos que interessam dentro dele.
+type Model struct {
+	Name   string   // pasta de destino dentro de modelos/
+	URL    string   // .tar.bz2 (ou o próprio arquivo, se Direto)
+	Files  []string // nomes dos arquivos a extrair (o resto é ignorado)
+	Direct bool     // a URL é o arquivo em si (Arquivos[0]), sem pacote
 }
 
 // Streaming devolve o modelo de transcrição ao vivo (zipformer online, só
 // inglês, int8: ~75 MB extraídos de um pacote de ~310 MB).
-func Streaming(arquivos []string) Modelo {
-	return Modelo{
-		Nome:     "streaming-en",
-		URL:      base + "asr-models/sherpa-onnx-streaming-zipformer-en-2023-06-26.tar.bz2",
-		Arquivos: arquivos,
+func Streaming(arquivos []string) Model {
+	return Model{
+		Name:  "streaming-en",
+		URL:   base + "asr-models/sherpa-onnx-streaming-zipformer-en-2023-06-26.tar.bz2",
+		Files: arquivos,
 	}
 }
 
 // VAD devolve o Silero VAD (detecta fala; ~2 MB).
-func VAD() Modelo {
-	return Modelo{
-		Nome:     "vad",
-		URL:      base + "asr-models/silero_vad.onnx",
-		Arquivos: []string{"silero_vad.onnx"},
-		Direto:   true,
+func VAD() Model {
+	return Model{
+		Name:   "vad",
+		URL:    base + "asr-models/silero_vad.onnx",
+		Files:  []string{"silero_vad.onnx"},
+		Direct: true,
 	}
 }
 
 // Whisper devolve o pacote do Whisper do tamanho pedido (tiny, base, small, medium, turbo).
-func Whisper(tamanho string) Modelo {
-	return Modelo{
-		Nome: "whisper-" + tamanho,
+func Whisper(tamanho string) Model {
+	return Model{
+		Name: "whisper-" + tamanho,
 		URL:  base + "asr-models/sherpa-onnx-whisper-" + tamanho + ".tar.bz2",
-		Arquivos: []string{
+		Files: []string{
 			tamanho + "-encoder.int8.onnx",
 			tamanho + "-decoder.int8.onnx",
 			tamanho + "-tokens.txt",
@@ -63,48 +63,48 @@ func Whisper(tamanho string) Modelo {
 // Kokoro devolve o pacote da voz neural (multilíngue, versão 1.0).
 // leve=true usa a versão int8: ~130 MB em vez de ~330 MB e mais rápida, com
 // uma pequena perda de qualidade.
-func Kokoro(leve bool) Modelo {
+func Kokoro(leve bool) Model {
 	if leve {
-		return Modelo{
-			Nome:     "kokoro-int8",
-			URL:      base + "tts-models/kokoro-int8-multi-lang-v1_0.tar.bz2",
-			Arquivos: []string{KokoroArquivo(true), "voices.bin", "tokens.txt", "lexicon-us-en.txt", "LICENSE"},
+		return Model{
+			Name:  "kokoro-int8",
+			URL:   base + "tts-models/kokoro-int8-multi-lang-v1_0.tar.bz2",
+			Files: []string{KokoroFile(true), "voices.bin", "tokens.txt", "lexicon-us-en.txt", "LICENSE"},
 		}
 	}
-	return Modelo{
-		Nome:     "kokoro",
-		URL:      base + "tts-models/kokoro-multi-lang-v1_0.tar.bz2",
-		Arquivos: []string{KokoroArquivo(false), "voices.bin", "tokens.txt", "lexicon-us-en.txt", "LICENSE"},
+	return Model{
+		Name:  "kokoro",
+		URL:   base + "tts-models/kokoro-multi-lang-v1_0.tar.bz2",
+		Files: []string{KokoroFile(false), "voices.bin", "tokens.txt", "lexicon-us-en.txt", "LICENSE"},
 	}
 }
 
-// KokoroArquivo é o nome do arquivo do modelo dentro da pasta.
-func KokoroArquivo(leve bool) string {
+// KokoroFile é o nome do arquivo do modelo dentro da pasta.
+func KokoroFile(leve bool) string {
 	if leve {
 		return "model.int8.onnx"
 	}
 	return "model.onnx"
 }
 
-// Pasta devolve onde o modelo fica.
-func (m Modelo) Pasta(raiz string) string { return filepath.Join(raiz, m.Nome) }
+// Dir devolve onde o modelo fica.
+func (m Model) Dir(raiz string) string { return filepath.Join(raiz, m.Name) }
 
-// Pronto diz se todos os arquivos já estão no disco.
-func (m Modelo) Pronto(raiz string) bool {
-	for _, a := range m.Arquivos {
-		if _, err := os.Stat(filepath.Join(m.Pasta(raiz), a)); err != nil {
+// Ready diz se todos os arquivos já estão no disco.
+func (m Model) Ready(raiz string) bool {
+	for _, a := range m.Files {
+		if _, err := os.Stat(filepath.Join(m.Dir(raiz), a)); err != nil {
 			return false
 		}
 	}
 	return true
 }
 
-// Garantir baixa o modelo se ele ainda não estiver no disco.
-func Garantir(ctx context.Context, raiz string, m Modelo, saida io.Writer) error {
-	if m.Pronto(raiz) {
+// Ensure baixa o modelo se ele ainda não estiver no disco.
+func Ensure(ctx context.Context, raiz string, m Model, saida io.Writer) error {
+	if m.Ready(raiz) {
 		return nil
 	}
-	fmt.Fprintf(saida, "→ Baixando %s (só na primeira vez)...\n", m.Nome)
+	fmt.Fprintf(saida, "→ Baixando %s (só na primeira vez)...\n", m.Name)
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, m.URL, nil)
 	if err != nil {
@@ -112,24 +112,24 @@ func Garantir(ctx context.Context, raiz string, m Modelo, saida io.Writer) error
 	}
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
-		return fmt.Errorf("download de %s falhou: %w", m.Nome, err)
+		return fmt.Errorf("download de %s falhou: %w", m.Name, err)
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("download de %s falhou: %s", m.Nome, resp.Status)
+		return fmt.Errorf("download de %s falhou: %s", m.Name, resp.Status)
 	}
 
-	tmp := m.Pasta(raiz) + ".baixando"
+	tmp := m.Dir(raiz) + ".baixando"
 	_ = os.RemoveAll(tmp)
 	if err := os.MkdirAll(tmp, 0o755); err != nil {
 		return err
 	}
 	defer os.RemoveAll(tmp)
 
-	prog := &progresso{total: resp.ContentLength, nome: m.Nome, saida: saida}
+	prog := &progresso{total: resp.ContentLength, nome: m.Name, saida: saida}
 	corpo := io.TeeReader(resp.Body, prog)
-	if m.Direto {
-		f, err := os.Create(filepath.Join(tmp, m.Arquivos[0]))
+	if m.Direct {
+		f, err := os.Create(filepath.Join(tmp, m.Files[0]))
 		if err != nil {
 			return err
 		}
@@ -138,20 +138,20 @@ func Garantir(ctx context.Context, raiz string, m Modelo, saida io.Writer) error
 			err = cerr
 		}
 		if err != nil {
-			return fmt.Errorf("baixando %s: %w", m.Nome, err)
+			return fmt.Errorf("baixando %s: %w", m.Name, err)
 		}
-	} else if err := extrair(corpo, tmp, m.Arquivos); err != nil {
-		return fmt.Errorf("extraindo %s: %w", m.Nome, err)
+	} else if err := extrair(corpo, tmp, m.Files); err != nil {
+		return fmt.Errorf("extraindo %s: %w", m.Name, err)
 	}
 	prog.fim()
 
-	for _, a := range m.Arquivos {
+	for _, a := range m.Files {
 		if _, err := os.Stat(filepath.Join(tmp, a)); err != nil {
-			return fmt.Errorf("o pacote de %s veio sem %s", m.Nome, a)
+			return fmt.Errorf("o pacote de %s veio sem %s", m.Name, a)
 		}
 	}
-	_ = os.RemoveAll(m.Pasta(raiz))
-	return os.Rename(tmp, m.Pasta(raiz))
+	_ = os.RemoveAll(m.Dir(raiz))
+	return os.Rename(tmp, m.Dir(raiz))
 }
 
 func extrair(r io.Reader, destino string, quero []string) error {

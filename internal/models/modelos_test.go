@@ -32,8 +32,8 @@ func TestExtraiSoOQuePrecisa(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(dir, "README.md")); err == nil {
 		t.Fatal("README.md não deveria ser extraído")
 	}
-	m := Modelo{Nome: "x", Arquivos: []string{"model.onnx", "tokens.txt"}}
-	if m.Pronto(filepath.Dir(dir)) {
+	m := Model{Name: "x", Files: []string{"model.onnx", "tokens.txt"}}
+	if m.Ready(filepath.Dir(dir)) {
 		t.Fatal("a pasta x não existe, não deveria estar pronto")
 	}
 }

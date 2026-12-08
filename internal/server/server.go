@@ -43,24 +43,24 @@ type Server struct {
 	dialogo dialogue.Streamer // módulo de diálogos (nil = desligado)
 }
 
-// ComPreparo liga o adiantamento: assim que o professor termina de escrever
+// WithPrefetch liga o adiantamento: assim que o professor termina de escrever
 // uma resposta, o servidor já pede a tradução e as sugestões (em paralelo) e
 // manda para a página, para o clique mostrar na hora.
-func (s *Server) ComPreparo(ligado bool) *Server {
+func (s *Server) WithPrefetch(ligado bool) *Server {
 	s.preparar = ligado
 	return s
 }
 
 type opcoesOuvido struct {
-	vad            *vad.Filtro
+	vad            *vad.Filter
 	pausa          float32        // silêncio que encerra a fala (s)
 	streaming      *stt.Streaming // legendas ao vivo (nil = sem)
 	finalStreaming bool           // usar o texto ao vivo como transcrição final (mais rápido, só inglês)
 }
 
-// ComMaosLivres liga o modo mãos livres (precisa do VAD) e, se streaming não
+// WithHandsFree liga o modo mãos livres (precisa do VAD) e, se streaming não
 // for nil, as legendas ao vivo.
-func (s *Server) ComMaosLivres(f *vad.Filtro, pausa float32, streaming *stt.Streaming, finalStreaming bool) *Server {
+func (s *Server) WithHandsFree(f *vad.Filter, pausa float32, streaming *stt.Streaming, finalStreaming bool) *Server {
 	s.ouvido = opcoesOuvido{vad: f, pausa: pausa, streaming: streaming, finalStreaming: finalStreaming && streaming != nil}
 	return s
 }
@@ -70,9 +70,9 @@ func New(t *tutor.Tutor, synth tts.Synthesizer, timeout time.Duration, log *slog
 	return &Server{tutor: t, synth: synth, timeout: timeout, log: log, motivoSemEstudos: "não configurado"}
 }
 
-// ComEstudos liga as rotas de perfil e materiais (RAG). Com base nil, a página
+// WithStudies liga as rotas de perfil e materiais (RAG). Com base nil, a página
 // mostra o motivo de estar desligado.
-func (s *Server) ComEstudos(base *knowledge.Base, motivoSeDesligado string) *Server {
+func (s *Server) WithStudies(base *knowledge.Base, motivoSeDesligado string) *Server {
 	s.estudos, s.motivoSemEstudos = base, motivoSeDesligado
 	return s
 }

@@ -32,11 +32,11 @@ type Transcriber interface {
 	Transcribe(ctx context.Context, wav []byte, language string) (stt.Result, error)
 }
 
-// Conhecimento é o que o aluno já estudou (RAG). Opcional.
-type Conhecimento interface {
-	Contexto() string // perfil + resumo dos materiais, para o system prompt
-	Buscar(ctx context.Context, consulta string, k int) ([]knowledge.Resultado, error)
-	Vocabulario(n int) []string
+// KnowledgeSource é o que o aluno já estudou (RAG). Opcional.
+type KnowledgeSource interface {
+	Context() string // perfil + resumo dos materiais, para o system prompt
+	Search(ctx context.Context, consulta string, k int) ([]knowledge.Result, error)
+	Vocabulary(n int) []string
 }
 
 // Etapas mostradas para o usuário.
@@ -56,29 +56,29 @@ type Events interface {
 	DrillSentence(sentence string, attempt, max int)
 	DrillResult(r DrillResult)
 	Sources(materiais []string) // materiais usados para responder (RAG)
-	Corrections(c Correcao)     // análise da fala do aluno (pode vir sem erros)
+	Corrections(c Correction)   // análise da fala do aluno (pode vir sem erros)
 }
 
-// Erro é um erro encontrado na fala do aluno.
-type Erro struct {
-	Errado     string `json:"errado"`
-	Certo      string `json:"certo"`
-	Tipo       string `json:"tipo"` // gramatica, vocabulario, expressao
-	Explicacao string `json:"explicacao"`
+// Mistake é um erro encontrado na fala do aluno.
+type Mistake struct {
+	Wrong       string `json:"errado"`
+	Right       string `json:"certo"`
+	Kind        string `json:"tipo"` // gramatica, vocabulario, expressao
+	Explanation string `json:"explicacao"`
 }
 
-// Correcao é o resultado da análise de uma fala.
-type Correcao struct {
-	Original  string `json:"original"`
-	Corrigida string `json:"corrigida"`
-	Erros     []Erro `json:"erros"`
+// Correction é o resultado da análise de uma fala.
+type Correction struct {
+	Original  string    `json:"original"`
+	Corrected string    `json:"corrigida"`
+	Mistakes  []Mistake `json:"erros"`
 }
 
 // DrillResult é o resultado de uma tentativa no treino de pronúncia.
 type DrillResult struct {
 	Sentence string `json:"sentence"`
 	Heard    string `json:"heard"`
-	pronunciation.Avaliacao
+	pronunciation.Assessment
 	Tip      string `json:"tip,omitempty"`
 	Passed   bool   `json:"passed"`
 	Attempt  int    `json:"attempt"`
@@ -95,7 +95,7 @@ type Options struct {
 	EarlyWords  int     // começa a falar na primeira vírgula depois de N palavras (0 = só frases inteiras)
 	Guardrail   bool    // verifica em paralelo se o pedido é sobre aprender inglês
 	Analyzer    Chatter // modelo para a análise das correções (nil = o mesmo da conversa)
-	Knowledge   Conhecimento
+	Knowledge   KnowledgeSource
 	Log         func(msg string, args ...any) // opcional
 }
 
@@ -106,7 +106,7 @@ type Tutor struct {
 	opts Options
 
 	cacheMu       sync.Mutex
-	cacheTraducao map[string]Traducao
+	cacheTraducao map[string]Translation
 }
 
 // New cria o tutor.
@@ -117,7 +117,7 @@ func New(chatter Chatter, transcriber Transcriber, opts Options) *Tutor {
 	if opts.MaxHistory <= 0 {
 		opts.MaxHistory = 20
 	}
-	return &Tutor{llm: chatter, stt: transcriber, opts: opts, cacheTraducao: map[string]Traducao{}}
+	return &Tutor{llm: chatter, stt: transcriber, opts: opts, cacheTraducao: map[string]Translation{}}
 }
 
 // ErrEmpty indica que não deu para entender nada no áudio.
@@ -131,8 +131,8 @@ type Session struct {
 	mu        sync.Mutex
 	history   []llm.Message
 	drill     *drill
-	correcoes []Correcao // erros desta conversa (base para a memória entre aulas)
-	modo      string     // instrução do modo de aula atual ("" = conversa livre)
+	correcoes []Correction // erros desta conversa (base para a memória entre aulas)
+	modo      string       // instrução do modo de aula atual ("" = conversa livre)
 	modoID    string
 
 	// Chaves da página (zero = o padrão do professor).
@@ -140,23 +140,23 @@ type Session struct {
 	semFiltroIA bool // sem o filtro de assunto por IA (a trava por regras continua)
 }
 
-// Opcoes são as chaves que a página liga e desliga durante a aula.
-type Opcoes struct {
-	Correcoes bool `json:"correcoes"` // corrigir os erros do aluno
-	FiltroIA  bool `json:"filtroIA"`  // filtro de assunto por IA (além da trava por regras)
+// Toggles são as chaves que a página liga e desliga durante a aula.
+type Toggles struct {
+	Corrections bool `json:"correcoes"` // corrigir os erros do aluno
+	AIFilter    bool `json:"filtroIA"`  // filtro de assunto por IA (além da trava por regras)
 }
 
-// Opcoes devolve as chaves desta sessão.
-func (s *Session) Opcoes() Opcoes {
+// Toggles devolve as chaves desta sessão.
+func (s *Session) Toggles() Toggles {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return Opcoes{Correcoes: !s.semCorrecao, FiltroIA: !s.semFiltroIA}
+	return Toggles{Corrections: !s.semCorrecao, AIFilter: !s.semFiltroIA}
 }
 
-// DefinirOpcoes liga ou desliga as chaves (nil = não mexe). Vale a partir da
+// SetToggles liga ou desliga as chaves (nil = não mexe). Vale a partir da
 // próxima fala. Menos coisas ligadas = resposta mais rápida: a resposta roda
 // sozinha no Ollama e nada a segura.
-func (s *Session) DefinirOpcoes(correcoes, filtroIA *bool) {
+func (s *Session) SetToggles(correcoes, filtroIA *bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if correcoes != nil {
@@ -186,11 +186,11 @@ func (s *Session) usaFiltroIA() bool {
 	return !s.semFiltroIA
 }
 
-// Correcoes devolve as correções feitas nesta conversa.
-func (s *Session) Correcoes() []Correcao {
+// Corrections devolve as correções feitas nesta conversa.
+func (s *Session) Corrections() []Correction {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return append([]Correcao(nil), s.correcoes...)
+	return append([]Correction(nil), s.correcoes...)
 }
 
 type drill struct {
@@ -283,7 +283,7 @@ func (s *Session) HandleAudio(ctx context.Context, wav []byte, ev Events) error 
 	}
 	var suspects []string
 	if res.Language == "en" {
-		suspects = pronunciation.Suspeitas(res.Words, s.t.opts.Threshold)
+		suspects = pronunciation.Suspects(res.Words, s.t.opts.Threshold)
 	}
 	ev.Transcript(res.Text, res.Language, suspects)
 	return s.reply(ctx, res.Text, suspects, ev)
@@ -312,7 +312,7 @@ func (s *Session) HandleText(ctx context.Context, text string, ev Events) error 
 }
 
 // analisar pede ao LLM a lista de erros da fala, em JSON, e filtra o que não faz sentido.
-func (s *Session) analisar(ctx context.Context, fala, anterior string) (*Correcao, error) {
+func (s *Session) analisar(ctx context.Context, fala, anterior string) (*Correction, error) {
 	pedido := "Student said: " + fala
 	if anterior != "" {
 		pedido = "Teacher's previous message (context only, do not check it): " + anterior + "\n" + pedido
@@ -333,53 +333,53 @@ func (s *Session) analisar(ctx context.Context, fala, anterior string) (*Correca
 
 func jsonUnmarshal(s string, v any) error { return json.Unmarshal([]byte(s), v) }
 
-func lerCorrecao(fala, resp string) (*Correcao, error) {
+func lerCorrecao(fala, resp string) (*Correction, error) {
 	if i, j := strings.Index(resp, "{"), strings.LastIndex(resp, "}"); i >= 0 && j > i {
 		resp = resp[i : j+1]
 	}
 	var bruto struct {
-		FraseCorreta *bool `json:"frase_correta"`
-		Erros        []struct {
-			Erro
-			Gravidade string `json:"gravidade"`
+		SentenceCorrect *bool `json:"frase_correta"`
+		Mistakes        []struct {
+			Mistake
+			Severity string `json:"gravidade"`
 		} `json:"erros"`
-		Corrigida string `json:"corrigida"`
+		Corrected string `json:"corrigida"`
 	}
 	if err := json.Unmarshal([]byte(resp), &bruto); err != nil {
 		return nil, fmt.Errorf("análise veio fora do formato: %w", err)
 	}
-	c := &Correcao{Original: fala, Corrigida: strings.TrimSpace(bruto.Corrigida)}
+	c := &Correction{Original: fala, Corrected: strings.TrimSpace(bruto.Corrected)}
 	falaNorm := normalizarFrase(fala)
-	if bruto.FraseCorreta != nil && *bruto.FraseCorreta {
-		bruto.Erros = nil // o próprio modelo disse que a frase está certa
+	if bruto.SentenceCorrect != nil && *bruto.SentenceCorrect {
+		bruto.Mistakes = nil // o próprio modelo disse que a frase está certa
 	}
-	for _, eg := range bruto.Erros {
-		e := eg.Erro
-		if strings.EqualFold(strings.TrimSpace(eg.Gravidade), "estilo") {
+	for _, eg := range bruto.Mistakes {
+		e := eg.Mistake
+		if strings.EqualFold(strings.TrimSpace(eg.Severity), "estilo") {
 			continue // está certo, só seria outro jeito de dizer
 		}
-		e.Errado, e.Certo = strings.TrimSpace(e.Errado), strings.TrimSpace(e.Certo)
-		e.Tipo = strings.ToLower(strings.TrimSpace(e.Tipo))
+		e.Wrong, e.Right = strings.TrimSpace(e.Wrong), strings.TrimSpace(e.Right)
+		e.Kind = strings.ToLower(strings.TrimSpace(e.Kind))
 		switch {
-		case e.Errado == "" || e.Certo == "":
+		case e.Wrong == "" || e.Right == "":
 			continue
-		case normalizarFrase(e.Errado) == normalizarFrase(e.Certo):
+		case normalizarFrase(e.Wrong) == normalizarFrase(e.Right):
 			continue // "correção" que não muda nada (só pontuação ou maiúscula)
-		case !strings.Contains(falaNorm, normalizarFrase(e.Errado)):
+		case !strings.Contains(falaNorm, normalizarFrase(e.Wrong)):
 			continue // o modelo inventou um trecho que o aluno não disse
-		case soTrocaDeDeterminante(e.Errado, e.Certo):
+		case soTrocaDeDeterminante(e.Wrong, e.Right):
 			continue // "my exam" → "the exam": os dois estão certos
 		}
-		if e.Tipo != "gramatica" && e.Tipo != "vocabulario" && e.Tipo != "expressao" {
-			e.Tipo = "gramatica"
+		if e.Kind != "gramatica" && e.Kind != "vocabulario" && e.Kind != "expressao" {
+			e.Kind = "gramatica"
 		}
-		c.Erros = append(c.Erros, e)
-		if len(c.Erros) == 3 {
+		c.Mistakes = append(c.Mistakes, e)
+		if len(c.Mistakes) == 3 {
 			break
 		}
 	}
-	if len(c.Erros) == 0 || c.Corrigida == "" {
-		c.Corrigida = fala
+	if len(c.Mistakes) == 0 || c.Corrected == "" {
+		c.Corrected = fala
 	}
 	return c, nil
 }
@@ -428,13 +428,13 @@ func normalizarFrase(s string) string {
 }
 
 // fraseDeCorrecao monta o que o professor fala antes da resposta.
-func fraseDeCorrecao(erros []Erro) string {
+func fraseDeCorrecao(erros []Mistake) string {
 	if len(erros) == 0 {
 		return ""
 	}
 	partes := make([]string, 0, 2)
 	for _, e := range erros[:min(2, len(erros))] {
-		partes = append(partes, fmt.Sprintf("say %q, not %q", e.Certo, e.Errado))
+		partes = append(partes, fmt.Sprintf("say %q, not %q", e.Right, e.Wrong))
 	}
 	if len(partes) == 1 {
 		return "Small correction: " + partes[0] + "."
@@ -449,7 +449,7 @@ func (s *Session) comConhecimento(ctx context.Context, msgs []llm.Message, fala 
 	if k == nil {
 		return msgs
 	}
-	if c := k.Contexto(); c != "" {
+	if c := k.Context(); c != "" {
 		msgs[0] = llm.Message{Role: "system", Content: msgs[0].Content + "\n\n" + c}
 	}
 
@@ -462,11 +462,11 @@ func (s *Session) comConhecimento(ctx context.Context, msgs []llm.Message, fala 
 			break
 		}
 	}
-	consulta := knowledge.MontarConsulta(professor, fala)
+	consulta := knowledge.BuildQuery(professor, fala)
 	if consulta == "" {
 		return msgs
 	}
-	achados, err := k.Buscar(ctx, consulta, 3)
+	achados, err := k.Search(ctx, consulta, 3)
 	if err != nil {
 		if s.t.opts.Log != nil {
 			s.t.opts.Log("busca nos materiais falhou", "erro", err)
@@ -481,7 +481,7 @@ func (s *Session) comConhecimento(ctx context.Context, msgs []llm.Message, fala 
 	var fontes []string
 	visto := map[string]bool{}
 	for i, a := range achados {
-		fmt.Fprintf(&sb, "\n[%d] %s\n", i+1, a.Texto)
+		fmt.Fprintf(&sb, "\n[%d] %s\n", i+1, a.Text)
 		if !visto[a.Material] {
 			visto[a.Material] = true
 			fontes = append(fontes, a.Material)
@@ -506,7 +506,7 @@ func (s *Session) StartDrill(ctx context.Context, ev Events) error {
 	tema := temas[rand.IntN(len(temas))]
 	pedido := "Topic: " + tema
 	if k := s.t.opts.Knowledge; k != nil {
-		if palavras := k.Vocabulario(12); len(palavras) > 0 {
+		if palavras := k.Vocabulary(12); len(palavras) > 0 {
 			pedido = "Use one or two of these words the student has studied, in a natural sentence: " +
 				strings.Join(palavras, ", ")
 		}
@@ -549,23 +549,23 @@ func (s *Session) evaluateDrill(ctx context.Context, wav []byte, ev Events) erro
 	ev.Transcript(res.Text, "en", nil)
 
 	r := DrillResult{
-		Sentence:  d.sentence,
-		Heard:     res.Text,
-		Avaliacao: pronunciation.Comparar(d.sentence, res.Words, s.t.opts.Threshold),
-		Attempt:   d.attempt,
-		Max:       max,
+		Sentence:   d.sentence,
+		Heard:      res.Text,
+		Assessment: pronunciation.Compare(d.sentence, res.Words, s.t.opts.Threshold),
+		Attempt:    d.attempt,
+		Max:        max,
 	}
-	r.Passed = len(r.Erros) == 0
+	r.Passed = len(r.Mistakes) == 0
 	r.Finished = r.Passed || d.attempt >= max
 
 	if !r.Passed {
 		ev.Status(StageThinking)
 		var desc []string
-		for _, e := range r.Erros {
-			if e.Ouvido == "" {
-				desc = append(desc, fmt.Sprintf("%q não foi ouvida", e.Esperado))
+		for _, e := range r.Mistakes {
+			if e.Heard == "" {
+				desc = append(desc, fmt.Sprintf("%q não foi ouvida", e.Expected))
 			} else {
-				desc = append(desc, fmt.Sprintf("%q foi entendida como %q", e.Esperado, e.Ouvido))
+				desc = append(desc, fmt.Sprintf("%q foi entendida como %q", e.Expected, e.Heard))
 			}
 		}
 		tip, err := s.t.llm.Chat(ctx, []llm.Message{
@@ -583,11 +583,11 @@ func (s *Session) evaluateDrill(ctx context.Context, wav []byte, ev Events) erro
 	ev.Status(StageSpeaking)
 
 	switch {
-	case r.Passed && len(r.Suspeitas) == 0:
+	case r.Passed && len(r.Suspects) == 0:
 		ev.Speak("Perfect! Great pronunciation.", tts.EN, 1)
 	case r.Passed:
 		ev.Speak("Good! Just polish these words.", tts.EN, 1)
-		for _, w := range r.Suspeitas {
+		for _, w := range r.Suspects {
 			ev.Speak(w, tts.EN, 0.6)
 		}
 	default:
@@ -595,8 +595,8 @@ func (s *Session) evaluateDrill(ctx context.Context, wav []byte, ev Events) erro
 			ev.Speak(tts.Clean(r.Tip), tts.PT, 1.05)
 		}
 		ev.Speak("Listen.", tts.EN, 1)
-		for _, e := range r.Erros {
-			ev.Speak(e.Esperado, tts.EN, 0.6)
+		for _, e := range r.Mistakes {
+			ev.Speak(e.Expected, tts.EN, 0.6)
 		}
 		if r.Finished {
 			ev.Speak("Good effort! Let's move on.", tts.EN, 1)
