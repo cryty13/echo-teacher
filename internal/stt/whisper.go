@@ -13,8 +13,8 @@ import (
 
 	sherpa "github.com/k2-fsa/sherpa-onnx-go/v2/sherpa_onnx"
 
-	"professor-voz/internal/audio"
-	"professor-voz/internal/vad"
+	"github.com/cryty13/echo-teacher/internal/audio"
+	"github.com/cryty13/echo-teacher/internal/vad"
 )
 
 // Word é uma palavra transcrita.

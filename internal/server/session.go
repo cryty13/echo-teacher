@@ -9,11 +9,11 @@ import (
 	"sync/atomic"
 	"time"
 
-	"professor-voz/internal/audio"
-	"professor-voz/internal/tempo"
-	"professor-voz/internal/tts"
-	"professor-voz/internal/tutor"
-	"professor-voz/internal/ws"
+	"github.com/cryty13/echo-teacher/internal/audio"
+	"github.com/cryty13/echo-teacher/internal/tempo"
+	"github.com/cryty13/echo-teacher/internal/tts"
+	"github.com/cryty13/echo-teacher/internal/tutor"
+	"github.com/cryty13/echo-teacher/internal/ws"
 )
 
 // Protocolo (veja o README para a lista completa).

@@ -17,11 +17,11 @@ import (
 	"testing"
 	"time"
 
-	"professor-voz/internal/llm"
-	"professor-voz/internal/stt"
-	"professor-voz/internal/tempo"
-	"professor-voz/internal/tts"
-	"professor-voz/internal/tutor"
+	"github.com/cryty13/echo-teacher/internal/llm"
+	"github.com/cryty13/echo-teacher/internal/stt"
+	"github.com/cryty13/echo-teacher/internal/tempo"
+	"github.com/cryty13/echo-teacher/internal/tts"
+	"github.com/cryty13/echo-teacher/internal/tutor"
 )
 
 // ---------------------------------------------------------------- dublês

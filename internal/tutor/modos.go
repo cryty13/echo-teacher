@@ -8,8 +8,8 @@ import (
 	"strings"
 	"unicode"
 
-	"professor-voz/internal/llm"
-	"professor-voz/internal/tts"
+	"github.com/cryty13/echo-teacher/internal/llm"
+	"github.com/cryty13/echo-teacher/internal/tts"
 )
 
 // Modo é um tipo de aula.

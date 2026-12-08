@@ -14,9 +14,9 @@ import (
 	"testing"
 	"time"
 
-	"professor-voz/internal/conhecimento"
-	"professor-voz/internal/llm"
-	"professor-voz/internal/tutor"
+	"github.com/cryty13/echo-teacher/internal/conhecimento"
+	"github.com/cryty13/echo-teacher/internal/llm"
+	"github.com/cryty13/echo-teacher/internal/tutor"
 )
 
 type embSimples struct{}

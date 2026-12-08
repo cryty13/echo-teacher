@@ -9,9 +9,9 @@ import (
 	"sync"
 	"time"
 
-	"professor-voz/internal/dialogo"
-	"professor-voz/internal/tts"
-	"professor-voz/internal/ws"
+	"github.com/cryty13/echo-teacher/internal/dialogo"
+	"github.com/cryty13/echo-teacher/internal/tts"
+	"github.com/cryty13/echo-teacher/internal/ws"
 )
 
 // Módulo de diálogos: o aluno escolhe um tema e dois personagens encenam a

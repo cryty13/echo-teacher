@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"professor-voz/internal/audio"
+	"github.com/cryty13/echo-teacher/internal/audio"
 )
 
 // Teste com o modelo de verdade: PROFESSOR_MODELOS=/caminho/modelos go test ./internal/tts/

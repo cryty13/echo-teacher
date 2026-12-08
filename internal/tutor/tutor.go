@@ -13,11 +13,11 @@ import (
 	"sync"
 	"unicode"
 
-	"professor-voz/internal/conhecimento"
-	"professor-voz/internal/llm"
-	"professor-voz/internal/pronuncia"
-	"professor-voz/internal/stt"
-	"professor-voz/internal/tts"
+	"github.com/cryty13/echo-teacher/internal/conhecimento"
+	"github.com/cryty13/echo-teacher/internal/llm"
+	"github.com/cryty13/echo-teacher/internal/pronuncia"
+	"github.com/cryty13/echo-teacher/internal/stt"
+	"github.com/cryty13/echo-teacher/internal/tts"
 )
 
 // Chatter é o que o tutor precisa do LLM.

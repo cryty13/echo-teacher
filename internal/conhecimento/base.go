@@ -24,7 +24,7 @@ import (
 	"sync"
 	"time"
 
-	"professor-voz/internal/llm"
+	"github.com/cryty13/echo-teacher/internal/llm"
 )
 
 // Embedder gera vetores de significado.

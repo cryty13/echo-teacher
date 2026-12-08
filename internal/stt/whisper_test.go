@@ -4,8 +4,8 @@ import (
 	"context"
 	"os"
 
+	"github.com/cryty13/echo-teacher/internal/audio"
 	"path/filepath"
-	"professor-voz/internal/audio"
 	"strings"
 	"testing"
 )

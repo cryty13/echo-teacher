@@ -3,7 +3,7 @@ package pronuncia
 import (
 	"testing"
 
-	"professor-voz/internal/stt"
+	"github.com/cryty13/echo-teacher/internal/stt"
 )
 
 func palavras(ws ...string) []stt.Word {

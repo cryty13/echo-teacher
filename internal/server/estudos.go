@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"professor-voz/internal/conhecimento"
+	"github.com/cryty13/echo-teacher/internal/conhecimento"
 )
 
 const maxMaterial = 70 << 20 // 70 MB por arquivo
