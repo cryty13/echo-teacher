@@ -556,6 +556,66 @@ func TestParseSuggestion(t *testing.T) {
 	}
 }
 
+// splitSuggest answers like a small model that puts each translation on its
+// own line and slips a Portuguese sentence in as if it were an answer.
+type splitSuggest struct{ fakeLLM }
+
+func (f *splitSuggest) StreamFree(_ context.Context, _ []llm.Message, _ float64, _ int, onDelta func(string)) (string, error) {
+	resp := "EN: I like to say \"My favorite food is pizza\".\n" +
+		"PT: Eu gosto de dizer \"My favorite food is pizza\".\n" +
+		"Eu gosto de dizer \"My favorite food is pizza\" porque estudei em minha última aula de inglês.\n" +
+		"EN: My favorite food is pizza, it's easy to say. || PT: Minha comida favorita é pizza, é fácil de dizer.\n" +
+		"EN: I really love pizza."
+	for i := 0; i < len(resp); i += 5 {
+		onDelta(resp[i:min(i+5, len(resp))])
+	}
+	return resp, nil
+}
+
+func TestSuggestionsAreAlwaysEnglish(t *testing.T) {
+	s := New(&splitSuggest{fakeLLM: fakeLLM{stream: "What is your favorite food?"}}, fakeSTT{}, Options{}).NewSession()
+	sug, err := s.Suggest(context.Background(), "What is your favorite food?", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(sug) != 3 {
+		t.Fatalf("queria 3 sugestões, vieram %d: %+v", len(sug), sug)
+	}
+	if sug[0].Portuguese != `Eu gosto de dizer "My favorite food is pizza".` {
+		t.Errorf("a tradução na linha de baixo deveria ir para a sugestão de cima: %+v", sug[0])
+	}
+	for _, sg := range sug {
+		if strings.HasPrefix(sg.English, "Eu ") {
+			t.Errorf("sugestão em português: %+v", sg)
+		}
+	}
+	if sug[2].English != "I really love pizza." {
+		t.Errorf("a última linha, sem tradução, deveria valer: %+v", sug[2])
+	}
+}
+
+func TestLooksPortuguese(t *testing.T) {
+	for _, in := range []string{
+		`Eu gosto de dizer "My favorite food is pizza" porque estudei em minha última aula de inglês.`,
+		"Fui à praia com meus amigos.",
+		"Não sei.",
+	} {
+		if !looksPortuguese(in) {
+			t.Errorf("%q é português", in)
+		}
+	}
+	for _, in := range []string{
+		"I went to the beach with my friends.",
+		`In Portuguese we say "eu gosto de pizza", but I like pasta more.`,
+		"It was as good as the first time.",
+		"Yes.",
+	} {
+		if looksPortuguese(in) {
+			t.Errorf("%q é inglês", in)
+		}
+	}
+}
+
 func TestCorrectionDoesNotInventStyleMistakes(t *testing.T) {
 	// The real case: "my exam" became "the exam" with "exame é mais comum que prova".
 	c, err := parseCorrection("It was good, thanks. I studied for my exam.", `{"frase_correta": false, "erros":[

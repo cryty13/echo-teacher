@@ -346,16 +346,44 @@ func (s *Session) Suggest(ctx context.Context, utterance string, each func(i int
 
 	var out []Suggestion
 	var line strings.Builder
-	closeFn := func() {
-		sg, ok := parseSuggestion(line.String())
-		line.Reset()
-		if !ok || len(out) == 3 {
+	var held *Suggestion // English line waiting for its translation on the next line
+	emit := func(sg Suggestion) {
+		if len(out) == 3 {
 			return
 		}
 		out = append(out, sg)
 		if each != nil {
 			each(len(out)-1, sg)
 		}
+	}
+	flush := func() {
+		if held != nil {
+			emit(*held)
+			held = nil
+		}
+	}
+	closeFn := func() {
+		text := line.String()
+		line.Reset()
+		// Small models sometimes put the translation on a line of its own
+		// ("PT: ..."): it belongs to the answer above, it is not a new answer.
+		if pt, ok := translationLine(text); ok {
+			if held != nil {
+				held.Portuguese = pt
+				flush()
+			}
+			return
+		}
+		sg, ok := parseSuggestion(text)
+		if !ok {
+			return
+		}
+		flush()
+		if sg.Portuguese == "" {
+			held = &sg
+			return
+		}
+		emit(sg)
 	}
 	onChunk := func(piece string) {
 		for _, r := range piece {
@@ -374,6 +402,7 @@ func (s *Session) Suggest(ctx context.Context, utterance string, each func(i int
 		_, err = s.t.analyzer().Stream(ctx, msgs, onChunk)
 	}
 	closeFn() // the last line may come without "\n"
+	flush()
 	if len(out) > 0 && ctx.Err() == nil {
 		return out, nil // we already have something useful, even if the end came with an error
 	}
@@ -414,7 +443,60 @@ func parseSuggestion(line string) (Suggestion, bool) {
 	if en == "" || !hasLetter(en) || strings.HasSuffix(strings.ToLower(en), "answers:") {
 		return Suggestion{}, false
 	}
+	if looksPortuguese(en) {
+		return Suggestion{}, false // an answer to say out loud must be in English
+	}
 	return Suggestion{English: en, Portuguese: pt}, true
+}
+
+// translationLine reports whether the line is only a translation ("PT: ...").
+func translationLine(line string) (string, bool) {
+	line = strings.TrimSpace(line)
+	line = strings.TrimLeft(line, "-*•|) ")
+	for _, p := range []string{"PT:", "Pt:", "pt:"} {
+		if rest, ok := strings.CutPrefix(line, p); ok {
+			return strings.Trim(strings.TrimSpace(rest), "\"“”*| "), true
+		}
+	}
+	return "", false
+}
+
+// portugueseWords are common words that do not exist in English.
+var portugueseWords = map[string]bool{
+	"eu": true, "você": true, "voce": true, "não": true, "nao": true, "que": true, "uma": true,
+	"para": true, "com": true, "meu": true, "minha": true, "gosto": true,
+	"porque": true, "muito": true, "mas": true, "foi": true, "sou": true, "estou": true, "tenho": true,
+	"é": true, "ontem": true, "hoje": true, "dizer": true, "aula": true, "fui": true, "meus": true, "ao": true, "sim": true,
+}
+
+// looksPortuguese reports whether a sentence is Portuguese rather than English.
+// Words inside quotes do not count (the student may quote an English sentence).
+func looksPortuguese(s string) bool {
+	quoted := false
+	var b strings.Builder
+	for _, r := range s {
+		if r == '"' || r == '“' || r == '”' {
+			quoted = !quoted
+			b.WriteRune(' ')
+			continue
+		}
+		if !quoted {
+			b.WriteRune(r)
+		}
+	}
+	words := strings.FieldsFunc(strings.ToLower(b.String()), func(r rune) bool {
+		return !unicode.IsLetter(r) && r != '\''
+	})
+	if len(words) == 0 {
+		return false
+	}
+	hits := 0
+	for _, w := range words {
+		if portugueseWords[w] || strings.ContainsAny(w, "ãõçáàéíóúâêô") {
+			hits++
+		}
+	}
+	return hits*4 >= len(words) || hits >= 3
 }
 
 func hasLetter(s string) bool {
