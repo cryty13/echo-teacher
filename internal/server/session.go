@@ -16,7 +16,7 @@ import (
 	"github.com/cryty13/echo-teacher/internal/ws"
 )
 
-// Protocolo (veja o README para a lista completa).
+// Protocolo (veja docs/protocol.md para a lista completa).
 //
 // Cliente → servidor (texto JSON):
 //   {"type":"audio_start","sampleRate":16000}  começa a fala (interrompe o professor)
