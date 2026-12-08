@@ -416,25 +416,36 @@ func (s *Session) Suggest(ctx context.Context, utterance string, each func(i int
 	closeFn := func() {
 		text := line.String()
 		line.Reset()
-		// Small models sometimes put the translation on a line of its own
-		// ("PT: ..."): it belongs to the answer above, it is not a new answer.
-		if pt, ok := translationLine(text); ok {
-			if held != nil {
-				held.Portuguese = pt
-				flush()
+		// One line normally carries "EN: ... || PT: ...", but small models also
+		// put the translation on a line of its own, or several answers on one
+		// line. So each "||" piece is read by itself: a Portuguese piece is the
+		// translation of the answer before it, an English one is a new answer.
+		for _, piece := range strings.Split(text, "||") {
+			if pt, ok := translationLine(piece); ok {
+				if held != nil {
+					held.Portuguese = pt
+					flush()
+				}
+				continue
 			}
-			return
+			if looksPortuguese(piece) {
+				if held != nil {
+					held.Portuguese = cleanSuggestion(piece)
+					flush()
+				}
+				continue
+			}
+			sg, ok := parseSuggestion(piece)
+			if !ok {
+				continue
+			}
+			flush()
+			if sg.Portuguese == "" {
+				held = &sg
+				continue
+			}
+			emit(sg)
 		}
-		sg, ok := parseSuggestion(text)
-		if !ok {
-			return
-		}
-		flush()
-		if sg.Portuguese == "" {
-			held = &sg
-			return
-		}
-		emit(sg)
 	}
 	onChunk := func(piece string) {
 		for _, r := range piece {
@@ -483,14 +494,7 @@ func parseSuggestion(line string) (Suggestion, bool) {
 			break
 		}
 	}
-	cleanup := func(t string) string {
-		t = strings.TrimSpace(t)
-		for _, p := range []string{"EN:", "En:", "en:", "PT:", "Pt:", "pt:"} {
-			t = strings.TrimSpace(strings.TrimPrefix(t, p))
-		}
-		return strings.Trim(t, "\"“”*| ")
-	}
-	en, pt = cleanup(en), cleanup(pt)
+	en, pt = cleanSuggestion(en), cleanSuggestion(pt)
 	if en == "" || !hasLetter(en) || strings.HasSuffix(strings.ToLower(en), "answers:") {
 		return Suggestion{}, false
 	}
@@ -498,6 +502,15 @@ func parseSuggestion(line string) (Suggestion, bool) {
 		return Suggestion{}, false // an answer to say out loud must be in English
 	}
 	return Suggestion{English: en, Portuguese: pt}, true
+}
+
+// cleanSuggestion strips the "EN:"/"PT:" labels, quotes and markdown around a piece.
+func cleanSuggestion(t string) string {
+	t = strings.TrimSpace(t)
+	for _, p := range []string{"EN:", "En:", "en:", "PT:", "Pt:", "pt:"} {
+		t = strings.TrimSpace(strings.TrimPrefix(t, p))
+	}
+	return strings.Trim(t, "\"“”*| ")
 }
 
 // translationLine reports whether the line is only a translation ("PT: ...").

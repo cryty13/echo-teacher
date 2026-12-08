@@ -625,6 +625,33 @@ func TestCutTranslationIsAskedAgain(t *testing.T) {
 	}
 }
 
+// oneLineSuggest puts the three answers on a single line, as a small model did.
+type oneLineSuggest struct{ fakeLLM }
+
+func (f *oneLineSuggest) StreamFree(_ context.Context, _ []llm.Message, _ float64, _ int, onDelta func(string)) (string, error) {
+	resp := "EN: I brought some sandwiches from home. || PT: Eu trouxe alguns sanduíches de casa. || " +
+		"I brought sandwiches, and my mom brought cookies. || Eu trouxe sanduíches, e a minha mãe trouxe biscoitos. || " +
+		"EN: We also bought some juice at the park. || PT: Nós também compramos suco no parque."
+	onDelta(resp)
+	return resp, nil
+}
+
+func TestSuggestionsOnOneLineAreSplit(t *testing.T) {
+	s := New(&oneLineSuggest{fakeLLM: fakeLLM{stream: "What did you bring?"}}, fakeSTT{}, Options{}).NewSession()
+	sug, err := s.Suggest(context.Background(), "What did you bring?", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []Suggestion{
+		{"I brought some sandwiches from home.", "Eu trouxe alguns sanduíches de casa."},
+		{"I brought sandwiches, and my mom brought cookies.", "Eu trouxe sanduíches, e a minha mãe trouxe biscoitos."},
+		{"We also bought some juice at the park.", "Nós também compramos suco no parque."},
+	}
+	if len(sug) != 3 || sug[0] != want[0] || sug[1] != want[1] || sug[2] != want[2] {
+		t.Fatalf("sugestões numa linha só: %+v", sug)
+	}
+}
+
 func TestLooksPortuguese(t *testing.T) {
 	for _, in := range []string{
 		`Eu gosto de dizer "My favorite food is pizza" porque estudei em minha última aula de inglês.`,
