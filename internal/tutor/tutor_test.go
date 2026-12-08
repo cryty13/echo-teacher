@@ -279,7 +279,7 @@ func TestCorrectionSpokenBeforeReply(t *testing.T) {
 	if err := s.HandleText(context.Background(), "Yesterday I go to the beach", ev); err != nil {
 		t.Fatal(err)
 	}
-	if len(ev.speak) != 4 || ev.speak[0].text != `Small correction: say "I went", not "I go".` || ev.speak[1].text != "Oh nice!" {
+	if len(ev.speak) != 4 || ev.speak[0].text != "Small correction: say I went, not I go." || ev.speak[1].text != "Oh nice!" {
 		t.Fatalf("ordem da fala: %+v", ev.speak)
 	}
 	if len(ev.corrections) != 1 || ev.corrections[0].Mistakes[0].Right != "I went" || ev.corrections[0].Corrected != "Yesterday I went to the beach." {

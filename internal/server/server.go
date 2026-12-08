@@ -47,7 +47,7 @@ type Server struct {
 	models ModelSwitcher // the conversation model, switchable from the page (nil = fixed)
 
 	memory  *memory.Memory // what the teacher remembers between lessons (nil = off)
-	pending sync.WaitGroup // lessons still being summarised and stored
+	pending pendingWork    // lessons still being summarised and stored
 }
 
 // WithMemory turns on the memory between lessons: when a lesson ends it is
@@ -143,22 +143,40 @@ func (s *Server) Run(ctx context.Context, addr string, onReady func(url string))
 // waitPending gives lessons that are being stored a chance to finish before
 // the program exits.
 func (s *Server) waitPending(limit time.Duration) {
-	done := make(chan struct{})
-	go func() {
-		s.pending.Wait()
-		close(done)
-	}()
-	select {
-	case <-done:
-		return
-	case <-time.After(300 * time.Millisecond):
+	start := time.Now()
+	warned := false
+	for !s.pending.idle() {
+		switch since := time.Since(start); {
+		case since > limit:
+			s.log.Warn("a aula não foi guardada a tempo")
+			return
+		case since > 300*time.Millisecond && !warned:
+			warned = true
+			s.log.Info("guardando a aula antes de sair…")
+		}
+		time.Sleep(10 * time.Millisecond)
 	}
-	s.log.Info("guardando a aula antes de sair…")
-	select {
-	case <-done:
-	case <-time.After(limit):
-		s.log.Warn("a aula não foi guardada a tempo")
-	}
+}
+
+// pendingWork counts background jobs. Unlike sync.WaitGroup, a job may start
+// while someone is waiting (a page closing during shutdown).
+type pendingWork struct {
+	mu sync.Mutex
+	n  int
+}
+
+func (p *pendingWork) Add(n int) {
+	p.mu.Lock()
+	p.n += n
+	p.mu.Unlock()
+}
+
+func (p *pendingWork) Done() { p.Add(-1) }
+
+func (p *pendingWork) idle() bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.n == 0
 }
 
 func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {

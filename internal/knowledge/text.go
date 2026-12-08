@@ -39,7 +39,7 @@ func ExtractText(name string, data []byte) (string, error) {
 	case ".pdf":
 		t, err := pdfText(data)
 		if err != nil {
-			return "", fmt.Errorf("não consegui ler o PDF (%v); se for um PDF escaneado (imagem), exporte como texto", err)
+			return "", fmt.Errorf("não consegui ler o PDF (%w); se for um PDF escaneado (imagem), exporte como texto", err)
 		}
 		text = t
 	default:

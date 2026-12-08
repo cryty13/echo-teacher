@@ -42,7 +42,7 @@ func Run(ctx context.Context, t *tutor.Tutor, synth tts.Synthesizer, dir string)
 		}
 		line, err := stdin.ReadString('\n')
 		if err != nil {
-			return nil
+			return nil //nolint:nilerr // end of input (Ctrl+D) is a normal way out
 		}
 
 		switch strings.ToLower(strings.TrimSpace(line)) {

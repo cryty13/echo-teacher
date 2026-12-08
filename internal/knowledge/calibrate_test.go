@@ -58,7 +58,7 @@ func TestCalibrate(t *testing.T) {
 	}
 }
 
-type fakeGenerator struct{ fakeSummary }
+type fakeGenerator struct{}
 
 func (fakeGenerator) ChatJSON(_ context.Context, msgs []llm.Message) (string, error) {
 	sys := msgs[0].Content

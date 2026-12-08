@@ -126,6 +126,7 @@ func connectWith(t *testing.T, ts *httptest.Server, route, origin string) *clien
 	if err != nil {
 		t.Fatal(err)
 	}
+	_ = resp.Body.Close() // a 101 response has no body
 	if resp.StatusCode != http.StatusSwitchingProtocols {
 		t.Fatalf("handshake: %s", resp.Status)
 	}

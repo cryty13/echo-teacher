@@ -59,21 +59,21 @@ func TestListAndSwitchModel(t *testing.T) {
 		t.Fatalf("list: %+v", got)
 	}
 
-	put := func(model string) *http.Response {
+	put := func(model string) int {
 		req, _ := http.NewRequest(http.MethodPut, ts.URL+"/api/model", strings.NewReader(`{"model":"`+model+`"}`))
 		req.Header.Set("Content-Type", "application/json")
 		r, err := http.DefaultClient.Do(req)
 		if err != nil {
 			t.Fatal(err)
 		}
-		r.Body.Close()
-		return r
+		defer r.Body.Close()
+		return r.StatusCode
 	}
-	if r := put("does-not-exist"); r.StatusCode != http.StatusUnprocessableEntity {
-		t.Fatalf("unknown model: %s", r.Status)
+	if code := put("does-not-exist"); code != http.StatusUnprocessableEntity {
+		t.Fatalf("unknown model: %d", code)
 	}
-	if r := put("qwen2.5:7b"); r.StatusCode != http.StatusOK {
-		t.Fatalf("switch: %s", r.Status)
+	if code := put("qwen2.5:7b"); code != http.StatusOK {
+		t.Fatalf("switch: %d", code)
 	}
 	srv.waitPending(5 * time.Second)
 	if models.Model() != "qwen2.5:7b" || models.warmed != 1 {

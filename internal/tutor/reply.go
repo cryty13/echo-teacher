@@ -188,7 +188,7 @@ func (g *gate) tryOpen(wait bool) {
 	if wait {
 		limit = time.After(maxGateWait)
 	}
-	for !(g.hasCorrection && g.hasGuard) {
+	for !g.hasCorrection || !g.hasGuard {
 		var chC <-chan *Correction
 		var chG <-chan guardResult
 		if !g.hasCorrection {

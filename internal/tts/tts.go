@@ -88,7 +88,7 @@ func (s *Say) Synthesize(ctx context.Context, text string, lang Lang, speed floa
 		args = append(args, "-v", voice)
 	}
 	if out, err := exec.CommandContext(ctx, "say", append(args, text)...).CombinedOutput(); err != nil {
-		return nil, fmt.Errorf("say: %v %s", err, strings.TrimSpace(string(out)))
+		return nil, fmt.Errorf("say: %w %s", err, strings.TrimSpace(string(out)))
 	}
 	return os.ReadFile(path)
 }
