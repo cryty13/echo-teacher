@@ -38,6 +38,7 @@
 | `-vad-threshold` | `0.5` | sensitivity of the voice detector (higher = demands clearer speech) |
 | `-pause` | `0.7` | hands-free: seconds of silence that end your utterance |
 | `-live` | `true` | live captions while you speak (a ~75 MB model, English only) |
+| `-speech-language` | `en` | language you speak in the lesson: `en` (always English) or `auto` (detect; sometimes hears English as Portuguese) |
 | `-transcription` | `whisper` | final transcript in hands-free: `whisper` (more accurate) or `live` (much faster, English only, a little less accurate) |
 | `-corrections` | `true` | correction analysis in parallel (card + spoken correction) |
 | `-guardrail` | `true` | check in parallel whether the request is about learning English |

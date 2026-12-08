@@ -49,21 +49,22 @@ type Config struct {
 	MacVoicePT string
 	MacRate    int
 
-	VAD           bool    // filter silence and noise before Whisper
-	VADThreshold  float64 // VAD sensitivity
-	Corrections   bool    // analyse corrections in parallel
-	AnalysisModel string  // model for the analysis (empty = the same as the conversation)
-	EarlyVoice    int     // start speaking at the comma after N words (0 = off)
-	KokoroLight   bool    // Kokoro int8
-	Pause         float64 // hands-free: the silence that ends the speech
-	Guardrail     bool    // check that the request is about learning English
-	ReplyLimit    int     // maximum tokens per answer
-	Prefetch      bool    // prepare translation and suggestions of each answer ahead
-	Live          bool    // live captions (online model)
-	Transcription string  // whisper or live (final transcription in hands-free)
-	Threshold     float64
-	HistorySize   int
-	Attempts      int
+	VAD            bool    // filter silence and noise before Whisper
+	VADThreshold   float64 // VAD sensitivity
+	Corrections    bool    // analyse corrections in parallel
+	AnalysisModel  string  // model for the analysis (empty = the same as the conversation)
+	EarlyVoice     int     // start speaking at the comma after N words (0 = off)
+	KokoroLight    bool    // Kokoro int8
+	Pause          float64 // hands-free: the silence that ends the speech
+	Guardrail      bool    // check that the request is about learning English
+	ReplyLimit     int     // maximum tokens per answer
+	Prefetch       bool    // prepare translation and suggestions of each answer ahead
+	Live           bool    // live captions (online model)
+	Transcription  string  // whisper or live (final transcription in hands-free)
+	SpeechLanguage string  // language the student speaks: en, or auto to detect
+	Threshold      float64
+	HistorySize    int
+	Attempts       int
 
 	Timeout time.Duration
 }
@@ -117,6 +118,7 @@ func Load(args []string) (Config, error) {
 	fs.IntVar(&c.ReplyLimit, "reply-limit", 150, "máximo de tokens por resposta da conversa (garante respostas curtas)")
 	fs.Float64Var(&c.Pause, "pause", 0.7, "mãos livres: segundos de silêncio que encerram a sua fala")
 	fs.BoolVar(&c.Live, "live", true, "legendas ao vivo enquanto você fala (baixa um modelo de ~75 MB, só inglês)")
+	fs.StringVar(&c.SpeechLanguage, "speech-language", "en", "idioma em que você fala na aula: en (sempre inglês) ou auto (detecta; às vezes entende inglês como português)")
 	fs.StringVar(&c.Transcription, "transcription", "whisper", "transcrição final no mãos livres: whisper (mais precisa) ou live (mais rápida, só inglês)")
 	fs.BoolVar(&c.KokoroLight, "kokoro-light", false, "usar o Kokoro int8 (~130 MB, mais rápido, um pouco menos natural)")
 	fs.Float64Var(&c.Threshold, "threshold", 0.5, "confiança abaixo disso = pronúncia suspeita (0 a 1)")

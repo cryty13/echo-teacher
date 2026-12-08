@@ -95,16 +95,20 @@ type DrillResult struct {
 
 // Options adjusts the tutor's behaviour.
 type Options struct {
-	Threshold   float64 // confidence below this = suspicious pronunciation
-	MaxHistory  int     // messages remembered (besides the system prompt)
-	MaxAttempts int     // attempts per sentence in the drill
-	Corrections bool    // analyses each utterance in parallel and speaks the correction before the answer
-	EarlyWords  int     // starts speaking at the first comma after N words (0 = whole sentences only)
-	Guardrail   bool    // checks in parallel whether the request is about learning English
-	Analyzer    Chatter // model for the correction analysis (nil = the same as the conversation)
-	Knowledge   KnowledgeSource
-	Memory      MemorySource
-	Log         func(msg string, args ...any) // optional
+	Threshold float64 // confidence below this = suspicious pronunciation
+	// SpeechLanguage is the language the student speaks in the lesson ("en").
+	// Empty lets the recogniser detect it, which sometimes "hears" English as
+	// Portuguese and writes a Portuguese sentence the student never said.
+	SpeechLanguage string
+	MaxHistory     int     // messages remembered (besides the system prompt)
+	MaxAttempts    int     // attempts per sentence in the drill
+	Corrections    bool    // analyses each utterance in parallel and speaks the correction before the answer
+	EarlyWords     int     // starts speaking at the first comma after N words (0 = whole sentences only)
+	Guardrail      bool    // checks in parallel whether the request is about learning English
+	Analyzer       Chatter // model for the correction analysis (nil = the same as the conversation)
+	Knowledge      KnowledgeSource
+	Memory         MemorySource
+	Log            func(msg string, args ...any) // optional
 }
 
 // Tutor holds the dependencies; each conversation is a Session.
@@ -361,7 +365,7 @@ func (s *Session) HandleAudio(ctx context.Context, wav []byte, ev Events) error 
 		return s.evaluateDrill(ctx, wav, ev)
 	}
 	ev.Status(StageTranscribing)
-	res, err := s.t.stt.Transcribe(ctx, wav, "")
+	res, err := s.t.stt.Transcribe(ctx, wav, s.t.opts.SpeechLanguage)
 	if err != nil {
 		return err
 	}

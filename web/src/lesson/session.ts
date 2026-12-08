@@ -11,6 +11,8 @@ export interface SuggestionCard {
   /** Text shown while more ideas may arrive, or the final message when none came. */
   waiting: string | null;
   hidden: boolean;
+  /** How many of the ideas are on screen: one at first, more when asked. */
+  shown: number;
   /** Sentences the student wrote in Portuguese and got back in English. */
   own?: { portuguese: string; english: string }[];
   /** True while one of those is being worked out; a message when it failed. */
@@ -20,6 +22,8 @@ export interface SuggestionCard {
 
 export interface MeItem {
   kind: "me"; key: number; text: string; suspects: string[]; language?: string;
+  /** The student's own recording of this utterance (16 kHz), kept only in the browser. */
+  voice?: Int16Array;
   partial?: boolean; noMistakes?: boolean; correction?: Correction;
 }
 export interface TeacherItem {
@@ -98,6 +102,13 @@ export class LessonSession {
   private ctx: AudioContext | null = null;
   private player: VoicePlayer | null = null;
   private resampler: Resampler | null = null;
+  // The student's own voice, to listen to afterwards. It never leaves the page.
+  private take: Int16Array[] | null = null; // push-to-talk recording in progress
+  private ring: Int16Array[] = []; // hands-free: the last seconds heard
+  private ringStart = 0; // absolute sample index of ring[0]
+  private heard = 0; // samples heard so far in hands-free
+  private speechFrom: number | null = null;
+  private pendingVoice: Int16Array | null = null;
   private currentTurn = 0;
   private minTurn = 0;
   private teacherBubble: TeacherItem | null = null;
@@ -245,12 +256,53 @@ export class LessonSession {
     if (!this.resampler && this.ctx) this.resampler = new Resampler(this.ctx.sampleRate);
     const pcm = this.resampler?.push(samples);
     if (pcm?.length && this.ws?.readyState === WebSocket.OPEN) this.ws.send(pcm.buffer as ArrayBuffer);
+    if (pcm?.length) this.keepVoice(pcm, free);
+  }
+
+  private keepVoice(pcm: Int16Array, free: boolean): void {
+    if (this.recording) {
+      this.take?.push(pcm);
+      return;
+    }
+    if (!free) return;
+    this.ring.push(pcm);
+    this.heard += pcm.length;
+    while (this.ring.length > 1 && this.heard - this.ringStart - this.ring[0].length > MAX_VOICE) {
+      this.ringStart += this.ring[0].length;
+      this.ring.shift();
+    }
+  }
+
+  /** The hands-free audio between two absolute sample positions. */
+  private cutRing(from: number, to: number): Int16Array | null {
+    from = Math.max(from, this.ringStart);
+    if (to - from < TARGET_RATE / 5) return null;
+    const out = new Int16Array(to - from);
+    let at = this.ringStart;
+    for (const chunk of this.ring) {
+      const a = Math.max(from, at), b = Math.min(to, at + chunk.length);
+      if (b > a) out.set(chunk.subarray(a - at, b - at), a - from);
+      at += chunk.length;
+    }
+    return out;
+  }
+
+  /** Plays the student's own recording of an utterance. */
+  playMine(item: MeItem): void {
+    if (!item.voice || !this.ctx || !this.player) return;
+    this.interrupt();
+    const audio = this.ctx.createBuffer(1, item.voice.length, TARGET_RATE);
+    const data = audio.getChannelData(0);
+    for (let i = 0; i < item.voice.length; i++) data[i] = item.voice[i] / 0x8000;
+    this.player.schedule(audio);
   }
 
   startRecording(): void {
     if (this.recording || this.micDisabled || !this.ctx) return;
     this.interrupt();
     this.recording = true;
+    this.take = [];
+    this.pendingVoice = null;
     this.resampler = new Resampler(this.ctx.sampleRate);
     this.send({ type: "audio_start", sampleRate: TARGET_RATE });
     this.setStatus("Ouvindo… solte para enviar");
@@ -260,6 +312,8 @@ export class LessonSession {
   stopRecording(): void {
     if (!this.recording) return;
     this.recording = false;
+    this.pendingVoice = join(this.take ?? []);
+    this.take = null;
     this.onLevel(0);
     this.send({ type: "audio_end" });
     this.releasedAt = performance.now();
@@ -284,6 +338,7 @@ export class LessonSession {
     this.interrupt();
     this.inDrill = false;
     this.send({ type: "text", text: t });
+    this.pendingVoice = null;
     this.hideSuggestions();
     this.draft = "";
     this.changed();
@@ -467,7 +522,7 @@ export class LessonSession {
       this.changed();
       return;
     }
-    const card: SuggestionCard = { items: [], waiting: "pensando em ideias…", hidden: false };
+    const card: SuggestionCard = { items: [], waiting: "pensando em ideias…", hidden: false, shown: 1 };
     item.card = card;
     const ahead = this.prefetches.get(item.turn);
     if (ahead) {
@@ -485,6 +540,12 @@ export class LessonSession {
       }
     }
     this.askSuggestions(card, item);
+    this.changed();
+  }
+
+  /** Shows one more idea of the card. */
+  moreSuggestions(card: SuggestionCard): void {
+    card.shown++;
     this.changed();
   }
 
@@ -580,10 +641,10 @@ export class LessonSession {
       case "transcript":
         this.removePartial();
         this.hideSuggestions();
-        if (m.turn) {
-          this.mine.set(m.turn, this.add<MeItem>({ kind: "me", text: m.text ?? "", suspects: m.suspects ?? [], language: m.language }));
-        } else {
-          this.add<MeItem>({ kind: "me", text: m.text ?? "", suspects: m.suspects ?? [], language: m.language });
+        {
+          const mine = this.add<MeItem>({ kind: "me", text: m.text ?? "", suspects: m.suspects ?? [], language: m.language, voice: this.pendingVoice ?? undefined });
+          this.pendingVoice = null;
+          if (m.turn) this.mine.set(m.turn, mine);
         }
         break;
       case "listening":
@@ -595,7 +656,11 @@ export class LessonSession {
           this.interrupt();
           this.setStatus("Ouvindo você…");
           this.ensurePartial("…");
+          this.speechFrom = this.heard - TARGET_RATE; // the server noticed a little after the first word
+          this.pendingVoice = null;
         } else {
+          if (this.speechFrom !== null) this.pendingVoice = this.cutRing(this.speechFrom, this.heard);
+          this.speechFrom = null;
           this.releasedAt = performance.now();
           this.speechTurn = this.currentTurn + 1;
           this.setStatus("Pensando…");
@@ -669,6 +734,7 @@ export class LessonSession {
         break;
       case "error":
         this.add<NoteItem>({ kind: "error", text: m.message ?? "erro" });
+        this.pendingVoice = null;
         this.ending = false;
         this.setStatus("");
         break;
@@ -754,4 +820,20 @@ export class LessonSession {
     if (card.items.length) this.finishCard(card, item);
     else this.askSuggestions(card, item); // the prefetch did not make it (cancelled or failed): ask now
   }
+}
+
+/** Longest recording of the student's own voice kept per utterance. */
+const MAX_VOICE = TARGET_RATE * 60;
+
+function join(chunks: Int16Array[]): Int16Array | null {
+  const n = Math.min(MAX_VOICE, chunks.reduce((sum, c) => sum + c.length, 0));
+  if (n < TARGET_RATE / 5) return null;
+  const out = new Int16Array(n);
+  let at = 0;
+  for (const c of chunks) {
+    if (at >= n) break;
+    out.set(c.subarray(0, Math.min(c.length, n - at)), at);
+    at += c.length;
+  }
+  return out;
 }

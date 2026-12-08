@@ -19,6 +19,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"syscall"
 	"time"
 
@@ -207,13 +208,14 @@ func run() error {
 
 	// 5. The brain.
 	opts := tutor.Options{
-		Threshold:   cfg.Threshold,
-		MaxHistory:  cfg.HistorySize,
-		MaxAttempts: cfg.Attempts,
-		Corrections: cfg.Corrections,
-		EarlyWords:  cfg.EarlyVoice,
-		Guardrail:   cfg.Guardrail,
-		Log:         log.Warn,
+		Threshold:      cfg.Threshold,
+		MaxHistory:     cfg.HistorySize,
+		MaxAttempts:    cfg.Attempts,
+		Corrections:    cfg.Corrections,
+		EarlyWords:     cfg.EarlyVoice,
+		SpeechLanguage: speechLanguage(cfg.SpeechLanguage),
+		Guardrail:      cfg.Guardrail,
+		Log:            log.Warn,
 	}
 	if studies != nil {
 		opts.Knowledge = studies
@@ -302,6 +304,14 @@ func usageErr(err error) error {
 
 // newChat creates the client for the conversation: an OpenAI-compatible
 // server when -api-url is set, the local Ollama otherwise.
+// speechLanguage turns the flag into what the recogniser expects ("" = detect).
+func speechLanguage(flag string) string {
+	if l := strings.ToLower(strings.TrimSpace(flag)); l != "auto" {
+		return l
+	}
+	return ""
+}
+
 func newChat(cfg config.Config, model string) *llm.Client {
 	if cfg.APIURL != "" {
 		return llm.NewOpenAI(cfg.APIURL, cfg.APIKey, model)

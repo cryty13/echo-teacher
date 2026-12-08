@@ -38,7 +38,9 @@ await page.waitForSelector(".msg.prof .translation", { timeout: 3000 });
 check((await txt(".msg.prof .translation")) === "Legal! Você nadou? Conte mais.", "tradução adiantada");
 await clickText("💡 Como responder?");
 await page.waitForSelector(".suggestions .option");
-check((await page.$$eval(".suggestions .option", (e) => e.length)) === 2, "2 sugestões adiantadas");
+check((await page.$$eval(".suggestions .option", (e) => e.length)) === 1, "uma sugestão de cada vez");
+await clickText("➕ Mais uma sugestão");
+check((await page.$$eval(".suggestions .option", (e) => e.length)) === 2, "mais uma sugestão ao pedir");
 await page.type(".how-to-say input", "eu estava na praia e nadei");
 await page.keyboard.press("Enter");
 await page.waitForSelector(".suggestions .option.own");
@@ -54,6 +56,7 @@ check(await page.$eval("#mic", (e) => e.classList.contains("rec")), "gravando ao
 await page.mouse.up();
 await page.waitForFunction(() => document.querySelectorAll(".msg.me").length >= 1, { timeout: 5000 });
 check(!!(await page.$(".msg.me .suspect")), "transcrição com palavra suspeita");
+check(!!(await page.$(".msg.me .my-voice")), "botão para ouvir a própria voz");
 await page.waitForFunction(() => document.querySelectorAll(".correction").length === 2, { timeout: 5000 });
 check(log.includes("pcm:true"), "áudio do microfone chegou ao servidor");
 

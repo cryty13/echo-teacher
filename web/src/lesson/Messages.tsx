@@ -4,6 +4,7 @@ import type { Item, LessonSession, MeItem, SuggestionCard, TeacherItem } from ".
 
 const SENTENCES = /[^.!?]+[.!?]+["')\]]*|[^.!?]+$/g;
 const SUGGESTION_NAMES = ["Simples", "Natural", "Mais rica"];
+const MAX_SUGGESTIONS = SUGGESTION_NAMES.length;
 
 function ListenButtons({ session, text, turn, children }: { session: LessonSession; text: string; turn: number | null; children?: ReactNode }) {
   return (
@@ -27,6 +28,9 @@ function Mine({ item, session }: { item: MeItem; session: LessonSession }) {
           })}
           {item.language && item.language !== "en" && <span className="lang">idioma detectado: {item.language}</span>}
           {item.noMistakes && <span className="no-mistake">✓ sem erros</span>}
+          {item.voice && (
+            <button type="button" className="my-voice" title="Ouvir a sua gravação desta fala" onClick={() => session.playMine(item)}>▶ Minha voz</button>
+          )}
         </div>
       )}
       {item.correction && <CorrectionBox c={item.correction} session={session} />}
@@ -95,7 +99,7 @@ function Suggestions({ card, item, session }: { card: SuggestionCard; item: Teac
   return (
     <div className="suggestions">
       <div className="label">💡 Como responder</div>
-      {card.items.map((sg, i) => (
+      {card.items.slice(0, card.shown).map((sg, i) => (
         <div className="option" key={i}>
           <div className="en">{sg.english}</div>
           <div className="pt">{SUGGESTION_NAMES[i] ? SUGGESTION_NAMES[i] + " · " : ""}{sg.portuguese ?? ""}</div>
@@ -106,7 +110,12 @@ function Suggestions({ card, item, session }: { card: SuggestionCard; item: Teac
           </div>
         </div>
       ))}
-      {card.waiting && <div className="hint">{card.waiting}</div>}
+      {card.waiting && card.items.length < card.shown && <div className="hint">{card.waiting}</div>}
+      {card.shown < MAX_SUGGESTIONS && (card.items.length > card.shown || (card.waiting !== null && card.items.length >= card.shown)) && (
+        <div className="actions">
+          <button type="button" className="more" onClick={() => session.moreSuggestions(card)}>➕ Mais uma sugestão</button>
+        </div>
+      )}
       {(card.own ?? []).map((own, i) => (
         <div className="option own" key={"own" + i}>
           <div className="en">{own.english}</div>
