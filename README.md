@@ -255,7 +255,6 @@ ingles-teste/
 │   ├── instalar.sh
 │   ├── ollama-paralelo.sh   ← Ollama com 3 pedidos ao mesmo tempo
 │   ├── bibliotecas-nativas.sh ← copia as .so do sherpa-onnx para a imagem Docker
-│   └── Makefile.mk
 ├── docker-compose.yml       ← só o banco: Postgres com pgvector
 ├── Dockerfile               ← o professor numa imagem: guardado para um servidor Linux (não usado hoje)
 ├── modelos/                 ← Whisper e Kokoro (baixados pelo programa; fora do git)

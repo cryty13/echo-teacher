@@ -281,3 +281,22 @@ func TestImportarDoJSON(t *testing.T) {
 		})
 	}
 }
+
+func TestPostgresAceitaTextoComNulo(t *testing.T) {
+	for _, f := range fabricas(t) {
+		t.Run(f.nome, func(t *testing.T) {
+			ctx := context.Background()
+			a := f.abrir(t)()
+			defer a.Close()
+			_ = a.TrocarModelo(ctx, "nomic-embed-text")
+			m := Material{ID: "nul", Nome: "Aula\x00 1.pdf", Hash: "hnul", Resumo: "Past\x00 simple", Palavras: []string{"went\x00", "\x00"}, Trechos: 1, Criado: time.Now().UTC()}
+			if err := a.AdicionarMaterial(ctx, m, []Trecho{{Material: "nul", Texto: "I\x00 went", Vetor: vetor(1, 0)}}); err != nil {
+				t.Fatalf("o caractere nulo não pode derrubar o envio: %v", err)
+			}
+			e, _ := a.Carregar(ctx)
+			if f.nome == "postgres" && (e.Materiais[0].Nome != "Aula 1.pdf" || len(e.Materiais[0].Palavras) != 1) {
+				t.Fatalf("limpeza: %+v", e.Materiais[0])
+			}
+		})
+	}
+}

@@ -7,6 +7,7 @@
 #   make test          testes rápidos (sem modelos)
 #   make test-banco    testes do conhecimento no Postgres de verdade
 #   make test-voz      testa voz, Whisper, VAD e transcrição ao vivo com os modelos de verdade
+#   make lint          golangci-lint (o mesmo do CI)
 #   make build         gera o binário em bin/professor
 #   make ollama        só configura o Ollama (3 pedidos ao mesmo tempo)
 #   make banco         só sobe o banco (Postgres + pgvector no Docker)
@@ -17,7 +18,7 @@
 # Pedidos ao mesmo tempo no Ollama: make iniciar OLLAMA_PARALELO=1 (fila) ou 3 (padrão)
 # Flags: make iniciar ARGS="-voz-neural bf_emma -whisper base"
 
-.PHONY: instalar iniciar terminal modelos test test-voz build fmt ollama calibrar banco banco-parar sem-banco test-banco
+.PHONY: lint instalar iniciar terminal modelos test test-voz build fmt ollama calibrar banco banco-parar sem-banco test-banco
 
 OLLAMA_PARALELO ?= 3
 POSTGRES_PASSWORD ?= professor
@@ -60,6 +61,9 @@ test:
 test-voz:
 	SALVAR_AUDIO=1 PROFESSOR_MODELOS=$(CURDIR)/modelos go test -count=1 -v -run Kokoro ./internal/tts/
 	PROFESSOR_MODELOS=$(CURDIR)/modelos PROFESSOR_STREAMING=$(CURDIR)/modelos/streaming-en PROFESSOR_WAV_EN="$$(ls $${TMPDIR:-/tmp}/kokoro-en-I*.wav)" go test -count=1 -v ./internal/stt/ ./internal/vad/
+
+lint:
+	golangci-lint run
 
 build:
 	go build -o bin/professor ./cmd/professor

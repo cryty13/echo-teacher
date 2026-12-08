@@ -76,13 +76,34 @@ var (
 )
 
 func limpar(t string) string {
-	t = strings.ToValidUTF8(t, "")
+	t = SemControle(t)
 	t = reEspacos.ReplaceAllString(t, " ")
 	linhas := strings.Split(t, "\n")
 	for i, l := range linhas {
 		linhas[i] = strings.TrimSpace(l)
 	}
 	return strings.TrimSpace(reLinhas.ReplaceAllString(strings.Join(linhas, "\n"), "\n\n"))
+}
+
+// SemControle tira o que não é texto: bytes inválidos, o caractere nulo
+// (alguns PDFs guardam o texto em UTF-16, com um 0x00 entre as letras; o
+// Postgres recusa esse caractere) e os outros caracteres de controle, que
+// viram espaço. Quebras de linha e tabulações ficam.
+func SemControle(t string) string {
+	t = strings.ToValidUTF8(t, "")
+	return strings.Map(func(r rune) rune {
+		switch {
+		case r == 0 || r == '\uFFFD' || r == '\uFEFF':
+			return -1
+		case r == '\n' || r == '\t':
+			return r
+		case r == '\r':
+			return '\n'
+		case r < 0x20 || (r >= 0x7f && r < 0xa0):
+			return ' '
+		}
+		return r
+	}, t)
 }
 
 // Dividir quebra o texto em trechos de até ~tam caracteres, respeitando

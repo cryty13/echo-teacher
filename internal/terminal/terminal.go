@@ -10,10 +10,10 @@ import (
 	"os"
 	"strings"
 
-	"professor-voz/internal/audio"
-	"professor-voz/internal/tempo"
-	"professor-voz/internal/tts"
-	"professor-voz/internal/tutor"
+	"github.com/cryty13/echo-teacher/internal/audio"
+	"github.com/cryty13/echo-teacher/internal/tempo"
+	"github.com/cryty13/echo-teacher/internal/tts"
+	"github.com/cryty13/echo-teacher/internal/tutor"
 )
 
 // Run roda o loop do terminal até o usuário sair ou o contexto acabar.

@@ -11,9 +11,9 @@ import (
 	"sort"
 	"strings"
 
-	"professor-voz/internal/config"
-	"professor-voz/internal/conhecimento"
-	"professor-voz/internal/llm"
+	"github.com/cryty13/echo-teacher/internal/config"
+	"github.com/cryty13/echo-teacher/internal/conhecimento"
+	"github.com/cryty13/echo-teacher/internal/llm"
 )
 
 // abrirArmazem escolhe onde o conhecimento fica: o Postgres (se -banco ou

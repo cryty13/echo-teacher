@@ -7,8 +7,10 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"strings"
+	"time"
 
-	"professor-voz/internal/conhecimento"
+	"github.com/cryty13/echo-teacher/internal/conhecimento"
 )
 
 const maxMaterial = 70 << 20 // 70 MB por arquivo
@@ -64,12 +66,43 @@ func (s *Server) rotasEstudos(mux *http.ServeMux) {
 			return
 		}
 		s.log.Info("lendo material", "arquivo", h.Filename, "bytes", len(dados))
-		m, err := s.estudos.Adicionar(r.Context(), h.Filename, dados)
-		if err != nil {
-			erro(w, http.StatusUnprocessableEntity, err.Error())
+		inicio := time.Now()
+
+		// Com "Accept: application/x-ndjson", a página recebe cada etapa ao
+		// vivo (uma linha JSON por etapa) e, no fim, o material ou o erro.
+		if !strings.Contains(r.Header.Get("Accept"), "application/x-ndjson") {
+			m, err := s.estudos.Adicionar(r.Context(), h.Filename, dados)
+			if err != nil {
+				s.log.Warn("material falhou", "arquivo", h.Filename, "erro", err)
+				erro(w, http.StatusUnprocessableEntity, err.Error())
+				return
+			}
+			s.log.Info("material guardado", "arquivo", h.Filename, "trechos", m.Trechos, "segundos", int(time.Since(inicio).Seconds()))
+			responder(w, http.StatusCreated, m)
 			return
 		}
-		responder(w, http.StatusCreated, m)
+		w.Header().Set("Content-Type", "application/x-ndjson")
+		w.Header().Set("Cache-Control", "no-store")
+		w.WriteHeader(http.StatusOK)
+		fl, _ := w.(http.Flusher)
+		enc := json.NewEncoder(w)
+		linha := func(v any) {
+			_ = enc.Encode(v)
+			if fl != nil {
+				fl.Flush()
+			}
+		}
+		m, err := s.estudos.AdicionarCom(r.Context(), h.Filename, dados, func(etapa string) {
+			s.log.Info("material", "arquivo", h.Filename, "etapa", etapa)
+			linha(map[string]any{"etapa": etapa, "segundos": int(time.Since(inicio).Seconds())})
+		})
+		if err != nil {
+			s.log.Warn("material falhou", "arquivo", h.Filename, "erro", err)
+			linha(map[string]any{"erro": err.Error()})
+			return
+		}
+		s.log.Info("material guardado", "arquivo", h.Filename, "trechos", m.Trechos, "segundos", int(time.Since(inicio).Seconds()))
+		linha(map[string]any{"pronto": m, "segundos": int(time.Since(inicio).Seconds())})
 	}))
 
 	mux.HandleFunc("DELETE /api/materiais/{id}", s.soDaPagina(func(w http.ResponseWriter, r *http.Request) {

@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"professor-voz/internal/llm"
+	"github.com/cryty13/echo-teacher/internal/llm"
 )
 
 type fakeLLM struct {

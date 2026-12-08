@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"professor-voz/internal/audio"
+	"github.com/cryty13/echo-teacher/internal/audio"
 )
 
 func TestJuntar(t *testing.T) {

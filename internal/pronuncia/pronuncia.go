@@ -6,7 +6,7 @@ import (
 	"strings"
 	"unicode"
 
-	"professor-voz/internal/stt"
+	"github.com/cryty13/echo-teacher/internal/stt"
 )
 
 // Diferenca é uma palavra da frase-alvo que não saiu certa.

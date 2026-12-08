@@ -1,4 +1,4 @@
-module professor-voz
+module github.com/cryty13/echo-teacher
 
 go 1.25.0
 

@@ -20,16 +20,16 @@ import (
 	"syscall"
 	"time"
 
-	"professor-voz/internal/config"
-	"professor-voz/internal/conhecimento"
-	"professor-voz/internal/llm"
-	"professor-voz/internal/modelos"
-	"professor-voz/internal/server"
-	"professor-voz/internal/stt"
-	"professor-voz/internal/terminal"
-	"professor-voz/internal/tts"
-	"professor-voz/internal/tutor"
-	"professor-voz/internal/vad"
+	"github.com/cryty13/echo-teacher/internal/config"
+	"github.com/cryty13/echo-teacher/internal/conhecimento"
+	"github.com/cryty13/echo-teacher/internal/llm"
+	"github.com/cryty13/echo-teacher/internal/modelos"
+	"github.com/cryty13/echo-teacher/internal/server"
+	"github.com/cryty13/echo-teacher/internal/stt"
+	"github.com/cryty13/echo-teacher/internal/terminal"
+	"github.com/cryty13/echo-teacher/internal/tts"
+	"github.com/cryty13/echo-teacher/internal/tutor"
+	"github.com/cryty13/echo-teacher/internal/vad"
 )
 
 func main() {
