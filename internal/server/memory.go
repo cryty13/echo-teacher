@@ -25,7 +25,7 @@ func (s *Server) routesMemory(mux *http.ServeMux) {
 		}
 		writeJSON(w, http.StatusOK, overview{Enabled: true, Overview: o})
 	})
-	mux.HandleFunc("DELETE /api/memory/facts/{id}", s.sameOriginOnly(func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("DELETE /api/memory/facts/{id}", ownPageOnly(func(w http.ResponseWriter, r *http.Request) {
 		id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 		if err != nil || s.memory == nil {
 			writeError(w, http.StatusNotFound, "não encontrado")
@@ -37,7 +37,7 @@ func (s *Server) routesMemory(mux *http.ServeMux) {
 		}
 		w.WriteHeader(http.StatusNoContent)
 	}))
-	mux.HandleFunc("DELETE /api/memory", s.sameOriginOnly(func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("DELETE /api/memory", ownPageOnly(func(w http.ResponseWriter, r *http.Request) {
 		if s.memory == nil {
 			writeError(w, http.StatusNotFound, "não encontrado")
 			return
@@ -48,4 +48,16 @@ func (s *Server) routesMemory(mux *http.ServeMux) {
 		}
 		w.WriteHeader(http.StatusNoContent)
 	}))
+}
+
+// ownPageOnly refuses requests that come from another site. Unlike
+// sameOriginOnly it does not depend on the study materials being on.
+func ownPageOnly(h http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if !sameOrigin(r) {
+			writeError(w, http.StatusForbidden, "origem não permitida")
+			return
+		}
+		h(w, r)
+	}
 }
