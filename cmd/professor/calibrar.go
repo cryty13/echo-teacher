@@ -83,7 +83,10 @@ func calibrar(ctx context.Context, args []string) error {
 			resto = append(resto, a)
 		}
 	}
-	cfg := config.Load(resto)
+	cfg, err := config.Load(resto)
+	if err != nil {
+		return usoErrado(err)
+	}
 	if cfg.Embed == "" {
 		return errors.New("o RAG está desligado (-embed vazio): não há o que calibrar")
 	}
