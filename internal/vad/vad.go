@@ -37,7 +37,7 @@ type Filter struct {
 // New carrega o VAD.
 func New(o Opcoes) (*Filter, error) {
 	if _, err := os.Stat(o.Model); err != nil {
-		return nil, fmt.Errorf("modelo do VAD não encontrado (%s): rode 'make modelos'", o.Model)
+		return nil, fmt.Errorf("modelo do VAD não encontrado (%s): rode 'make models'", o.Model)
 	}
 	if o.Threshold <= 0 {
 		o.Threshold = 0.5

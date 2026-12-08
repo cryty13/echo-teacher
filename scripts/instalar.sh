@@ -34,10 +34,10 @@ ollama pull llama3.1:8b
 ollama pull nomic-embed-text   # embeddings para o RAG (seus materiais)
 
 echo "→ Modelos de fala: Whisper small (~640 MB) e Kokoro (~350 MB), só na primeira vez"
-go run ./cmd/professor modelos
+go run ./cmd/echo-teacher models
 
 echo "→ Testes"
 go vet ./...
 go test ./...
 
-echo "✓ Pronto! Agora rode: go run ./cmd/professor"
+echo "✓ Pronto! Agora rode: go run ./cmd/echo-teacher"

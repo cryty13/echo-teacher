@@ -9,13 +9,13 @@ You need Go (the version in `go.mod`), a C compiler, [Ollama](https://ollama.com
 and, for the Postgres store, Docker.
 
 ```sh
-make instalar
-make iniciar
+make install
+make run
 ```
 
-`make instalar` currently assumes macOS with Homebrew. On Linux, install Go,
+`make install` currently assumes macOS with Homebrew. On Linux, install Go,
 gcc and Ollama yourself, then run `ollama pull llama3.1:8b`,
-`ollama pull nomic-embed-text` and `go run ./cmd/professor modelos`.
+`ollama pull nomic-embed-text` and `go run ./cmd/echo-teacher models`.
 
 ## How changes get in
 
@@ -43,7 +43,7 @@ maintainer. Every change goes through a pull request and CI must be green.
    ```
 
    `make test` runs `go vet` and the tests that need no models. If you touched
-   speech or storage code, also run `make test-voz` or `make test-banco`.
+   speech or storage code, also run `make test-voice` or `make test-db`.
 
 4. Push and open a pull request against `main`. Fill in the template: what,
    why and how to test.

@@ -18,7 +18,7 @@ func TestLoadPadroes(t *testing.T) {
 }
 
 func TestLoadFlags(t *testing.T) {
-	c, err := Load([]string{"-modo", "terminal", "-whisper", "base", "-manter", "-1"})
+	c, err := Load([]string{"-mode", "terminal", "-whisper", "base", "-keep-alive", "-1"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -29,11 +29,11 @@ func TestLoadFlags(t *testing.T) {
 
 func TestLoadInvalido(t *testing.T) {
 	casos := map[string][]string{
-		"modo":        {"-modo", "celular"},
-		"contexto":    {"-contexto", "100"},
-		"manter":      {"-manter", "sempre"},
-		"transcricao": {"-transcricao", "rapida"},
-		"ao-vivo":     {"-transcricao", "ao-vivo", "-ao-vivo=false"},
+		"modo":        {"-mode", "celular"},
+		"contexto":    {"-num-ctx", "100"},
+		"manter":      {"-keep-alive", "sempre"},
+		"transcricao": {"-transcription", "rapida"},
+		"ao-vivo":     {"-transcription", "live", "-live=false"},
 		"whisper":     {"-whisper", "gigante"},
 		"flag":        {"-nao-existe"},
 	}

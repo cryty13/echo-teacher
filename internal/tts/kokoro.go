@@ -86,7 +86,7 @@ func NewKokoro(o KokoroOptions) (*Kokoro, error) {
 	lexicon := arq("lexicon-us-en.txt")
 	for _, f := range []string{arq(o.Model), arq("voices.bin"), arq("tokens.txt"), lexicon} {
 		if _, err := os.Stat(f); err != nil {
-			return nil, fmt.Errorf("modelo do Kokoro não encontrado (%s): rode 'make modelos'", f)
+			return nil, fmt.Errorf("modelo do Kokoro não encontrado (%s): rode 'make models'", f)
 		}
 	}
 

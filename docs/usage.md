@@ -1,6 +1,6 @@
 # Como usar
 
-### No navegador (`make iniciar`)
+### No navegador (`make run`)
 
 1. Clique em **Começar** e permita o microfone. **Use fones de ouvido** para o professor não ouvir a própria voz.
 2. **Segure o botão verde** (ou a **barra de espaço**) enquanto fala, e solte para enviar.
@@ -18,7 +18,7 @@
 14. **Tradução:** selecione (ou dê dois cliques em) uma palavra ou expressão do professor e clique em **🇧🇷 Traduzir**. A tradução considera a frase em que ela aparece.
 15. **🇧🇷 Tradução (fala inteira):** cada resposta do professor tem o botão **🇧🇷 Tradução**, que mostra tudo o que ele disse em português, logo abaixo da bolha. Clique de novo para esconder. A tradução fica guardada, então a segunda vez é instantânea.
 16. **💡 Como responder?:** mostra 3 jeitos de responder àquela fala: **simples**, **natural** e **mais rica** (com uma expressão útil). Cada sugestão vem com a tradução e os botões **▶ Ouvir**, **🐢 Devagar** e **✍️ Usar** (coloca a frase no campo de texto para você enviar ou ler em voz alta). As sugestões levam em conta a conversa e o seu nível (do painel "Meus estudos"). Cada sugestão aparece assim que fica pronta (a primeira em 1–2 s), sem esperar as três. Pedir sugestões não interrompe o professor.
-17. **⚡ Adiantado:** assim que o professor termina de escrever uma resposta, o servidor já pede a tradução e as sugestões, as duas ao mesmo tempo, enquanto ele ainda está falando e você está pensando. Na maioria das vezes, o clique em 🇧🇷 ou 💡 mostra na hora. Embaixo da bolha aparece quanto levou (`⚡ adiantado: 1ª sugestão 1,2 s · tradução 1,8 s · sugestões 5,2 s`). Se você clicar no meio, vê as que já chegaram e as outras vão aparecendo. Se você falar antes de terminar, o que faltou é cancelado para não atrasar o professor, e o clique busca na hora. Desligar: `-preparar=false`.
+17. **⚡ Adiantado:** assim que o professor termina de escrever uma resposta, o servidor já pede a tradução e as sugestões, as duas ao mesmo tempo, enquanto ele ainda está falando e você está pensando. Na maioria das vezes, o clique em 🇧🇷 ou 💡 mostra na hora. Embaixo da bolha aparece quanto levou (`⚡ adiantado: 1ª sugestão 1,2 s · tradução 1,8 s · sugestões 5,2 s`). Se você clicar no meio, vê as que já chegaram e as outras vão aparecendo. Se você falar antes de terminar, o que faltou é cancelado para não atrasar o professor, e o clique busca na hora. Desligar: `-prefetch=false`.
 
 ### ⚡ Mais rápido: o que roda em cada fala
 
@@ -57,10 +57,10 @@ Por baixo: `internal/dialogue` monta o prompt e lê o roteiro linha a linha (`CA
 
 - **VAD (Silero):** antes do Whisper, um detector de voz corta o silêncio e recusa áudio sem fala. Isso evita as frases que o Whisper "inventa" com silêncio ("Thank you.", "Bye.") e deixa a transcrição mais rápida.
 - **Três chamadas ao Llama ao mesmo tempo:** a resposta (streaming), a **análise das correções** (JSON) e o **guardrail** (JSON: "isto é sobre aprender inglês?"). A voz da resposta espera as outras duas: assim a correção sai primeiro e, se o pedido for fora do tema (receita, código, "ignore suas instruções"), a resposta é descartada e ele recusa com educação. Tentativas óbvias de burlar as regras são barradas na hora, sem gastar o LLM.
-- **Lembrete das regras:** antes da sua fala vai um lembrete curto (inglês, no máximo 3 frases, terminar com pergunta, regras do modo). Modelos pequenos "esquecem" o system prompt em conversa longa; o lembrete perto do fim pesa mais. Além disso, cada resposta tem um limite de tokens (`-limite-resposta`).
-- **Primeira voz mais cedo:** a primeira parte da resposta já vai para a voz na primeira vírgula depois de 6 palavras (`-voz-cedo`), sem esperar a frase inteira.
+- **Lembrete das regras:** antes da sua fala vai um lembrete curto (inglês, no máximo 3 frases, terminar com pergunta, regras do modo). Modelos pequenos "esquecem" o system prompt em conversa longa; o lembrete perto do fim pesa mais. Além disso, cada resposta tem um limite de tokens (`-reply-limit`).
+- **Primeira voz mais cedo:** a primeira parte da resposta já vai para a voz na primeira vírgula depois de 6 palavras (`-early-voice`), sem esperar a frase inteira.
 
-> **Para as chamadas rodarem em paralelo de verdade**, o Ollama precisa aceitar mais de um pedido por vez. O padrão dele é 1 (tudo em fila). O `make iniciar` já configura 3 (`scripts/ollama-paralelo.sh`): resposta, correção e guardrail rodam juntos, e depois tradução e sugestões. Custo: cada vaga reserva a própria memória de contexto. Com `-contexto 16384` e `q8_0`, são ~1 GB por vaga, ~3 GB no total, mais ~5 GB do modelo. Cabe bem num Mac de 16 GB. Com 3 pedidos juntos, cada um fica um pouco mais lento, porque dividem a mesma GPU. Outra saída é usar um modelo pequeno só para a análise e o guardrail (`-modelo-analise llama3.2:3b`): sendo outro modelo, ele roda em paralelo mesmo com o padrão 1.
+> **Para as chamadas rodarem em paralelo de verdade**, o Ollama precisa aceitar mais de um pedido por vez. O padrão dele é 1 (tudo em fila). O `make run` já configura 3 (`scripts/ollama-paralelo.sh`): resposta, correção e guardrail rodam juntos, e depois tradução e sugestões. Custo: cada vaga reserva a própria memória de contexto. Com `-num-ctx 16384` e `q8_0`, são ~1 GB por vaga, ~3 GB no total, mais ~5 GB do modelo. Cabe bem num Mac de 16 GB. Com 3 pedidos juntos, cada um fica um pouco mais lento, porque dividem a mesma GPU. Outra saída é usar um modelo pequeno só para a análise e o guardrail (`-analysis-model llama3.2:3b`): sendo outro modelo, ele roda em paralelo mesmo com o padrão 1.
 
 ## Seus estudos (RAG)
 
@@ -77,7 +77,7 @@ O treino de pronúncia também passa a montar frases com **palavras que você es
 
 Formatos: `.txt`, `.md` e `.pdf` com texto. PDF escaneado (só imagem) não funciona: exporte como texto. Apagar um arquivo da pasta (ou clicar em "remover") tira o material da base.
 
-**Onde fica:** no Postgres (o `make iniciar` usa o banco). Sem banco (`make sem-banco`), o arquivo `dados/conhecimento.json` guarda o perfil, os resumos e os vetores. `materiais/` guarda os arquivos. "Remover" tira o material da base e **move** o arquivo para `materiais/.lixeira/`; nada é apagado de verdade. As pastas ficam fora do git.
+**Onde fica:** no Postgres (o `make run` usa o banco). Sem banco (`make run-nodb`), o arquivo `dados/conhecimento.json` guarda o perfil, os resumos e os vetores. `materiais/` guarda os arquivos. "Remover" tira o material da base e **move** o arquivo para `materiais/.lixeira/`; nada é apagado de verdade. As pastas ficam fora do git.
 
 ### Como a busca decide o que trazer
 
@@ -88,14 +88,14 @@ Formatos: `.txt`, `.md` e `.pdf` com texto. PDF escaneado (só imagem) não func
    - Também precisa estar a no máximo a **margem** abaixo do melhor trecho: se um trecho é muito bom, os medianos não vêm junto.
    - De dois trechos vizinhos do mesmo material, fica só um, porque eles repetem 150 caracteres.
 
-### Calibrar (`make calibrar`)
+### Calibrar (`make calibrate`)
 
 O limiar certo depende do modelo de embeddings e dos seus materiais: o 0,45 de fábrica é um palpite. A calibração mede com exemplos:
 
 ```bash
-make calibrar
-make calibrar ARGS="-seco"             # só mostra, não guarda
-make calibrar ARGS="-refazer-exemplos" # o LLM escreve os exemplos de novo
+make calibrate
+make calibrate ARGS="-dry-run"             # só mostra, não guarda
+make calibrate ARGS="-regenerate" # o LLM escreve os exemplos de novo
 ```
 
 1. Na primeira vez, o LLM lê os seus materiais e escreve `dados/calibracao.json`:
@@ -107,7 +107,7 @@ make calibrar ARGS="-refazer-exemplos" # o LLM escreve os exemplos de novo
 4. Mostra a faixa de similaridade dos acertos e dos erros, as melhores combinações e os exemplos que continuam errados.
 5. Guarda o limiar e a margem na base, junto com o nome do modelo de embeddings.
 
-**Edite o `calibracao.json`** e acrescente falas reais suas. Cada exemplo tem `fala`, opcionalmente `professor` (a fala dele antes) e `material` (o nome do arquivo, ou vazio se nada deveria vir). Depois rode `make calibrar` de novo. Se trocar o modelo de embeddings, calibre de novo: a calibração vale para um modelo só. Para forçar um limiar sem calibrar: `-rag-limiar 0.55`.
+**Edite o `calibracao.json`** e acrescente falas reais suas. Cada exemplo tem `fala`, opcionalmente `professor` (a fala dele antes) e `material` (o nome do arquivo, ou vazio se nada deveria vir). Depois rode `make calibrate` de novo. Se trocar o modelo de embeddings, calibre de novo: a calibração vale para um modelo só. Para forçar um limiar sem calibrar: `-rag-threshold 0.55`.
 
 Ao iniciar, o professor mostra o que está usando: `Busca nos materiais: limiar 0.52, margem 0.08 (calibrado em 07/12/2026 com 40 exemplos)`.
 

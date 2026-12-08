@@ -16,7 +16,7 @@ import (
 	"github.com/cryty13/echo-teacher/internal/llm"
 )
 
-// abrirArmazem escolhe onde o conhecimento fica: o Postgres (se -banco ou
+// abrirArmazem escolhe onde o conhecimento fica: o Postgres (se -db ou
 // DATABASE_URL estiver definido) ou o arquivo dados/conhecimento.json.
 // Na primeira vez no Postgres, traz o que já estava no arquivo.
 func abrirArmazem(ctx context.Context, cfg config.Config) (knowledge.Store, string, error) {
@@ -58,26 +58,26 @@ func semSenha(dsn string) string {
 func descreverBusca(b *knowledge.Base) string {
 	a, calibrado := b.Tuning()
 	if !calibrado {
-		return fmt.Sprintf("limiar %.2f (padrão; rode 'make calibrar' para medir com os seus materiais)", a.Threshold)
+		return fmt.Sprintf("limiar %.2f (padrão; rode 'make calibrate' para medir com os seus materiais)", a.Threshold)
 	}
 	return fmt.Sprintf("limiar %.2f, margem %.2f (calibrado em %s com %d exemplos)",
 		a.Threshold, a.Margin, a.CalibratedAt.Local().Format("02/01/2006"), a.Examples)
 }
 
-// calibrar é o comando "professor calibrar": mede a busca nos materiais com
+// calibrar é o comando "echo-teacher calibrate": mede a busca nos materiais com
 // exemplos e guarda o melhor limiar e a melhor margem.
 //
-//	professor calibrar                     # usa dados/calibracao.json (cria se não existir)
-//	professor calibrar -refazer-exemplos   # escreve os exemplos de novo com o LLM
-//	professor calibrar -seco               # só mostra, não guarda
+//	echo-teacher calibrate                     # usa dados/calibracao.json (cria se não existir)
+//	echo-teacher calibrate -regenerate   # escreve os exemplos de novo com o LLM
+//	echo-teacher calibrate -dry-run               # só mostra, não guarda
 func calibrar(ctx context.Context, args []string) error {
 	var refazer, seco bool
 	var resto []string
 	for _, a := range args {
 		switch a {
-		case "-refazer-exemplos", "--refazer-exemplos":
+		case "-regenerate", "--regenerate":
 			refazer = true
-		case "-seco", "--seco":
+		case "-dry-run", "--dry-run":
 			seco = true
 		default:
 			resto = append(resto, a)
@@ -140,7 +140,7 @@ func calibrar(ctx context.Context, args []string) error {
 	mostrarRelatorio(rel)
 
 	if seco {
-		fmt.Println("\n(-seco: nada foi guardado)")
+		fmt.Println("\n(-dry-run: nada foi guardado)")
 		return nil
 	}
 	if err := base.SaveTuning(ctx, rel.Chosen); err != nil {
@@ -233,7 +233,7 @@ type arquivoExemplos struct {
 	Examples []knowledge.Example `json:"exemplos"`
 }
 
-const comoUsar = `Cada exemplo é uma fala do aluno ("fala"), opcionalmente com a fala do professor antes ("professor"), e o nome do material que deveria aparecer ("material"; vazio = nenhum material deveria aparecer). Acrescente falas reais suas e rode "make calibrar" de novo.`
+const comoUsar = `Cada exemplo é uma fala do aluno ("fala"), opcionalmente com a fala do professor antes ("professor"), e o nome do material que deveria aparecer ("material"; vazio = nenhum material deveria aparecer). Acrescente falas reais suas e rode "make calibrate" de novo.`
 
 func lerExemplos(arquivo string) ([]knowledge.Example, error) {
 	b, err := os.ReadFile(arquivo)

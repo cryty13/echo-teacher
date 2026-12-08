@@ -69,7 +69,7 @@ func New(o Options) (*Whisper, error) {
 	enc, dec, tok := arq("encoder.int8.onnx"), arq("decoder.int8.onnx"), arq("tokens.txt")
 	for _, f := range []string{enc, dec, tok} {
 		if _, err := os.Stat(f); err != nil {
-			return nil, fmt.Errorf("modelo do Whisper não encontrado (%s): rode 'make modelos'", f)
+			return nil, fmt.Errorf("modelo do Whisper não encontrado (%s): rode 'make models'", f)
 		}
 	}
 

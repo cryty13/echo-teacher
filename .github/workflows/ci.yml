@@ -32,7 +32,7 @@ jobs:
       - name: Test
         run: go test -race -count=1 ./...
       - name: Build
-        run: go build -o bin/professor ./cmd/professor
+        run: go build -o bin/echo-teacher ./cmd/echo-teacher
 
   test-postgres:
     name: test (postgres)

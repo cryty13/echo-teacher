@@ -49,15 +49,15 @@ and Docker for the database. Linux support is in progress.
 ```sh
 git clone https://github.com/cryty13/echo-teacher.git
 cd echo-teacher
-make instalar
-make iniciar
+make install
+make run
 ```
 
-`make instalar` downloads about 6 GB the first time (the language model and
-the speech models). `make iniciar` opens <http://localhost:8080>. Use
+`make install` downloads about 6 GB the first time (the language model and
+the speech models). `make run` opens <http://localhost:8080>. Use
 headphones so the teacher does not hear itself.
 
-No Docker? `make sem-banco` runs with a JSON file instead of Postgres.
+No Docker? `make run-nodb` runs with a JSON file instead of Postgres.
 
 ## Documentation
 

@@ -38,7 +38,7 @@ func NewStreaming(dir string, threads int, provider string) (*Streaming, error) 
 	arq := func(n string) string { return filepath.Join(dir, n) }
 	for _, f := range StreamingFiles() {
 		if _, err := os.Stat(arq(f)); err != nil {
-			return nil, fmt.Errorf("modelo de transcrição ao vivo não encontrado (%s): rode 'make modelos'", arq(f))
+			return nil, fmt.Errorf("modelo de transcrição ao vivo não encontrado (%s): rode 'make models'", arq(f))
 		}
 	}
 	c := sherpa.OnlineRecognizerConfig{}

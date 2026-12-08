@@ -1,9 +1,9 @@
 // Teacher de inglês por voz — tudo em Go.
 //
-//	go run ./cmd/professor                 # modo web (navegador + WebSocket)
-//	go run ./cmd/professor -modo terminal  # modo terminal (sox + afplay)
-//	go run ./cmd/professor modelos         # só baixa os modelos de fala
-//	go run ./cmd/professor calibrar        # calibra a busca nos materiais (RAG)
+//	go run ./cmd/echo-teacher                 # modo web (navegador + WebSocket)
+//	go run ./cmd/echo-teacher -mode terminal  # modo terminal (sox + afplay)
+//	go run ./cmd/echo-teacher models         # só baixa os modelos de fala
+//	go run ./cmd/echo-teacher calibrate        # calibra a busca nos materiais (RAG)
 //
 // Este é o único main: lê a configuração, monta as peças e chama o modo escolhido.
 package main
@@ -49,12 +49,12 @@ func main() {
 
 func run() error {
 	args := os.Args[1:]
-	if len(args) > 0 && args[0] == "calibrar" {
+	if len(args) > 0 && args[0] == "calibrate" {
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 		defer stop()
 		return calibrar(ctx, args[1:])
 	}
-	soModelos := len(args) > 0 && args[0] == "modelos"
+	soModelos := len(args) > 0 && args[0] == "models"
 	if soModelos {
 		args = args[1:]
 	}
@@ -213,7 +213,7 @@ func run() error {
 	default:
 		srv := server.New(professor, synth, cfg.Timeout, log).WithStudies(estudos, motivo).WithPrefetch(cfg.Prefetch).WithDialogue(chat)
 		if filtro != nil {
-			srv.WithHandsFree(filtro, float32(cfg.Pause), aoVivo, cfg.Transcription == "ao-vivo")
+			srv.WithHandsFree(filtro, float32(cfg.Pause), aoVivo, cfg.Transcription == "live")
 		}
 		return srv.Run(ctx, cfg.Addr, func(url string) {
 			fmt.Printf("Professor no ar em %s  (Ctrl+C para sair)\n", url)

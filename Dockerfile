@@ -3,7 +3,7 @@
 # Professor de inglês por voz: o programa Go inteiro numa imagem.
 #
 # GUARDADO PARA DEPOIS (servidor Linux). No Mac o professor roda direto no
-# sistema (make iniciar): dentro do Docker a voz e o Whisper ficaram bem mais
+# sistema (make run): dentro do Docker a voz e o Whisper ficaram bem mais
 # lentos. Hoje o docker-compose.yml sobe só o banco. Para testar esta imagem:
 #
 #   docker build -t professor-ingles .
@@ -32,7 +32,7 @@ RUN --mount=type=cache,target=/go/pkg/mod go mod download
 COPY cmd ./cmd
 COPY internal ./internal
 RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build \
-    CGO_ENABLED=1 go build -trimpath -ldflags="-s -w" -o /out/professor ./cmd/professor
+    CGO_ENABLED=1 go build -trimpath -ldflags="-s -w" -o /out/professor ./cmd/echo-teacher
 
 # O sherpa-onnx (Whisper, Kokoro, VAD) e o piper-phonemize (espeak-ng) vêm
 # como bibliotecas .so dentro dos módulos Go: copia as da arquitetura certa.
@@ -48,7 +48,7 @@ RUN apt-get update \
  && useradd --uid 1000 --create-home --home-dir /app professor
 
 COPY --from=build /out/lib/ /opt/professor/lib/
-COPY --from=build /out/professor /usr/local/bin/professor
+COPY --from=build /out/professor /usr/local/bin/echo-teacher
 ENV LD_LIBRARY_PATH=/opt/professor/lib
 
 WORKDIR /app
@@ -60,4 +60,4 @@ EXPOSE 8080
 ENTRYPOINT ["professor"]
 # Ouve em todas as interfaces DENTRO do contêiner; quem decide quem enxerga
 # a porta é o docker-compose (por padrão, só o próprio computador).
-CMD ["-addr", "0.0.0.0:8080", "-abrir=false"]
+CMD ["-addr", "0.0.0.0:8080", "-open=false"]

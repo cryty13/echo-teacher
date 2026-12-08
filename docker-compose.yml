@@ -1,8 +1,8 @@
 # Só o banco roda no Docker: Postgres com a extensão pgvector.
-# O professor roda direto no Mac (make iniciar), assim como o Ollama.
+# O professor roda direto no Mac (make run), assim como o Ollama.
 #
-#   make banco         sobe o banco (o make iniciar já faz isso sozinho)
-#   make banco-parar   para o banco (os dados ficam no volume "banco")
+#   make db         sobe o banco (o make run já faz isso sozinho)
+#   make db-stop   para o banco (os dados ficam no volume "banco")
 #
 # Senha: crie um arquivo .env com POSTGRES_PASSWORD=... antes da primeira
 # subida (opcional para uso local; o banco só aceita conexões do próprio Mac).

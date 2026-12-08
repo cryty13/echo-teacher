@@ -41,7 +41,7 @@ echo-teacher/
 ### Quem depende de quem
 
 ```
-cmd/professor ──► config, models, llm, stt, tts, knowledge, tutor, server, terminal
+cmd/echo-teacher ──► config, models, llm, stt, tts, knowledge, tutor, server, terminal
 
 server ───┐
           ├──► tutor ──► pronunciation, llm, stt, tts (só tipos)
@@ -73,7 +73,7 @@ As duas usam **cgo** (chamam código C/C++), por isso o Mac precisa das ferramen
 ## Arquitetura
 
 ```
- navegador (microfone)                         Go — cmd/professor
+ navegador (microfone)                         Go — cmd/echo-teacher
  ─────────────────────                         ─────────────────────────────────────────
  segura o botão ─ audio_start ───────────────► server/session (1 por aluno)
  PCM 16 kHz em pedaços (binário) ────────────►   junta o áudio, vira WAV

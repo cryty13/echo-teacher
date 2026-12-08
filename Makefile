@@ -1,64 +1,64 @@
 # Professor de inglês por voz — tudo em Go
-#   make instalar      instala tudo (uma vez)
-#   make iniciar       sobe o banco (Docker) e abre o professor no navegador
+#   make install      instala tudo (uma vez)
+#   make run       sobe o banco (Docker) e abre o professor no navegador
 #   make terminal      mesmo professor, no terminal
-#   make calibrar      calibra a busca nos seus materiais (RAG)
-#   make modelos       só baixa os modelos de fala
+#   make calibrate      calibra a busca nos seus materiais (RAG)
+#   make models       só baixa os modelos de fala
 #   make test          testes rápidos (sem modelos)
-#   make test-banco    testes do conhecimento no Postgres de verdade
-#   make test-voz      testa voz, Whisper, VAD e transcrição ao vivo com os modelos de verdade
+#   make test-db    testes do conhecimento no Postgres de verdade
+#   make test-voice      testa voz, Whisper, VAD e transcrição ao vivo com os modelos de verdade
 #   make lint          golangci-lint (o mesmo do CI)
-#   make build         gera o binário em bin/professor
+#   make build         gera o binário em bin/echo-teacher
 #   make ollama        só configura o Ollama (3 pedidos ao mesmo tempo)
-#   make banco         só sobe o banco (Postgres + pgvector no Docker)
-#   make banco-parar   para o banco (os dados ficam no volume)
-#   make sem-banco     professor sem Postgres (usa o arquivo dados/conhecimento.json)
+#   make db         só sobe o banco (Postgres + pgvector no Docker)
+#   make db-stop   para o banco (os dados ficam no volume)
+#   make run-nodb     professor sem Postgres (usa o arquivo dados/conhecimento.json)
 #
 # Onde roda o quê: o professor e o Ollama direto no Mac; só o Postgres no Docker.
-# Pedidos ao mesmo tempo no Ollama: make iniciar OLLAMA_PARALELO=1 (fila) ou 3 (padrão)
-# Flags: make iniciar ARGS="-voz-neural bf_emma -whisper base"
+# Pedidos ao mesmo tempo no Ollama: make run OLLAMA_PARALELO=1 (fila) ou 3 (padrão)
+# Flags: make run ARGS="-voice bf_emma -whisper base"
 
-.PHONY: lint instalar iniciar terminal modelos test test-voz build fmt ollama calibrar banco banco-parar sem-banco test-banco
+.PHONY: lint install run terminal models test test-voice build fmt ollama calibrate db db-stop run-nodb test-db
 
 OLLAMA_PARALELO ?= 3
 POSTGRES_PASSWORD ?= professor
-BANCO_LOCAL = postgres://professor:$(POSTGRES_PASSWORD)@localhost:5433/professor
+DB_URL = postgres://professor:$(POSTGRES_PASSWORD)@localhost:5433/professor
 
-instalar:
+install:
 	bash scripts/instalar.sh
 
 ollama:
 	@OLLAMA_PARALELO=$(OLLAMA_PARALELO) bash scripts/ollama-paralelo.sh
 
-iniciar: banco ollama
-	go run ./cmd/professor -banco $(BANCO_LOCAL) $(ARGS)
+run: db ollama
+	go run ./cmd/echo-teacher -db $(DB_URL) $(ARGS)
 
-terminal: banco ollama
-	go run ./cmd/professor -banco $(BANCO_LOCAL) -modo terminal $(ARGS)
+terminal: db ollama
+	go run ./cmd/echo-teacher -db $(DB_URL) -mode terminal $(ARGS)
 
-sem-banco: ollama
-	go run ./cmd/professor $(ARGS)
+run-nodb: ollama
+	go run ./cmd/echo-teacher $(ARGS)
 
-modelos:
-	go run ./cmd/professor modelos $(ARGS)
+models:
+	go run ./cmd/echo-teacher models $(ARGS)
 
-calibrar: banco ollama
-	go run ./cmd/professor calibrar -banco $(BANCO_LOCAL) $(ARGS)
+calibrate: db ollama
+	go run ./cmd/echo-teacher calibrate -db $(DB_URL) $(ARGS)
 
-banco:
+db:
 	@docker compose up -d --wait --remove-orphans db
 
-banco-parar:
+db-stop:
 	docker compose down
 
-test-banco: banco
-	PROFESSOR_TEST_PG=$(BANCO_LOCAL) go test -count=1 -v -run 'Armazen|BaseEmCada|Importar' ./internal/knowledge/
+test-db: db
+	PROFESSOR_TEST_PG=$(DB_URL) go test -count=1 -v -run 'Armazen|BaseEmCada|Importar' ./internal/knowledge/
 
 test:
 	go vet ./...
 	go test ./...
 
-test-voz:
+test-voice:
 	SALVAR_AUDIO=1 PROFESSOR_MODELOS=$(CURDIR)/modelos go test -count=1 -v -run Kokoro ./internal/tts/
 	PROFESSOR_MODELOS=$(CURDIR)/modelos PROFESSOR_STREAMING=$(CURDIR)/modelos/streaming-en PROFESSOR_WAV_EN="$$(ls $${TMPDIR:-/tmp}/kokoro-en-I*.wav)" go test -count=1 -v ./internal/stt/ ./internal/vad/
 
@@ -66,7 +66,7 @@ lint:
 	golangci-lint run
 
 build:
-	go build -o bin/professor ./cmd/professor
+	go build -o bin/echo-teacher ./cmd/echo-teacher
 
 fmt:
 	gofmt -w .
