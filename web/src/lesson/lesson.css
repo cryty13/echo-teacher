@@ -254,3 +254,10 @@
   .progresso .tipos span { background: var(--bg); border-radius: 999px; padding: 4px 11px; }
   @media (max-width: 640px) { .progresso .numeros { grid-template-columns: repeat(2, 1fr); } }
 }
+
+/* Level and model in the settings. */
+.lesson {
+  .ajuste select { width: 100%; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); font-size: 13.5px; }
+  .ajuste .aviso { color: var(--warn); }
+  .ajustes-painel { max-height: calc(100dvh - 160px); overflow-y: auto; }
+}

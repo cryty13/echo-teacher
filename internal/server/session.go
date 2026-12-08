@@ -56,6 +56,8 @@ type inMsg struct {
 	Corrections *bool `json:"corrections,omitempty"`
 	FilterAI    *bool `json:"filterAI,omitempty"`
 	Prepare     *bool `json:"prepare,omitempty"`
+	// "settings": how hard the teacher's English is ("" = follow the profile)
+	Level *string `json:"level,omitempty"`
 }
 
 // pageToggles são as chaves que a página mostra.
@@ -316,6 +318,11 @@ func (c *session) run(parent context.Context) {
 				c.setVoiceSpeed(in.Speed)
 			}
 			c.sess.SetToggles(in.Corrections, in.FilterAI)
+			if in.Level != nil {
+				if err := c.sess.SetLevel(*in.Level); err != nil {
+					c.send(outMsg{Type: "error", Message: err.Error()})
+				}
+			}
 			if in.Prepare != nil {
 				c.noPrefetch.Store(!*in.Prepare)
 			}

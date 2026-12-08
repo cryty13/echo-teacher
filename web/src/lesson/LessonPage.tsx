@@ -166,6 +166,24 @@ export function LessonPage() {
                   </div>
                 </div>
                 <div className="ajuste">
+                  <h4><label htmlFor="level" style={{ display: "inline", padding: 0 }}>Nível do inglês do professor</label></h4>
+                  <select id="level" value={s.level} onChange={(e) => s.setLevel(e.target.value)}>
+                    <option value="">Do meu perfil (Meus estudos)</option>
+                    <option value="beginner">Iniciante: frases curtas, palavras comuns</option>
+                    <option value="intermediate">Intermediário: conversa natural</option>
+                    <option value="advanced">Avançado: expressões e sem português</option>
+                  </select>
+                </div>
+                {s.models && (
+                  <div className="ajuste">
+                    <h4><label htmlFor="model" style={{ display: "inline", padding: 0 }}>Modelo da conversa · {s.models.provider}</label></h4>
+                    <select id="model" value={s.models.current} onChange={(e) => void s.setModel(e.target.value)}>
+                      {s.models.models.map((m) => <option key={m}>{m}</option>)}
+                    </select>
+                    {s.models.remote && <p className="aviso">O texto das suas falas é enviado para {s.models.provider}. O áudio fica no seu computador.</p>}
+                  </div>
+                )}
+                <div className="ajuste">
                   <h4>Microfone</h4>
                   <label><input type="checkbox" checked={s.headphones} onChange={(e) => s.setHeadphones(e.target.checked)} /> Estou de fones (posso interromper o professor)</label>
                 </div>

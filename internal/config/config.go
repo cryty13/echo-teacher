@@ -6,6 +6,7 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"strings"
 	"time"
 )
 
@@ -15,7 +16,12 @@ type Config struct {
 	Addr        string // endereço do servidor web
 	OpenBrowser bool   // abrir o navegador ao subir (web)
 
+	// File is the configuration file that was read ("" = none).
+	File string
+
 	OllamaURL    string
+	APIURL       string // OpenAI-compatible server for the conversation ("" = Ollama)
+	APIKey       string
 	Model        string
 	NumCtx       int    // num_ctx do Ollama (tokens)
 	KeepAliveFor string // keep_alive do Ollama
@@ -67,6 +73,10 @@ func Load(args []string) (Config, error) {
 	var c Config
 	fs := flag.NewFlagSet("echo-teacher", flag.ContinueOnError)
 
+	var file string
+	fs.StringVar(&file, "config", "", "arquivo de configuração: uma linha \"flag = valor\" por opção (padrão: "+DefaultFile+", se existir)")
+	fs.StringVar(&c.APIURL, "api-url", os.Getenv("ECHO_API_URL"), "servidor compatível com a API da OpenAI para a conversa, ex.: https://api.openai.com/v1 (o texto da conversa sai da sua máquina; vazio = Ollama local)")
+	fs.StringVar(&c.APIKey, "api-key", os.Getenv("ECHO_API_KEY"), "chave da API (melhor na variável ECHO_API_KEY ou no arquivo de configuração)")
 	fs.StringVar(&c.Mode, "mode", "web", "web (navegador + WebSocket) ou terminal")
 	fs.StringVar(&c.Addr, "addr", "localhost:8080", "endereço do servidor web")
 	fs.BoolVar(&c.OpenBrowser, "open", true, "abrir o navegador ao iniciar (modo web)")
@@ -116,6 +126,16 @@ func Load(args []string) (Config, error) {
 	if err := fs.Parse(args); err != nil {
 		return Config{}, err // flag.ErrHelp quando o pedido foi -h
 	}
+	onCommandLine := map[string]bool{}
+	fs.Visit(func(f *flag.Flag) { onCommandLine[f.Name] = true })
+	used, fromFile, err := applyFile(fs, file, onCommandLine)
+	if err != nil {
+		return Config{}, err
+	}
+	c.File = used
+	if c.APIURL != "" && !onCommandLine["model"] && !fromFile["model"] {
+		return Config{}, errors.New("com -api-url é preciso escolher o modelo: -model nome-do-modelo")
+	}
 	if err := c.validate(); err != nil {
 		return Config{}, err
 	}
@@ -154,4 +174,49 @@ func envOr(name, fallback string) string {
 		return v
 	}
 	return fallback
+}
+
+// DefaultFile is read from the current folder when -config is not given.
+const DefaultFile = "echo-teacher.conf"
+
+// applyFile sets the options found in the configuration file, except the
+// ones given on the command line (the command line wins). Each line is
+// "flag = value"; blank lines and lines starting with # are ignored. It
+// returns the file that was read and which options came from it.
+func applyFile(fs *flag.FlagSet, path string, onCommandLine map[string]bool) (string, map[string]bool, error) {
+	explicit := path != ""
+	if !explicit {
+		path = DefaultFile
+	}
+	b, err := os.ReadFile(path)
+	if err != nil {
+		if !explicit && errors.Is(err, os.ErrNotExist) {
+			return "", nil, nil
+		}
+		return "", nil, fmt.Errorf("arquivo de configuração: %w", err)
+	}
+	fromFile := map[string]bool{}
+	for i, line := range strings.Split(string(b), "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		name, value, ok := strings.Cut(line, "=")
+		name = strings.TrimLeft(strings.TrimSpace(name), "-")
+		value = strings.Trim(strings.TrimSpace(value), `"`)
+		if !ok || name == "" {
+			return "", nil, fmt.Errorf("%s, linha %d: esperava \"flag = valor\", veio %q", path, i+1, line)
+		}
+		if name == "config" || fs.Lookup(name) == nil {
+			return "", nil, fmt.Errorf("%s, linha %d: opção desconhecida %q (veja as opções com -h)", path, i+1, name)
+		}
+		fromFile[name] = true
+		if onCommandLine[name] {
+			continue
+		}
+		if err := fs.Set(name, value); err != nil {
+			return "", nil, fmt.Errorf("%s, linha %d: valor inválido para %q: %w", path, i+1, name, err)
+		}
+	}
+	return path, fromFile, nil
 }

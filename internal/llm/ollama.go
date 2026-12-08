@@ -1,4 +1,5 @@
-// Package llm é o cliente do Ollama (API HTTP local, com streaming).
+// Package llm talks to the language model: Ollama on this machine (the
+// default) or any server that speaks the OpenAI chat API (see openai.go).
 package llm
 
 import (
@@ -11,6 +12,7 @@ import (
 	"io"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -23,7 +25,10 @@ type Message struct {
 // Client conversa com o Ollama.
 type Client struct {
 	baseURL   string
-	model     string
+	modelMu   sync.RWMutex
+	model     string // read with Model(): it can be switched while running
+	apiKey    string // OpenAI-compatible servers only
+	openAI    bool   // speak the OpenAI chat API instead of Ollama's
 	http      *http.Client
 	numCtx    int    // janela de contexto (tokens); 0 = padrão do Ollama
 	keepAlive string // quanto tempo o modelo fica na memória depois do último uso
@@ -72,7 +77,10 @@ func (c *Client) options(extra map[string]any) map[string]any {
 // Warm carrega o modelo na memória (com a janela de contexto certa), para a
 // primeira resposta não esperar o carregamento.
 func (c *Client) Warm(ctx context.Context) error {
-	resp, err := c.post(ctx, chatRequest{Model: c.model, Messages: []Message{}})
+	if c.openAI {
+		return nil // nothing to load: the model lives on the other side
+	}
+	resp, err := c.post(ctx, chatRequest{Model: c.Model(), Messages: []Message{}})
 	if err != nil {
 		return err
 	}
@@ -82,7 +90,10 @@ func (c *Client) Warm(ctx context.Context) error {
 
 // Unload tira o modelo da memória na hora (keep_alive 0).
 func (c *Client) Unload(ctx context.Context) error {
-	body, _ := json.Marshal(map[string]any{"model": c.model, "messages": []Message{}, "keep_alive": 0})
+	if c.openAI {
+		return nil
+	}
+	body, _ := json.Marshal(map[string]any{"model": c.Model(), "messages": []Message{}, "keep_alive": 0})
 	r, err := http.NewRequestWithContext(ctx, http.MethodPost, c.baseURL+"/api/chat", bytes.NewReader(body))
 	if err != nil {
 		return err
@@ -96,7 +107,18 @@ func (c *Client) Unload(ctx context.Context) error {
 }
 
 // Model devolve o nome do modelo em uso.
-func (c *Client) Model() string { return c.model }
+func (c *Client) Model() string {
+	c.modelMu.RLock()
+	defer c.modelMu.RUnlock()
+	return c.model
+}
+
+// SetModel switches the model used from the next request on.
+func (c *Client) SetModel(name string) {
+	c.modelMu.Lock()
+	c.model = name
+	c.modelMu.Unlock()
+}
 
 type chatRequest struct {
 	Model     string         `json:"model"`
@@ -114,6 +136,9 @@ type chatChunk struct {
 }
 
 func (c *Client) post(ctx context.Context, req chatRequest) (*http.Response, error) {
+	if c.openAI {
+		return c.postOpenAI(ctx, req)
+	}
 	req.Options = c.options(req.Options)
 	req.KeepAlive = c.keepAlive
 	body, err := json.Marshal(req)
@@ -140,13 +165,21 @@ func (c *Client) post(ctx context.Context, req chatRequest) (*http.Response, err
 // Chat devolve a resposta inteira de uma vez.
 func (c *Client) Chat(ctx context.Context, msgs []Message, temperature float64) (string, error) {
 	resp, err := c.post(ctx, chatRequest{
-		Model: c.model, Messages: msgs, Stream: false,
+		Model: c.Model(), Messages: msgs, Stream: false,
 		Options: map[string]any{"temperature": temperature},
 	})
 	if err != nil {
 		return "", err
 	}
+	return c.whole(resp)
+}
+
+// whole reads a non-streamed answer in the dialect of the server.
+func (c *Client) whole(resp *http.Response) (string, error) {
 	defer resp.Body.Close()
+	if c.openAI {
+		return wholeOpenAI(resp.Body)
+	}
 	var r chatChunk
 	if err := json.NewDecoder(resp.Body).Decode(&r); err != nil {
 		return "", err
@@ -160,7 +193,7 @@ func (c *Client) Chat(ctx context.Context, msgs []Message, temperature float64) 
 // ChatJSON pede a resposta em JSON (o Ollama garante que a saída é um JSON válido).
 func (c *Client) ChatJSON(ctx context.Context, msgs []Message) (string, error) {
 	resp, err := c.post(ctx, chatRequest{
-		Model: c.model, Messages: msgs, Stream: false, Format: "json",
+		Model: c.Model(), Messages: msgs, Stream: false, Format: "json",
 		// Teto de tamanho: no modo JSON o modelo às vezes fica gerando espaços
 		// em branco sem parar até encher o contexto (minutos ocupando uma vaga
 		// do Ollama, e a resposta do professor esperando na fila).
@@ -169,15 +202,7 @@ func (c *Client) ChatJSON(ctx context.Context, msgs []Message) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	defer resp.Body.Close()
-	var r chatChunk
-	if err := json.NewDecoder(resp.Body).Decode(&r); err != nil {
-		return "", err
-	}
-	if r.Error != "" {
-		return "", errors.New(r.Error)
-	}
-	return strings.TrimSpace(r.Message.Content), nil
+	return c.whole(resp)
 }
 
 // MaxTokensJSON é o tamanho máximo de uma resposta em JSON (correção,
@@ -206,11 +231,14 @@ func (c *Client) StreamFree(ctx context.Context, msgs []Message, temperature flo
 }
 
 func (c *Client) stream(ctx context.Context, msgs []Message, extra map[string]any, onDelta func(string)) (string, error) {
-	resp, err := c.post(ctx, chatRequest{Model: c.model, Messages: msgs, Stream: true, Options: extra})
+	resp, err := c.post(ctx, chatRequest{Model: c.Model(), Messages: msgs, Stream: true, Options: extra})
 	if err != nil {
 		return "", err
 	}
 	defer resp.Body.Close()
+	if c.openAI {
+		return streamOpenAI(ctx, resp.Body, onDelta)
+	}
 
 	var full strings.Builder
 	sc := bufio.NewScanner(resp.Body)
@@ -285,6 +313,9 @@ func (e *Embedder) Embed(ctx context.Context, texts []string) ([][]float32, erro
 // HasModel diz se um modelo já foi baixado no Ollama.
 func (c *Client) HasModel(ctx context.Context, model string) bool {
 	names, err := c.models(ctx)
+	if c.openAI && (err != nil || len(names) == 0) {
+		return true // not every server lists its models: let the first request tell
+	}
 	if err != nil {
 		return false
 	}
@@ -296,7 +327,26 @@ func (c *Client) HasModel(ctx context.Context, model string) bool {
 	return false
 }
 
+// Models lists the models that can be chosen for the conversation
+// (embedding models are left out).
+func (c *Client) Models(ctx context.Context) ([]string, error) {
+	names, err := c.models(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]string, 0, len(names))
+	for _, n := range names {
+		if !strings.Contains(strings.ToLower(n), "embed") {
+			out = append(out, n)
+		}
+	}
+	return out, nil
+}
+
 func (c *Client) models(ctx context.Context) ([]string, error) {
+	if c.openAI {
+		return c.modelsOpenAI(ctx)
+	}
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
 	r, _ := http.NewRequestWithContext(ctx, http.MethodGet, c.baseURL+"/api/tags", nil)
@@ -322,11 +372,14 @@ func (c *Client) models(ctx context.Context) ([]string, error) {
 
 // Health confere se o Ollama está no ar e se o modelo foi baixado.
 func (c *Client) Health(ctx context.Context) error {
+	if c.openAI {
+		return c.healthOpenAI(ctx)
+	}
 	if _, err := c.models(ctx); err != nil {
 		return fmt.Errorf("ollama não está rodando em %s (abra o app do Ollama)", c.baseURL)
 	}
-	if !c.HasModel(ctx, c.model) {
-		return fmt.Errorf("modelo %q não encontrado: rode 'ollama pull %s'", c.model, c.model)
+	if model := c.Model(); !c.HasModel(ctx, model) {
+		return fmt.Errorf("modelo %q não encontrado: rode 'ollama pull %s'", model, model)
 	}
 	return nil
 }

@@ -87,15 +87,24 @@ func run() error {
 	}
 
 	// 2. LLM (Ollama): janela de contexto maior e modelo mantido na memória.
-	chat := llm.New(cfg.OllamaURL, cfg.Model).WithMemory(cfg.NumCtx, cfg.KeepAliveFor).WithLimit(cfg.ReplyLimit)
+	if cfg.File != "" {
+		fmt.Println("Configuração:", cfg.File)
+	}
+	chat := newChat(cfg, cfg.Model).WithMemory(cfg.NumCtx, cfg.KeepAliveFor).WithLimit(cfg.ReplyLimit)
 	if err := chat.Health(ctx); err != nil {
 		return err
+	}
+	// Embeddings (the study materials) always run on the local Ollama.
+	ollama := chat
+	if chat.Remote() {
+		ollama = llm.New(cfg.OllamaURL, "")
+		fmt.Printf("⚠ A conversa roda em %s: o texto das falas sai desta máquina. O áudio continua aqui.\n", chat.Provider())
 	}
 	// Model só para a análise das correções (opcional). Sendo outro modelo,
 	// o Ollama roda a análise de verdade em paralelo com a conversa.
 	var analyzer *llm.Client
 	if cfg.AnalysisModel != "" && cfg.AnalysisModel != cfg.Model {
-		analyzer = llm.New(cfg.OllamaURL, cfg.AnalysisModel).WithMemory(8192, cfg.KeepAliveFor)
+		analyzer = newChat(cfg, cfg.AnalysisModel).WithMemory(8192, cfg.KeepAliveFor)
 		if err := analyzer.Health(ctx); err != nil {
 			return err
 		}
@@ -177,7 +186,7 @@ func run() error {
 	}
 
 	// 4. O que você já estudou (RAG): perfil + materiais.
-	studies, reason := openStudies(ctx, cfg, chat)
+	studies, reason := openStudies(ctx, cfg, chat, ollama)
 	if studies != nil {
 		defer studies.Close()
 	}
@@ -222,7 +231,7 @@ func run() error {
 	case "terminal":
 		return terminal.Run(ctx, teacher, synth, dir)
 	default:
-		srv := server.New(teacher, synth, cfg.Timeout, log).WithStudies(studies, reason).WithPrefetch(cfg.Prefetch).WithDialogue(chat)
+		srv := server.New(teacher, synth, cfg.Timeout, log).WithStudies(studies, reason).WithPrefetch(cfg.Prefetch).WithDialogue(chat).WithModels(chat)
 		if mem != nil {
 			srv.WithMemory(mem)
 		}
@@ -240,12 +249,12 @@ func run() error {
 
 // openStudies liga o RAG se o modelo de embeddings estiver no Ollama e lê os
 // materiais novos da pasta. Sem ele, o professor funciona igual, só não usa os materiais.
-func openStudies(ctx context.Context, cfg config.Config, chat *llm.Client) (*knowledge.Base, string) {
+func openStudies(ctx context.Context, cfg config.Config, chat, ollama *llm.Client) (*knowledge.Base, string) {
 	if cfg.Embed == "" {
 		return nil, "desligado pela flag -embed"
 	}
-	if !chat.HasModel(ctx, cfg.Embed) {
-		reason := fmt.Sprintf("rode 'ollama pull %s' e reinicie", cfg.Embed)
+	if !ollama.HasModel(ctx, cfg.Embed) {
+		reason := fmt.Sprintf("os materiais usam o Ollama local: rode 'ollama pull %s' e reinicie", cfg.Embed)
 		fmt.Println("⚠ Seus estudos (RAG) estão desligados:", reason)
 		return nil, reason
 	}
@@ -254,7 +263,7 @@ func openStudies(ctx context.Context, cfg config.Config, chat *llm.Client) (*kno
 		fmt.Println("⚠ Seus estudos (RAG) estão desligados:", err)
 		return nil, err.Error()
 	}
-	base, err := knowledge.OpenWith(ctx, arm, cfg.MaterialsDir, chat.NewEmbedder(cfg.Embed), chat)
+	base, err := knowledge.OpenWith(ctx, arm, cfg.MaterialsDir, ollama.NewEmbedder(cfg.Embed), chat)
 	if err != nil {
 		_ = arm.Close()
 		fmt.Println("⚠ Seus estudos (RAG) estão desligados:", err)
@@ -281,6 +290,15 @@ func usageErr(err error) error {
 		return err
 	}
 	return usageError{err}
+}
+
+// newChat creates the client for the conversation: an OpenAI-compatible
+// server when -api-url is set, the local Ollama otherwise.
+func newChat(cfg config.Config, model string) *llm.Client {
+	if cfg.APIURL != "" {
+		return llm.NewOpenAI(cfg.APIURL, cfg.APIKey, model)
+	}
+	return llm.New(cfg.OllamaURL, model)
 }
 
 // openMemory opens the memory between lessons: in Postgres when there is a

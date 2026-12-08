@@ -44,6 +44,8 @@ type Server struct {
 
 	dialogueLLM dialogue.Streamer // módulo de diálogos (nil = desligado)
 
+	models ModelSwitcher // the conversation model, switchable from the page (nil = fixed)
+
 	memory  *memory.Memory // what the teacher remembers between lessons (nil = off)
 	pending sync.WaitGroup // lessons still being summarised and stored
 }
@@ -100,6 +102,7 @@ func (s *Server) Handler() http.Handler {
 	s.routeTranslateSpeech(mux)
 	s.routesDialogue(mux, page)
 	s.routesMemory(mux)
+	s.routesModels(mux)
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(map[string]any{"ok": true})

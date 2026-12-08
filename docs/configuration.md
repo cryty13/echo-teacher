@@ -27,6 +27,9 @@
 | `-timeout` | `3m` | tempo máximo de uma resposta |
 | `-ollama` | `localhost:11434` | endereço do Ollama (ou a variável `OLLAMA_URL`) |
 | `-embed` | `nomic-embed-text` | modelo de embeddings do RAG (`""` desliga) |
+| `-config` | `echo-teacher.conf` (se existir) | arquivo de configuração |
+| `-api-url` | vazio | servidor compatível com a API da OpenAI para a conversa (vazio = Ollama local) |
+| `-api-key` | `$ECHO_API_KEY` | chave da API |
 | `-memory` | `true` | lembrar entre as aulas: erros, vocabulário, resumos e fatos que você contou |
 | `-materials` / `-data` | `materiais` / `dados` | pastas dos materiais e da base de conhecimento |
 | `-db` | `$DATABASE_URL` | Postgres com pgvector (ex.: `postgres://professor:professor@localhost:5433/professor`); vazio = arquivo `dados/conhecimento.json` |
@@ -58,3 +61,31 @@ Use a linha ⏱ de cada resposta para comparar. As receitas:
 | Sem a voz cedo | `make run ARGS="-early-voice 0"` | "frase" sobe; compare a naturalidade |
 
 Whisper mais rápido (e menos preciso): `make run ARGS="-whisper base"`. O `tiny` às vezes repete a frase ("I go. I go. I go."); o programa corta essa repetição, mas o `small` quase não erra.
+
+## Arquivo de configuração
+
+Em vez de repetir flags, crie um `echo-teacher.conf` na pasta de onde você sobe o professor (ou aponte outro com `-config`). Uma linha `flag = valor` por opção, com os mesmos nomes das flags; `#` começa um comentário. O que vier na linha de comando vale mais que o arquivo. Há um modelo em `echo-teacher.conf.example`.
+
+```
+model = llama3.1:8b
+whisper = base
+voice-speed = 0.9
+```
+
+## Outro modelo na conversa
+
+**Na tela:** em Ajustes → "Modelo da conversa" aparecem os modelos instalados no Ollama; trocar vale a partir da próxima fala (o primeiro uso carrega o modelo e demora um pouco). Para baixar outro: `ollama pull nome-do-modelo`.
+
+**API compatível com a OpenAI** (OpenAI, Groq, OpenRouter, LM Studio, vLLM...):
+
+```
+api-url = https://api.openai.com/v1
+api-key = sk-...
+model = gpt-4o-mini
+```
+
+Com `-api-url` é obrigatório dizer o `-model`. A chave também pode vir da variável `ECHO_API_KEY`. Nesse modo **o texto das suas falas sai da sua máquina** e vai para esse servidor (conversa, correções, traduções e o resumo da aula); o áudio continua local, e o professor avisa disso ao subir e nos Ajustes. Os materiais de estudo continuam usando o Ollama local para os embeddings.
+
+## Nível
+
+Em Ajustes → "Nível do inglês do professor": iniciante (frases curtas, palavras comuns, dicas em português), intermediário (conversa natural) ou avançado (expressões, sem português). Ao trocar, a velocidade da voz acompanha (0,80×, 0,90× e 1,00×) e você pode ajustar depois. "Do meu perfil" usa o nível de Meus estudos.

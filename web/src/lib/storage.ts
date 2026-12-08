@@ -29,3 +29,14 @@ export function savedToggles(): Toggles | null {
 export function saveToggles(t: Toggles): void {
   try { localStorage.setItem(TOGGLES_KEY, JSON.stringify(t)); } catch { /* private mode */ }
 }
+
+const LEVEL_KEY = "echo.level";
+
+/** "" follows the profile; otherwise beginner, intermediate or advanced. */
+export function savedLevel(): string {
+  try { return localStorage.getItem(LEVEL_KEY) ?? ""; } catch { return ""; }
+}
+
+export function saveLevel(level: string): void {
+  try { localStorage.setItem(LEVEL_KEY, level); } catch { /* private mode */ }
+}

@@ -39,7 +39,7 @@ export type ClientMsg =
   | { type: "repeat"; speed: number }
   | { type: "speak"; text: string; speed: number }
   | { type: "suggest"; text: string; id: string }
-  | { type: "settings"; speed: number; corrections?: boolean; filterAI?: boolean; prepare?: boolean };
+  | { type: "settings"; speed: number; corrections?: boolean; filterAI?: boolean; prepare?: boolean; level?: string };
 
 export interface Profile { tempoEstudo?: string; nivel?: string; objetivo?: string; observacoes?: string }
 export interface Material {
@@ -80,3 +80,4 @@ export interface Progress {
   weeks: ProgressWeek[]; kinds: Record<string, number>;
   reviews: { total: number; due: number; learned: number };
 }
+export interface ModelsInfo { current: string; provider: string; remote: boolean; models: string[] }

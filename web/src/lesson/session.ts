@@ -1,7 +1,7 @@
 import { api, errorMessage, wsURL } from "../lib/api";
 import { browserSpeak, level, openMicrophone, Resampler, TARGET_RATE, VoicePlayer } from "../lib/audio";
-import { savedSpeed, savedToggles, saveSpeed, saveToggles } from "../lib/storage";
-import type { Reviews } from "../protocol";
+import { savedLevel, savedSpeed, savedToggles, saveLevel, saveSpeed, saveToggles } from "../lib/storage";
+import type { ModelsInfo, Reviews } from "../protocol";
 import type { ClientMsg, Correction, DrillResult, LessonReport, Mode, ServerMsg, Suggestion, Timing, Toggles } from "../protocol";
 
 // ----------------------------------------------------------------- what is on screen
@@ -74,6 +74,10 @@ export class LessonSession {
   draft = "";
   /** The server remembers lessons: the "Encerrar aula" button is available. */
   memoryOn = false;
+  /** How hard the teacher's English is ("" = follow the profile). */
+  level = savedLevel();
+  /** Where the conversation model runs and which ones can be chosen (null = not available). */
+  models: ModelsInfo | null = null;
   /** How many items are waiting to be reviewed today. */
   dueReviews = 0;
   /** Waiting for the report of the lesson that was just ended. */
@@ -302,6 +306,41 @@ export class LessonSession {
     this.changed();
   }
 
+  /** Changes the level; the voice speed follows unless the student moved it. */
+  setLevel(level: string): void {
+    this.level = level;
+    saveLevel(level);
+    const speeds: Record<string, number> = { beginner: 0.8, intermediate: 0.9, advanced: 1 };
+    if (speeds[level]) {
+      this.speed = speeds[level];
+      saveSpeed(this.speed);
+    }
+    this.send({ type: "settings", speed: this.speed, level });
+    const names: Record<string, string> = { beginner: "iniciante", intermediate: "intermediário", advanced: "avançado" };
+    this.setStatus(level ? `Nível ${names[level]}: vale a partir da próxima fala.` : "Nível do seu perfil (Meus estudos).");
+    this.changed();
+  }
+
+  async loadModels(): Promise<void> {
+    try {
+      this.models = await api<ModelsInfo>("GET", "/api/models");
+      this.changed();
+    } catch {
+      this.models = null;
+    }
+  }
+
+  /** Switches the conversation model. */
+  async setModel(name: string): Promise<void> {
+    try {
+      this.models = await api<ModelsInfo>("PUT", "/api/model", { model: name });
+      this.setStatus(`Modelo ${name}: carregando; a próxima resposta pode demorar um pouco.`);
+    } catch (e) {
+      this.setStatus("Modelo: " + errorMessage(e));
+    }
+    this.changed();
+  }
+
   /** Asks the server how many review items are due. */
   async refreshDue(): Promise<void> {
     if (!this.memoryOn) return;
@@ -473,6 +512,8 @@ export class LessonSession {
         this.voiceName = m.voice || "a do navegador";
         this.memoryOn = !!m.memory;
         void this.refreshDue();
+        void this.loadModels();
+        if (this.level) this.send({ type: "settings", speed: this.speed, level: this.level });
         this.ending = false;
         this.prefetchAvailable = !!m.prepare;
         const saved = savedToggles();

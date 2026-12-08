@@ -148,7 +148,7 @@ func (s *Session) StartMode(ctx context.Context, id string, ev Events) error {
 
 	// O professor abre a atividade. O pedido escondido não vai para o histórico.
 	ev.Status(StageThinking)
-	msgs := []llm.Message{{Role: "system", Content: promptChat + s.correctionRule() + modeRule(instruction)}}
+	msgs := []llm.Message{{Role: "system", Content: promptChat + s.correctionRule() + modeRule(instruction) + s.levelRule()}}
 	if k := s.t.opts.Knowledge; k != nil {
 		if c := k.Context(); c != "" {
 			msgs[0].Content += "\n\n" + c

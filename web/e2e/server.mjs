@@ -18,6 +18,8 @@ const srv = http.createServer((req, res) => {
   const u = new URL(req.url, "http://x");
   const json = (o, c = 200) => { res.writeHead(c, { "Content-Type": "application/json" }); res.end(JSON.stringify(o)); };
   if (u.pathname === "/api/estudos") return json({ ativo: true, perfil: { nivel: "B1", objetivo: "viajar" }, materiais: [{ id: "a", nome: "Aula 1.pdf", resumo: "Past simple.", palavras: ["went", "saw"], trechos: 12, criado: "2026-12-07T10:00:00Z" }] });
+  if (u.pathname === "/api/models") return json({ current: "llama3.1:8b", provider: "Ollama", remote: false, models: ["llama3.1:8b", "qwen2.5:7b"] });
+  if (u.pathname === "/api/model") { log.push("model"); return json({ current: "qwen2.5:7b", provider: "Ollama", remote: false, models: ["llama3.1:8b", "qwen2.5:7b"] }); }
   if (u.pathname === "/api/memory/progress") return json({ lessons: 9, minutes: 132, turns: 80, mistakes: 21, streak: 3,
     weeks: [0, 0, 10, 25, 0, 40, 22, 35].map((m, i) => ({ start: new Date(Date.UTC(2026, 9, 19 + 7 * i)).toISOString(), lessons: m ? 2 : 0, minutes: m, turns: m, mistakes: Math.round(m / 6) })),
     kinds: { gramatica: 12, vocabulario: 5 }, reviews: { total: 14, due: 2, learned: 4 } });
@@ -67,6 +69,7 @@ lesson.on("connection", (c) => {
   c.on("message", (data, bin) => {
     if (bin) { pcm += data.length; return; }
     const m = JSON.parse(data.toString()); log.push(m.type);
+    if (m.type === "settings" && m.level !== undefined) log.push("level:" + m.level);
     if (m.type === "text") reply(false);
     if (m.type === "audio_end") { log.push("pcm:" + (pcm > 0)); reply(true); }
     if (m.type === "end_lesson") s({ type: "lesson_report", report: { minutes: 12, turns: 2, saved: true, summary: "Você contou da praia e foi bem.",

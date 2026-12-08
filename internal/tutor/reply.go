@@ -35,7 +35,7 @@ func (s *Session) reply(ctx context.Context, text string, suspects []string, ev 
 	s.mu.Unlock()
 
 	ev.Status(StageThinking)
-	msgs[0].Content += s.correctionRule() + modeRule(mode)
+	msgs[0].Content += s.correctionRule() + modeRule(mode) + s.levelRule()
 	msgs = s.withKnowledge(ctx, msgs, text, ev)
 	msgs = withReminder(msgs, s.reminder(modeID))
 

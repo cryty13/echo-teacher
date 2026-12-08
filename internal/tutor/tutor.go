@@ -143,6 +143,7 @@ type Session struct {
 	mode        string       // instrução do modo de aula atual ("" = conversa livre)
 	modeID      string
 	startedAt   time.Time // when this lesson began (for the memory between lessons)
+	level       string    // "", beginner, intermediate or advanced ("" = follow the profile)
 
 	// Chaves da página (zero = o padrão do professor).
 	noCorrection bool // não corrige nada (nem a análise, nem o professor)
@@ -210,6 +211,40 @@ type drill struct {
 // NewSession começa uma conversa nova.
 func (t *Tutor) NewSession() *Session {
 	return &Session{t: t, history: []llm.Message{{Role: "system", Content: promptChat}}, startedAt: time.Now()}
+}
+
+// Levels the student can choose on the page. The empty level follows the
+// profile in "Meus estudos".
+var levels = map[string]string{
+	"beginner":     "STUDENT LEVEL: beginner (A1-A2). Use short sentences, at most about ten words, and only very common words. Stick to simple tenses. Ask one simple question at a time. If the student seems lost, add a very short hint in Portuguese in parentheses.",
+	"intermediate": "STUDENT LEVEL: intermediate (B1-B2). Speak naturally, with everyday vocabulary and some common phrasal verbs. Explain things in English; use Portuguese only if the student asks for it.",
+	"advanced":     "STUDENT LEVEL: advanced (C1). Speak as you would to a fluent adult: idioms, phrasal verbs, precise vocabulary. Never use Portuguese. Push the student with follow-up questions and ask them to justify their opinions.",
+}
+
+// SetLevel chooses how hard the teacher's English is. "" follows the profile.
+func (s *Session) SetLevel(level string) error {
+	if _, ok := levels[level]; !ok && level != "" {
+		return fmt.Errorf("nível desconhecido: %s", level)
+	}
+	s.mu.Lock()
+	s.level = level
+	s.mu.Unlock()
+	return nil
+}
+
+// Level returns the level chosen on the page ("" = follow the profile).
+func (s *Session) Level() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.level
+}
+
+// levelRule is the part of the system prompt that sets the level.
+func (s *Session) levelRule() string {
+	if rule := levels[s.Level()]; rule != "" {
+		return "\n\n" + rule
+	}
+	return ""
 }
 
 // TakeLesson hands over the lesson so far (conversation and corrections) and
