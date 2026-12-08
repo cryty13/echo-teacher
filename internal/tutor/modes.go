@@ -402,6 +402,11 @@ func (s *Session) Suggest(ctx context.Context, utterance string, each func(i int
 		if len(out) == 3 {
 			return
 		}
+		for _, have := range out {
+			if strings.EqualFold(have.English, sg.English) {
+				return
+			}
+		}
 		out = append(out, sg)
 		if each != nil {
 			each(len(out)-1, sg)
@@ -457,14 +462,34 @@ func (s *Session) Suggest(ctx context.Context, utterance string, each func(i int
 		}
 	}
 
-	var err error
-	if l, ok := s.t.analyzer().(freeStreamer); ok {
-		_, err = l.StreamFree(ctx, msgs, 0.6, 220, onChunk)
-	} else {
-		_, err = s.t.analyzer().Stream(ctx, msgs, onChunk)
+	ask := func(msgs []llm.Message) error {
+		var err error
+		if l, ok := s.t.analyzer().(freeStreamer); ok {
+			_, err = l.StreamFree(ctx, msgs, 0.6, 400, onChunk)
+		} else {
+			_, err = s.t.analyzer().Stream(ctx, msgs, onChunk)
+		}
+		closeFn() // the last line may come without "\n"
+		flush()
+		return err
 	}
-	closeFn() // the last line may come without "\n"
-	flush()
+	err := ask(msgs)
+	if len(out) < 3 && ctx.Err() == nil {
+		// Fewer than 3 came (or the request failed): ask once more for the rest.
+		more := append([]llm.Message(nil), msgs...)
+		if len(out) > 0 {
+			var have []string
+			for _, sg := range out {
+				have = append(have, "EN: "+sg.English)
+			}
+			more = append(more,
+				llm.Message{Role: "assistant", Content: strings.Join(have, "\n")},
+				llm.Message{Role: "user", Content: fmt.Sprintf("Write %d MORE answers, different from those, in the same format.", 3-len(out))})
+		}
+		if err2 := ask(more); err == nil {
+			err = err2
+		}
+	}
 	if len(out) > 0 && ctx.Err() == nil {
 		return out, nil // we already have something useful, even if the end came with an error
 	}

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/cryty13/echo-teacher/internal/llm"
@@ -45,12 +46,47 @@ func (s *Session) reply(ctx context.Context, text string, suspects []string, ev 
 	sp := sentenceSplitter{early: s.t.opts.EarlyWords}
 	g := s.newGate(ctx, text, previous, ev, stopStream)
 
-	answer, err := s.t.llm.Stream(streamCtx, msgs, func(delta string) {
-		g.delta(delta)
-		for _, sentence := range sp.Push(delta) {
-			g.sentence(sentence)
+	// A local model sometimes stalls or comes back empty. While nothing has
+	// been written yet it is safe to ask again, once.
+	var answer string
+	var err error
+	for attempt := 1; attempt <= 2; attempt++ {
+		started := make(chan struct{})
+		var once sync.Once
+		attemptCtx, stopAttempt := context.WithCancel(streamCtx)
+		if attempt == 1 {
+			go func() {
+				select {
+				case <-started:
+				case <-attemptCtx.Done():
+				case <-time.After(firstTokenWait):
+					stopAttempt() // no first word in all this time: give up on this attempt
+				}
+			}()
 		}
-	})
+		answer, err = s.t.llm.Stream(attemptCtx, msgs, func(delta string) {
+			if delta != "" {
+				once.Do(func() { close(started) })
+			}
+			g.delta(delta)
+			for _, sentence := range sp.Push(delta) {
+				g.sentence(sentence)
+			}
+		})
+		wrote := false
+		select {
+		case <-started:
+			wrote = true
+		default:
+		}
+		stopAttempt()
+		if wrote || streamCtx.Err() != nil || (err == nil && strings.TrimSpace(answer) != "") {
+			break
+		}
+		if attempt == 1 && s.t.opts.Log != nil {
+			s.t.opts.Log("o modelo não respondeu: tentando de novo", "erro", err)
+		}
+	}
 	if rest := sp.Flush(); rest != "" && streamCtx.Err() == nil {
 		g.sentence(rest)
 	}
@@ -122,6 +158,10 @@ func (s *Session) reminder(mode string) string {
 // ---------------------------------------------------------------- gate
 
 const maxGateWait = 6 * time.Second
+
+// firstTokenWait is how long the first word of an answer may take before the
+// request is dropped and made again.
+const firstTokenWait = 45 * time.Second
 
 type guardResult struct {
 	allowed bool

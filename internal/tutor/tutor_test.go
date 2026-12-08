@@ -2,6 +2,7 @@ package tutor
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"sync"
 	"testing"
@@ -649,6 +650,32 @@ func TestSuggestionsOnOneLineAreSplit(t *testing.T) {
 	}
 	if len(sug) != 3 || sug[0] != want[0] || sug[1] != want[1] || sug[2] != want[2] {
 		t.Fatalf("sugestões numa linha só: %+v", sug)
+	}
+}
+
+// flakyLLM fails the first conversation request and answers the second.
+type flakyLLM struct {
+	fakeLLM
+	calls int
+}
+
+func (f *flakyLLM) Stream(ctx context.Context, msgs []llm.Message, onDelta func(string)) (string, error) {
+	f.calls++
+	if f.calls == 1 {
+		return "", errors.New("connection reset")
+	}
+	return f.fakeLLM.Stream(ctx, msgs, onDelta)
+}
+
+func TestReplyIsAskedAgainWhenTheModelFails(t *testing.T) {
+	l := &flakyLLM{fakeLLM: fakeLLM{stream: "Nice! What did you do?"}}
+	s := New(l, fakeSTT{}, Options{}).NewSession()
+	ev := &recorder{}
+	if err := s.HandleText(context.Background(), "I went to the park", ev); err != nil {
+		t.Fatal(err)
+	}
+	if l.calls != 2 || ev.text.String() != "Nice! What did you do?" {
+		t.Fatalf("deveria tentar de novo e responder: %d pedidos, texto %q", l.calls, ev.text.String())
 	}
 }
 
