@@ -11,7 +11,7 @@ import (
 	"strings"
 
 	"github.com/cryty13/echo-teacher/internal/audio"
-	"github.com/cryty13/echo-teacher/internal/tempo"
+	"github.com/cryty13/echo-teacher/internal/timing"
 	"github.com/cryty13/echo-teacher/internal/tts"
 	"github.com/cryty13/echo-teacher/internal/tutor"
 )
@@ -72,7 +72,7 @@ func Run(ctx context.Context, t *tutor.Tutor, synth tts.Synthesizer, dir string)
 			wav, err = rec.RecordUntilEnter(stdin)
 			if err == nil {
 				fmt.Println()
-				ev.rodada = tempo.Nova()
+				ev.rodada = timing.Nova()
 				err = sess.HandleAudio(ctx, wav, ev)
 			}
 		}
@@ -94,7 +94,7 @@ type events struct {
 	synth      tts.Synthesizer
 	player     *audio.Player
 	escrevendo bool
-	rodada     *tempo.Rodada
+	rodada     *timing.Rodada
 }
 
 func (e *events) endLine() {
@@ -116,7 +116,7 @@ func (e *events) Status(stage string) {
 }
 
 func (e *events) Transcript(text, language string, suspects []string) {
-	e.rodada.Marcar(tempo.Transcrito)
+	e.rodada.Marcar(timing.Transcrito)
 	fmt.Println("Você:", text)
 	if len(suspects) > 0 {
 		fmt.Printf("  ⚠ pronúncia a conferir: %s\n", strings.Join(suspects, ", "))
@@ -124,8 +124,8 @@ func (e *events) Transcript(text, language string, suspects []string) {
 }
 
 func (e *events) Delta(text string) {
-	e.rodada.Marcar(tempo.PrimeiroPedaco)
-	e.rodada.MarcarSempre(tempo.UltimoPedaco)
+	e.rodada.Marcar(timing.PrimeiroPedaco)
+	e.rodada.MarcarSempre(timing.UltimoPedaco)
 	if !e.escrevendo {
 		fmt.Print("Professor: ")
 		e.escrevendo = true
@@ -137,13 +137,13 @@ func (e *events) Speak(text string, lang tts.Lang, speed float64) {
 	if text == "" || e.ctx.Err() != nil {
 		return
 	}
-	e.rodada.Marcar(tempo.PrimeiraFrase)
+	e.rodada.Marcar(timing.PrimeiraFrase)
 	wav, err := e.synth.Synthesize(e.ctx, text, lang, speed)
 	if err != nil {
 		fmt.Printf("\n✗ voz: %v\n", err)
 		return
 	}
-	e.rodada.Marcar(tempo.PrimeiraVoz)
+	e.rodada.Marcar(timing.PrimeiraVoz)
 	if err := e.player.Play(e.ctx, wav); err != nil {
 		fmt.Printf("\n✗ %v\n", err)
 	}
@@ -155,7 +155,7 @@ func (e *events) DrillSentence(sentence string, attempt, max int) {
 }
 
 func (e *events) Corrections(c tutor.Correcao) {
-	e.rodada.Marcar(tempo.Analisado)
+	e.rodada.Marcar(timing.Analisado)
 	if len(c.Erros) == 0 {
 		fmt.Println("  ✓ sem erros")
 		return

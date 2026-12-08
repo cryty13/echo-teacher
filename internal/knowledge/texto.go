@@ -1,4 +1,4 @@
-package conhecimento
+package knowledge
 
 import (
 	"bytes"

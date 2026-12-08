@@ -1,6 +1,6 @@
 // Package tempo mede quanto cada etapa de uma rodada demora:
 // ouvir (Whisper) → pensar (Llama) → falar (Kokoro).
-package tempo
+package timing
 
 import (
 	"fmt"

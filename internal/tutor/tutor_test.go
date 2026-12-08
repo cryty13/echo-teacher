@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cryty13/echo-teacher/internal/conhecimento"
+	"github.com/cryty13/echo-teacher/internal/knowledge"
 	"github.com/cryty13/echo-teacher/internal/llm"
 	"github.com/cryty13/echo-teacher/internal/stt"
 	"github.com/cryty13/echo-teacher/internal/tts"
@@ -223,9 +223,9 @@ func TestRepetirDevagar(t *testing.T) {
 type fakeConhecimento struct{ consultas []string }
 
 func (f *fakeConhecimento) Contexto() string { return "About the student: studying for 2 years." }
-func (f *fakeConhecimento) Buscar(_ context.Context, q string, _ int) ([]conhecimento.Resultado, error) {
+func (f *fakeConhecimento) Buscar(_ context.Context, q string, _ int) ([]knowledge.Resultado, error) {
 	f.consultas = append(f.consultas, q)
-	return []conhecimento.Resultado{{Material: "unit3.txt", Texto: "Irregular verbs: go - went.", Score: 0.8}}, nil
+	return []knowledge.Resultado{{Material: "unit3.txt", Texto: "Irregular verbs: go - went.", Score: 0.8}}, nil
 }
 func (f *fakeConhecimento) Vocabulario(int) []string { return []string{"went", "bought"} }
 

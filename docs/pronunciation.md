@@ -1,6 +1,6 @@
 # Como a correção de pronúncia funciona
 
-O Whisper **não avalia som**; ele adivinha a palavra mais provável. Por isso usamos dois sinais (pacote `internal/pronuncia`):
+O Whisper **não avalia som**; ele adivinha a palavra mais provável. Por isso usamos dois sinais (pacote `internal/pronunciation`):
 
 1. **Comparação com a frase-alvo** (treino). O Go alinha palavra por palavra o que você deveria dizer com o que o Whisper entendeu, usando distância de edição (Levenshtein) por palavra:
    - **troca**: `thought` → ouviu `taught`;

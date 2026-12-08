@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/cryty13/echo-teacher/internal/audio"
-	"github.com/cryty13/echo-teacher/internal/tempo"
+	"github.com/cryty13/echo-teacher/internal/timing"
 	"github.com/cryty13/echo-teacher/internal/tts"
 	"github.com/cryty13/echo-teacher/internal/tutor"
 	"github.com/cryty13/echo-teacher/internal/ws"
@@ -79,7 +79,7 @@ type outMsg struct {
 	InDrill     bool               `json:"inDrill,omitempty"`
 	Voice       string             `json:"voice,omitempty"`
 	Sources     []string           `json:"sources,omitempty"`
-	Timing      *tempo.Medidas     `json:"timing,omitempty"`
+	Timing      *timing.Medidas    `json:"timing,omitempty"`
 	On          bool               `json:"on,omitempty"`
 	Modes       []tutor.Modo       `json:"modes,omitempty"`
 	ID          string             `json:"id,omitempty"`
@@ -160,7 +160,7 @@ type speakJob struct {
 	speed float64
 	done  bool // marcador de fim da rodada (vai na ordem, depois do áudio)
 
-	rodada *tempo.Rodada
+	rodada *timing.Rodada
 }
 
 func newSession(srv *Server, conn *ws.Conn) *session {
@@ -352,7 +352,7 @@ func (c *session) startTurn(fn func(context.Context, tutor.Events) error) {
 		workCtx, stop := context.WithTimeout(turnCtx, c.srv.timeout)
 		defer stop()
 
-		rodada := tempo.Nova()
+		rodada := timing.Nova()
 		ev := &events{c: c, ctx: turnCtx, turn: id, rodada: rodada}
 		err := fn(workCtx, ev)
 		if err == nil && turnCtx.Err() == nil {
@@ -431,7 +431,7 @@ func (c *session) speaker() {
 		}
 		speed := j.speed * c.voiceSpeed()
 		if c.srv.synth == nil {
-			j.rodada.Marcar(tempo.PrimeiraVoz)
+			j.rodada.Marcar(timing.PrimeiraVoz)
 			c.send(outMsg{Type: "speak_text", Turn: j.turn, Text: j.text, Lang: string(j.lang), Speed: speed})
 			continue
 		}
@@ -443,11 +443,11 @@ func (c *session) speaker() {
 		}
 		if err != nil {
 			c.srv.log.Warn("voz falhou, o navegador vai falar", "erro", err)
-			j.rodada.Marcar(tempo.PrimeiraVoz)
+			j.rodada.Marcar(timing.PrimeiraVoz)
 			c.send(outMsg{Type: "speak_text", Turn: j.turn, Text: j.text, Lang: string(j.lang), Speed: speed})
 			continue
 		}
-		j.rodada.Marcar(tempo.PrimeiraVoz)
+		j.rodada.Marcar(timing.PrimeiraVoz)
 		c.srv.log.Debug("voz gerada", "ms", time.Since(start).Milliseconds(), "texto", j.text)
 
 		c.ultimaVoz.Store(int64(j.turn))
@@ -513,7 +513,7 @@ type events struct {
 	c      *session
 	ctx    context.Context
 	turn   int
-	rodada *tempo.Rodada
+	rodada *timing.Rodada
 
 	mu      sync.Mutex
 	escrito strings.Builder // tudo o que foi para a bolha (os "delta")
@@ -530,13 +530,13 @@ func (e *events) Status(stage string) {
 }
 
 func (e *events) Transcript(text, language string, suspects []string) {
-	e.rodada.Marcar(tempo.Transcrito)
+	e.rodada.Marcar(timing.Transcrito)
 	e.c.send(outMsg{Type: "transcript", Turn: e.turn, Text: text, Language: language, Suspects: suspects})
 }
 
 func (e *events) Delta(text string) {
-	e.rodada.Marcar(tempo.PrimeiroPedaco)
-	e.rodada.MarcarSempre(tempo.UltimoPedaco)
+	e.rodada.Marcar(timing.PrimeiroPedaco)
+	e.rodada.MarcarSempre(timing.UltimoPedaco)
 	e.mu.Lock()
 	e.escrito.WriteString(text)
 	e.mu.Unlock()
@@ -547,7 +547,7 @@ func (e *events) Speak(text string, lang tts.Lang, speed float64) {
 	if text == "" {
 		return
 	}
-	e.rodada.Marcar(tempo.PrimeiraFrase)
+	e.rodada.Marcar(timing.PrimeiraFrase)
 	e.c.enqueue(e.ctx, speakJob{ctx: e.ctx, turn: e.turn, text: text, lang: lang, speed: speed, rodada: e.rodada})
 }
 
@@ -556,7 +556,7 @@ func (e *events) DrillSentence(sentence string, attempt, max int) {
 }
 
 func (e *events) Corrections(c tutor.Correcao) {
-	e.rodada.Marcar(tempo.Analisado)
+	e.rodada.Marcar(timing.Analisado)
 	e.c.send(outMsg{Type: "corrections", Turn: e.turn, Correction: &c})
 }
 

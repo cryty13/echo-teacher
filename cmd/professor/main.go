@@ -23,9 +23,9 @@ import (
 	"time"
 
 	"github.com/cryty13/echo-teacher/internal/config"
-	"github.com/cryty13/echo-teacher/internal/conhecimento"
+	"github.com/cryty13/echo-teacher/internal/knowledge"
 	"github.com/cryty13/echo-teacher/internal/llm"
-	"github.com/cryty13/echo-teacher/internal/modelos"
+	"github.com/cryty13/echo-teacher/internal/models"
 	"github.com/cryty13/echo-teacher/internal/server"
 	"github.com/cryty13/echo-teacher/internal/stt"
 	"github.com/cryty13/echo-teacher/internal/terminal"
@@ -68,14 +68,14 @@ func run() error {
 	defer stop()
 
 	// 1. Modelos de fala: baixa na primeira vez.
-	whisperM, kokoroM, vadM := modelos.Whisper(cfg.Whisper), modelos.Kokoro(cfg.KokoroLeve), modelos.VAD()
-	streamM := modelos.Streaming(stt.ArquivosStreaming())
-	baixar := []modelos.Modelo{whisperM, kokoroM, vadM}
+	whisperM, kokoroM, vadM := models.Whisper(cfg.Whisper), models.Kokoro(cfg.KokoroLeve), models.VAD()
+	streamM := models.Streaming(stt.ArquivosStreaming())
+	baixar := []models.Modelo{whisperM, kokoroM, vadM}
 	if cfg.AoVivo {
 		baixar = append(baixar, streamM)
 	}
 	for _, m := range baixar {
-		if err := modelos.Garantir(ctx, cfg.Modelos, m, os.Stdout); err != nil {
+		if err := models.Garantir(ctx, cfg.Modelos, m, os.Stdout); err != nil {
 			return err
 		}
 	}
@@ -156,7 +156,7 @@ func run() error {
 	var vozes tts.Chain
 	if !cfg.SemNeural {
 		k, err := tts.NewKokoro(tts.KokoroOptions{
-			Dir: kokoroM.Pasta(cfg.Modelos), Modelo: modelos.KokoroArquivo(cfg.KokoroLeve),
+			Dir: kokoroM.Pasta(cfg.Modelos), Modelo: models.KokoroArquivo(cfg.KokoroLeve),
 			VoiceEN: cfg.VozNeural, VoicePT: cfg.VozNeuralPT,
 			Speed: cfg.VelNeural, Threads: cfg.Threads, Provider: cfg.Provider,
 		})
@@ -226,7 +226,7 @@ func run() error {
 
 // abrirEstudos liga o RAG se o modelo de embeddings estiver no Ollama e lê os
 // materiais novos da pasta. Sem ele, o professor funciona igual, só não usa os materiais.
-func abrirEstudos(ctx context.Context, cfg config.Config, chat *llm.Client) (*conhecimento.Base, string) {
+func abrirEstudos(ctx context.Context, cfg config.Config, chat *llm.Client) (*knowledge.Base, string) {
 	if cfg.Embed == "" {
 		return nil, "desligado pela flag -embed"
 	}
@@ -240,7 +240,7 @@ func abrirEstudos(ctx context.Context, cfg config.Config, chat *llm.Client) (*co
 		fmt.Println("⚠ Seus estudos (RAG) estão desligados:", err)
 		return nil, err.Error()
 	}
-	base, err := conhecimento.AbrirCom(ctx, arm, cfg.Materiais, chat.NewEmbedder(cfg.Embed), chat)
+	base, err := knowledge.AbrirCom(ctx, arm, cfg.Materiais, chat.NewEmbedder(cfg.Embed), chat)
 	if err != nil {
 		_ = arm.Close()
 		fmt.Println("⚠ Seus estudos (RAG) estão desligados:", err)

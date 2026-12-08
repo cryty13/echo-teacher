@@ -14,8 +14,8 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/cryty13/echo-teacher/internal/conhecimento"
-	"github.com/cryty13/echo-teacher/internal/dialogo"
+	"github.com/cryty13/echo-teacher/internal/dialogue"
+	"github.com/cryty13/echo-teacher/internal/knowledge"
 	"github.com/cryty13/echo-teacher/internal/stt"
 	"github.com/cryty13/echo-teacher/internal/tts"
 	"github.com/cryty13/echo-teacher/internal/tutor"
@@ -33,14 +33,14 @@ type Server struct {
 	timeout time.Duration
 	log     *slog.Logger
 
-	estudos          *conhecimento.Base // nil = RAG desligado
+	estudos          *knowledge.Base // nil = RAG desligado
 	motivoSemEstudos string
 
 	ouvido opcoesOuvido // mãos livres e transcrição ao vivo
 
 	preparar bool // adianta tradução e sugestões de cada resposta
 
-	dialogo dialogo.Streamer // módulo de diálogos (nil = desligado)
+	dialogo dialogue.Streamer // módulo de diálogos (nil = desligado)
 }
 
 // ComPreparo liga o adiantamento: assim que o professor termina de escrever
@@ -72,7 +72,7 @@ func New(t *tutor.Tutor, synth tts.Synthesizer, timeout time.Duration, log *slog
 
 // ComEstudos liga as rotas de perfil e materiais (RAG). Com base nil, a página
 // mostra o motivo de estar desligado.
-func (s *Server) ComEstudos(base *conhecimento.Base, motivoSeDesligado string) *Server {
+func (s *Server) ComEstudos(base *knowledge.Base, motivoSeDesligado string) *Server {
 	s.estudos, s.motivoSemEstudos = base, motivoSeDesligado
 	return s
 }

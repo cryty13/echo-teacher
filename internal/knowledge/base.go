@@ -5,7 +5,7 @@
 // Onde tudo fica guardado é um Armazem: um arquivo JSON (padrão) ou o
 // Postgres com pgvector (Docker e servidor). Os números da busca (limiar e
 // margem) são calibrados com exemplos pelo comando "professor calibrar".
-package conhecimento
+package knowledge
 
 import (
 	"context"

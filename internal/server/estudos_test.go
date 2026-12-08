@@ -14,7 +14,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cryty13/echo-teacher/internal/conhecimento"
+	"github.com/cryty13/echo-teacher/internal/knowledge"
 	"github.com/cryty13/echo-teacher/internal/llm"
 	"github.com/cryty13/echo-teacher/internal/tutor"
 )
@@ -40,10 +40,10 @@ func (resumoSimples) ChatJSON(context.Context, []llm.Message) (string, error) {
 	return `{"resumo":"Past simple.","palavras":["went"]}`, nil
 }
 
-func servidorComEstudos(t *testing.T) (*httptest.Server, *conhecimento.Base) {
+func servidorComEstudos(t *testing.T) (*httptest.Server, *knowledge.Base) {
 	t.Helper()
 	dir := t.TempDir()
-	base, err := conhecimento.Abrir(filepath.Join(dir, "dados"), filepath.Join(dir, "materiais"), embSimples{}, resumoSimples{})
+	base, err := knowledge.Abrir(filepath.Join(dir, "dados"), filepath.Join(dir, "materiais"), embSimples{}, resumoSimples{})
 	if err != nil {
 		t.Fatal(err)
 	}

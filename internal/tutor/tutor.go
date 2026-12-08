@@ -13,9 +13,9 @@ import (
 	"sync"
 	"unicode"
 
-	"github.com/cryty13/echo-teacher/internal/conhecimento"
+	"github.com/cryty13/echo-teacher/internal/knowledge"
 	"github.com/cryty13/echo-teacher/internal/llm"
-	"github.com/cryty13/echo-teacher/internal/pronuncia"
+	"github.com/cryty13/echo-teacher/internal/pronunciation"
 	"github.com/cryty13/echo-teacher/internal/stt"
 	"github.com/cryty13/echo-teacher/internal/tts"
 )
@@ -35,7 +35,7 @@ type Transcriber interface {
 // Conhecimento é o que o aluno já estudou (RAG). Opcional.
 type Conhecimento interface {
 	Contexto() string // perfil + resumo dos materiais, para o system prompt
-	Buscar(ctx context.Context, consulta string, k int) ([]conhecimento.Resultado, error)
+	Buscar(ctx context.Context, consulta string, k int) ([]knowledge.Resultado, error)
 	Vocabulario(n int) []string
 }
 
@@ -78,7 +78,7 @@ type Correcao struct {
 type DrillResult struct {
 	Sentence string `json:"sentence"`
 	Heard    string `json:"heard"`
-	pronuncia.Avaliacao
+	pronunciation.Avaliacao
 	Tip      string `json:"tip,omitempty"`
 	Passed   bool   `json:"passed"`
 	Attempt  int    `json:"attempt"`
@@ -283,7 +283,7 @@ func (s *Session) HandleAudio(ctx context.Context, wav []byte, ev Events) error 
 	}
 	var suspects []string
 	if res.Language == "en" {
-		suspects = pronuncia.Suspeitas(res.Words, s.t.opts.Threshold)
+		suspects = pronunciation.Suspeitas(res.Words, s.t.opts.Threshold)
 	}
 	ev.Transcript(res.Text, res.Language, suspects)
 	return s.reply(ctx, res.Text, suspects, ev)
@@ -462,7 +462,7 @@ func (s *Session) comConhecimento(ctx context.Context, msgs []llm.Message, fala 
 			break
 		}
 	}
-	consulta := conhecimento.MontarConsulta(professor, fala)
+	consulta := knowledge.MontarConsulta(professor, fala)
 	if consulta == "" {
 		return msgs
 	}
@@ -551,7 +551,7 @@ func (s *Session) evaluateDrill(ctx context.Context, wav []byte, ev Events) erro
 	r := DrillResult{
 		Sentence:  d.sentence,
 		Heard:     res.Text,
-		Avaliacao: pronuncia.Comparar(d.sentence, res.Words, s.t.opts.Threshold),
+		Avaliacao: pronunciation.Comparar(d.sentence, res.Words, s.t.opts.Threshold),
 		Attempt:   d.attempt,
 		Max:       max,
 	}

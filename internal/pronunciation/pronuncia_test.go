@@ -1,4 +1,4 @@
-package pronuncia
+package pronunciation
 
 import (
 	"testing"

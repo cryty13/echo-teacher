@@ -52,7 +52,7 @@ banco-parar:
 	docker compose down
 
 test-banco: banco
-	PROFESSOR_TEST_PG=$(BANCO_LOCAL) go test -count=1 -v -run 'Armazen|BaseEmCada|Importar' ./internal/conhecimento/
+	PROFESSOR_TEST_PG=$(BANCO_LOCAL) go test -count=1 -v -run 'Armazen|BaseEmCada|Importar' ./internal/knowledge/
 
 test:
 	go vet ./...

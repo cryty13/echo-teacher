@@ -1,4 +1,4 @@
-package conhecimento
+package knowledge
 
 import (
 	"context"
@@ -16,7 +16,7 @@ import (
 // Os testes de armazém rodam no JSON sempre e no Postgres quando existe a
 // variável PROFESSOR_TEST_PG, por exemplo:
 //
-//	PROFESSOR_TEST_PG=postgres://postgres@127.0.0.1:5432/postgres go test ./internal/conhecimento
+//	PROFESSOR_TEST_PG=postgres://postgres@127.0.0.1:5432/postgres go test ./internal/knowledge
 //
 // Cada teste ganha um banco novo (criado e apagado no fim). O Postgres precisa
 // ter a extensão pgvector (a imagem pgvector/pgvector já tem).

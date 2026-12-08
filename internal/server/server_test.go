@@ -19,7 +19,7 @@ import (
 
 	"github.com/cryty13/echo-teacher/internal/llm"
 	"github.com/cryty13/echo-teacher/internal/stt"
-	"github.com/cryty13/echo-teacher/internal/tempo"
+	"github.com/cryty13/echo-teacher/internal/timing"
 	"github.com/cryty13/echo-teacher/internal/tts"
 	"github.com/cryty13/echo-teacher/internal/tutor"
 )
@@ -232,7 +232,7 @@ func TestConversaPorVoz(t *testing.T) {
 
 	rs := c.lerAte("done")
 	seq := strings.Join(tipos(rs), " ")
-	var medidas *tempo.Medidas
+	var medidas *timing.Medidas
 	for _, r := range rs {
 		if r.msg.Type == "timing" {
 			medidas = r.msg.Timing

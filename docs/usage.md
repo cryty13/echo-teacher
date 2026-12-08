@@ -51,7 +51,7 @@ Um módulo separado, em **http://localhost:8080/dialogo** (ou no botão **🎧 D
 - **⏸ Pausar / ▶ Continuar**, **⏮ Do começo**, velocidade (a mesma da aula) e **Esconder texto**, para treinar o ouvido: o texto fica borrado e aparece quando você passa o mouse.
 - **➕ Mais falas** continua a mesma conversa; **Novo tema** começa outra.
 
-Por baixo: `internal/dialogo` monta o prompt e lê o roteiro linha a linha (`CAST: Sarah (interviewer, woman) | Lucas (candidate, man)` e depois `Sarah: ...`). Já `internal/server/dialogo.go` cuida do WebSocket `/dialogo/ws`: o LLM escreve numa goroutine e a voz de cada fala é gerada em outra, em ordem.
+Por baixo: `internal/dialogue` monta o prompt e lê o roteiro linha a linha (`CAST: Sarah (interviewer, woman) | Lucas (candidate, man)` e depois `Sarah: ...`). Já `internal/server/dialogo.go` cuida do WebSocket `/dialogo/ws`: o LLM escreve numa goroutine e a voz de cada fala é gerada em outra, em ordem.
 
 ### O que acontece por trás de cada fala
 

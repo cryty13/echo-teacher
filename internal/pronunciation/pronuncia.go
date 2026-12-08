@@ -1,6 +1,6 @@
 // Package pronuncia compara o que o aluno deveria dizer com o que o Whisper
 // ouviu e aponta as palavras com problema de pronúncia.
-package pronuncia
+package pronunciation
 
 import (
 	"strings"

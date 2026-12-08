@@ -9,18 +9,18 @@ echo-teacher/
 │       └── main.go          ← único main: lê a config, monta as peças, escolhe o modo
 ├── internal/
 │   ├── config/              ← flags da linha de comando
-│   ├── modelos/             ← baixa e extrai os modelos de fala (http + bzip2 + tar)
+│   ├── models/              ← baixa e extrai os modelos de fala (http + bzip2 + tar)
 │   ├── llm/                 ← cliente do Ollama (com streaming)
 │   ├── stt/                 ← Whisper (sherpa-onnx) + transcrição ao vivo (zipformer)
 │   ├── vad/                 ← detector de voz (Silero): filtra silêncio e acha o fim da fala
-│   ├── tempo/               ← mede quanto cada etapa leva
+│   ├── timing/              ← mede quanto cada etapa leva
 │   ├── tts/                 ← Kokoro dentro do programa, say do macOS e a cadeia com reserva
 │   ├── audio/               ← WAV (ler e gravar), gravação (sox) e reprodução (afplay)
-│   ├── pronuncia/           ← compara a frase-alvo com o que foi ouvido
+│   ├── pronunciation/       ← compara a frase-alvo com o que foi ouvido
 │   ├── tutor/               ← o CÉREBRO: conversa, correções, guardrail, modos, treino, tradução
-│   ├── conhecimento/        ← RAG: perfil, materiais, embeddings, busca, calibração;
+│   ├── knowledge/           ← RAG: perfil, materiais, embeddings, busca, calibração;
 │   │                          guardado em JSON ou no Postgres com pgvector
-│   ├── dialogo/             ← 🎧 diálogos: roteiro por tema, elenco e uma voz por personagem
+│   ├── dialogue/            ← 🎧 diálogos: roteiro por tema, elenco e uma voz por personagem
 │   ├── ws/                  ← servidor WebSocket (RFC 6455) só com a biblioteca padrão
 │   ├── server/              ← HTTP + WebSocket + mãos livres (escuta.go) + a página web
 │   │   └── web/index.html
@@ -41,10 +41,10 @@ echo-teacher/
 ### Quem depende de quem
 
 ```
-cmd/professor ──► config, modelos, llm, stt, tts, conhecimento, tutor, server, terminal
+cmd/professor ──► config, models, llm, stt, tts, knowledge, tutor, server, terminal
 
 server ───┐
-          ├──► tutor ──► pronuncia, llm, stt, tts (só tipos)
+          ├──► tutor ──► pronunciation, llm, stt, tts (só tipos)
 terminal ─┘
 server ──► ws, audio
 terminal ──► audio

@@ -1,4 +1,4 @@
-package dialogo
+package dialogue
 
 import (
 	"context"

@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/cryty13/echo-teacher/internal/conhecimento"
+	"github.com/cryty13/echo-teacher/internal/knowledge"
 )
 
 const maxMaterial = 70 << 20 // 70 MB por arquivo
@@ -31,12 +31,12 @@ func (s *Server) rotasEstudos(mux *http.ServeMux) {
 			"ativo":     true,
 			"perfil":    s.estudos.Perfil(),
 			"materiais": s.estudos.Materiais(),
-			"formatos":  conhecimento.Formatos,
+			"formatos":  knowledge.Formatos,
 		})
 	})
 
 	mux.HandleFunc("PUT /api/perfil", s.soDaPagina(func(w http.ResponseWriter, r *http.Request) {
-		var p conhecimento.Perfil
+		var p knowledge.Perfil
 		if err := json.NewDecoder(io.LimitReader(r.Body, 64<<10)).Decode(&p); err != nil {
 			erro(w, http.StatusBadRequest, "perfil inválido")
 			return
@@ -56,7 +56,7 @@ func (s *Server) rotasEstudos(mux *http.ServeMux) {
 			return
 		}
 		defer f.Close()
-		if !conhecimento.Aceita(h.Filename) {
+		if !knowledge.Aceita(h.Filename) {
 			erro(w, http.StatusBadRequest, "formato não suportado: use .txt, .md ou .pdf")
 			return
 		}

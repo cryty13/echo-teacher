@@ -8,7 +8,7 @@
 //	CAST: Sarah (interviewer, woman) | Lucas (candidate, man)
 //	Sarah: Hi Lucas, thanks for coming in today.
 //	Lucas: Thanks for having me!
-package dialogo
+package dialogue
 
 import (
 	"context"

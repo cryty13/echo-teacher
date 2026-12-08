@@ -12,28 +12,28 @@ import (
 	"strings"
 
 	"github.com/cryty13/echo-teacher/internal/config"
-	"github.com/cryty13/echo-teacher/internal/conhecimento"
+	"github.com/cryty13/echo-teacher/internal/knowledge"
 	"github.com/cryty13/echo-teacher/internal/llm"
 )
 
 // abrirArmazem escolhe onde o conhecimento fica: o Postgres (se -banco ou
 // DATABASE_URL estiver definido) ou o arquivo dados/conhecimento.json.
 // Na primeira vez no Postgres, traz o que já estava no arquivo.
-func abrirArmazem(ctx context.Context, cfg config.Config) (conhecimento.Armazem, string, error) {
+func abrirArmazem(ctx context.Context, cfg config.Config) (knowledge.Armazem, string, error) {
 	if cfg.Banco == "" {
-		a, err := conhecimento.AbrirArmazemJSON(cfg.Dados)
+		a, err := knowledge.AbrirArmazemJSON(cfg.Dados)
 		if err != nil {
 			return nil, "", err
 		}
 		return a, a.Arquivo(), nil
 	}
-	pg, err := conhecimento.AbrirArmazemPostgres(ctx, cfg.Banco)
+	pg, err := knowledge.AbrirArmazemPostgres(ctx, cfg.Banco)
 	if err != nil {
 		return nil, "", err
 	}
 	onde := "Postgres " + semSenha(cfg.Banco)
-	if js, err := conhecimento.AbrirArmazemJSON(cfg.Dados); err == nil {
-		n, importou, err := conhecimento.ImportarDoJSON(ctx, js, pg)
+	if js, err := knowledge.AbrirArmazemJSON(cfg.Dados); err == nil {
+		n, importou, err := knowledge.ImportarDoJSON(ctx, js, pg)
 		switch {
 		case err != nil:
 			fmt.Println("⚠ Não consegui importar", js.Arquivo(), "para o banco:", err)
@@ -55,7 +55,7 @@ func semSenha(dsn string) string {
 }
 
 // descreverBusca diz quais números a busca está usando.
-func descreverBusca(b *conhecimento.Base) string {
+func descreverBusca(b *knowledge.Base) string {
 	a, calibrado := b.Ajustes()
 	if !calibrado {
 		return fmt.Sprintf("limiar %.2f (padrão; rode 'make calibrar' para medir com os seus materiais)", a.Limiar)
@@ -101,7 +101,7 @@ func calibrar(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	base, err := conhecimento.AbrirCom(ctx, arm, cfg.Materiais, chat.NewEmbedder(cfg.Embed), chat)
+	base, err := knowledge.AbrirCom(ctx, arm, cfg.Materiais, chat.NewEmbedder(cfg.Embed), chat)
 	if err != nil {
 		return err
 	}
@@ -150,7 +150,7 @@ func calibrar(ctx context.Context, args []string) error {
 	return nil
 }
 
-func mostrarRelatorio(r conhecimento.Relatorio) {
+func mostrarRelatorio(r knowledge.Relatorio) {
 	pct := func(x float64) string { return fmt.Sprintf("%3.0f%%", x*100) }
 	fmt.Printf("\nExemplos: %d com material, %d sem material\n", r.Positivos, r.Negativos)
 	fmt.Printf("Similaridade do material certo (com material): %s\n", faixa(r.ScoresPositivos))
@@ -229,13 +229,13 @@ func corta(s string, n int) string {
 }
 
 type arquivoExemplos struct {
-	Como     string                 `json:"_como_usar"`
-	Exemplos []conhecimento.Exemplo `json:"exemplos"`
+	Como     string              `json:"_como_usar"`
+	Exemplos []knowledge.Exemplo `json:"exemplos"`
 }
 
 const comoUsar = `Cada exemplo é uma fala do aluno ("fala"), opcionalmente com a fala do professor antes ("professor"), e o nome do material que deveria aparecer ("material"; vazio = nenhum material deveria aparecer). Acrescente falas reais suas e rode "make calibrar" de novo.`
 
-func lerExemplos(arquivo string) ([]conhecimento.Exemplo, error) {
+func lerExemplos(arquivo string) ([]knowledge.Exemplo, error) {
 	b, err := os.ReadFile(arquivo)
 	if err != nil {
 		return nil, err
@@ -247,7 +247,7 @@ func lerExemplos(arquivo string) ([]conhecimento.Exemplo, error) {
 	return a.Exemplos, nil
 }
 
-func gravarExemplos(arquivo string, ex []conhecimento.Exemplo) error {
+func gravarExemplos(arquivo string, ex []knowledge.Exemplo) error {
 	if err := os.MkdirAll(filepath.Dir(arquivo), 0o755); err != nil {
 		return err
 	}

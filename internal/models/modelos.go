@@ -1,6 +1,6 @@
 // Package modelos baixa os modelos de fala (Whisper e Kokoro) na primeira vez.
 // Tudo em Go: download, descompactação (bzip2) e extração (tar).
-package modelos
+package models
 
 import (
 	"archive/tar"
